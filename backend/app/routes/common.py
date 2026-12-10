@@ -328,20 +328,22 @@ def create_tree_node(
         "pagu": 0,
         "sumber_dana": funding_source,
         "tagging": set(),
-        "groups": set(),
         "children": {},
     }
 
 def build_hierarchy_rows(
-    records: list[tuple[Any, ...]],
-    limit: int,
-    offset: int,
-    paginated: bool,
-    aggregate_budget: dict[tuple[int, int, int, int], int] | None = None,
-    number_offset: int = 0,
+    records: list[Any],
     tagging_by_subactivity: dict[tuple[int, int, int | None], set[str]] | None = None,
 ) -> tuple[list[dict[str, object]], int]:
-    """Aggregate budget records into the paginated API hierarchy."""
+    """Aggregate budget records into the full API hierarchy.
+
+    Returns the flattened rows and the number of sub kegiatan groups.
+
+    Each record is a row with the labeled columns selected in
+    ``public/budget.py`` (ids, ``budget``, ``unit_code``/``unit_name``,
+    ``program_*``, ``activity_*``, ``subactivity_*``, ``package_name``,
+    ``account_*`` and ``funding_source_*``).
+    """
     roots: dict[tuple[str, str], dict[str, Any]] = {}
     group_nodes: list[dict[str, Any]] = []
     nomor_by_group: dict[tuple[int, int, int, int], int] = {}
@@ -363,15 +365,7 @@ def build_hierarchy_rows(
             )
         return children[key]
 
-    for (
-        budget,
-        organizational_unit,
-        program,
-        activity,
-        subactivity,
-        account,
-        funding_source,
-    ) in records:
+    for budget in records:
         group_key = (
             budget.organizational_unit_id,
             budget.program_id,
@@ -380,42 +374,41 @@ def build_hierarchy_rows(
         )
         group_node = nomor_by_group.get(group_key)
         if group_node is None:
-            group_node = number_offset + len(group_nodes) + 1
+            group_node = len(group_nodes) + 1
             nomor_by_group[group_key] = group_node
             group_nodes.append(
                 {
-                    "group_key": group_key,
                     "nomor": group_node,
                     "node": None,
                 }
             )
 
-        root_key = ("skpd", organizational_unit.code)
+        root_key = ("skpd", budget.unit_code)
         if root_key not in roots:
             roots[root_key] = create_tree_node(
-                "skpd", organizational_unit.code, organizational_unit.name, department=organizational_unit.name
+                "skpd", budget.unit_code, budget.unit_name, department=budget.unit_name
             )
         department_node = roots[root_key]
         program_node = get_child(
             department_node,
-            ("program", program.code),
+            ("program", budget.program_code),
             "program",
-            program.code,
-            program.name,
+            budget.program_code,
+            budget.program_name,
         )
         activity_node = get_child(
             program_node,
-            ("kegiatan", activity.code),
+            ("kegiatan", budget.activity_code),
             "kegiatan",
-            activity.code,
-            activity.name,
+            budget.activity_code,
+            budget.activity_name,
         )
         subactivity_node = get_child(
             activity_node,
-            ("sub_kegiatan", subactivity.code),
+            ("sub_kegiatan", budget.subactivity_code),
             "sub_kegiatan",
-            subactivity.code,
-            subactivity.name,
+            budget.subactivity_code,
+            budget.subactivity_name,
         )
         if tagging_by_subactivity is not None:
             subactivity_node["tagging"].update(
@@ -428,32 +421,24 @@ def build_hierarchy_rows(
                     set(),
                 )
             )
-        group_index = group_node - number_offset - 1
+        group_index = group_node - 1
         if group_nodes[group_index]["node"] is None:
             group_nodes[group_index]["node"] = subactivity_node
 
         amount = budget.budget or 0
         path_nodes = [department_node, program_node, activity_node, subactivity_node]
         for node in path_nodes:
-            if group_node not in node["groups"]:
-                node["pagu"] += (
-                    aggregate_budget[group_key]
-                    if aggregate_budget is not None
-                    else amount
-                )
-                node["groups"].add(group_node)
-            elif aggregate_budget is None:
-                node["pagu"] += amount
+            node["pagu"] += amount
 
         parent_node = subactivity_node
-        if budget.package_group is not None:
-            package_key = ("paket", budget.package_group.name)
+        if budget.package_name is not None:
+            package_key = ("paket", budget.package_name)
             parent_node = get_child(
                 subactivity_node,
                 package_key,
                 "paket",
                 None,
-                budget.package_group.name,
+                budget.package_name,
             )
             if tagging_by_subactivity is not None:
                 parent_node["tagging"].update(
@@ -467,32 +452,26 @@ def build_hierarchy_rows(
                     )
                 )
             parent_node["pagu"] += amount
-            parent_node["groups"].add(group_node)
 
-        if account is not None:
+        if budget.account_code is not None:
             account_key = (
                 "rekening",
-                account.code,
-                funding_source.code if funding_source is not None else "",
+                budget.account_code,
+                budget.funding_source_code if budget.funding_source_code is not None else "",
             )
             account_node = get_child(
                 parent_node,
                 account_key,
                 "rekening",
-                account.code,
-                account.name,
-                funding_source=funding_source.name if funding_source is not None else None,
+                budget.account_code,
+                budget.account_name,
+                funding_source=budget.funding_source_name if budget.funding_source_code is not None else None,
             )
             account_node["pagu"] += amount
-            account_node["groups"].add(group_node)
 
     for item in group_nodes:
         item["node"]["nomor"] = item["nomor"]
 
-    selected_group_numbers = [
-        item["nomor"] for item in group_nodes[offset : offset + limit]
-    ] if paginated else [item["nomor"] for item in group_nodes]
-    selected_groups = set(selected_group_numbers)
     rows: list[dict[str, object]] = []
 
     def flatten(
@@ -500,19 +479,17 @@ def build_hierarchy_rows(
         parent_key: str | None = None,
         root_code: str | None = None,
     ) -> None:
-        """Emit visible hierarchy nodes with their ancestor keys."""
-        if not node["groups"].intersection(selected_groups):
-            return
+        """Emit hierarchy nodes with their ancestor keys.
 
+        Every node receives at least one group when it is created, so the
+        whole tree is emitted.
+        """
         if node["level"] == "skpd":
             root_code = node["code"]
         row_key = (
             f"{parent_key}/" if parent_key is not None else ""
         ) + f"{node['level']}:{quote(str(node['code'] or node['name']), safe='')}"
-        has_children = any(
-            child["groups"].intersection(selected_groups)
-            for child in node["children"].values()
-        )
+        has_children = bool(node["children"])
         rows.append(
             {
                 "nomor": node.get("nomor") if node["level"] == "sub_kegiatan" else None,

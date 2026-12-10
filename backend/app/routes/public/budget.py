@@ -15,7 +15,6 @@ from sqlalchemy import (
     select,
     tuple_,
 )
-from sqlalchemy.orm import contains_eager
 
 from ...models import (
     BudgetDetail,
@@ -145,7 +144,6 @@ def get_budget():
         raise APIError(400, "Format data anggaran tidak valid.")
     if sheet_mode not in {"single", "sub_unit"}:
         raise APIError(400, "Pilihan format sheet Excel tidak valid.")
-    paginated = not bool(search or level_search or department_codes or export_format)
 
     with get_session() as session:
         year = requested_year(session)
@@ -230,6 +228,7 @@ def get_budget():
                 if target is not None:
                     filters.append(target)
 
+        # Tanpa filter/ekspor: hanya ringkasan SKPD berhalaman; selain itu hierarki penuh.
         if not search and not level_search and not department_codes and not export_format:
             try:
                 limit = int(request.args.get("limit", "10"))
@@ -296,79 +295,6 @@ def get_budget():
         if department_codes:
             filters.append(BudgetDetail.organizational_unit.has(OrganizationalUnit.code.in_(department_codes)))
 
-        limit = 0
-        offset = 0
-        if paginated:
-            try:
-                limit = int(request.args.get("limit", "10"))
-                offset = int(request.args.get("offset", "0"))
-            except ValueError as error:
-                raise APIError(
-                    400, "Parameter limit dan offset harus berupa bilangan bulat."
-                ) from error
-            if not 1 <= limit <= 500 or offset < 0:
-                raise APIError(
-                    400, "Limit harus 1–500 dan offset tidak boleh negatif."
-                )
-
-        group_columns = (
-            BudgetDetail.organizational_unit_id,
-            BudgetDetail.program_id,
-            BudgetDetail.activity_id,
-            BudgetDetail.subactivity_id,
-        )
-        group_sort_columns = (
-            OrganizationalUnit.name.asc(),
-            Program.name.asc(),
-            Activity.name.asc(),
-            Subactivity.name.asc(),
-            Subactivity.code.asc(),
-        )
-        if paginated:
-            total_groups = session.scalar(
-                select(func.count()).select_from(
-                    select(*group_columns).where(*filters).distinct().subquery()
-                )
-            ) or 0
-            group_keys = [
-                tuple(row)
-                for row in session.execute(
-                    select(*group_columns)
-                    .join(BudgetDetail.organizational_unit)
-                    .join(BudgetDetail.program)
-                    .join(BudgetDetail.activity)
-                    .join(BudgetDetail.subactivity)
-                    .where(*filters)
-                    .distinct()
-                    .order_by(*group_sort_columns)
-                    .limit(limit)
-                    .offset(offset)
-                ).all()
-            ]
-            if group_keys:
-                aggregate_budget = {
-                    tuple(row[:-1]): row[-1]
-                    for row in session.execute(
-                        select(
-                            *group_columns,
-                            func.sum(func.coalesce(BudgetDetail.budget, 0)),
-                        )
-                        .where(
-                            BudgetDetail.year_id == year_id,
-                            BudgetDetail.stage_id == stage_id,
-                            tuple_(*group_columns).in_(group_keys),
-                        )
-                        .group_by(*group_columns)
-                    ).all()
-                }
-                filters.append(tuple_(*group_columns).in_(group_keys))
-            else:
-                aggregate_budget = {}
-                filters.append(BudgetDetail.id == -1)
-        else:
-            total_groups = 0
-            aggregate_budget = None
-
         sort_columns = (
             OrganizationalUnit.name.asc(),
             Program.name.asc(),
@@ -379,16 +305,31 @@ def get_budget():
             FundingSource.name.asc(),
             BudgetDetail.id.asc(),
         )
+        # Hanya kolom yang dibaca build_hierarchy_rows; memuat 7 objek ORM penuh
+        # per baris (plus pelacakan identitasnya) jauh lebih mahal.
         statement = (
             select(
-                BudgetDetail,
-                OrganizationalUnit,
-                Program,
-                Activity,
-                Subactivity,
-                Account,
-                FundingSource,
+                BudgetDetail.organizational_unit_id,
+                BudgetDetail.program_id,
+                BudgetDetail.activity_id,
+                BudgetDetail.subactivity_id,
+                BudgetDetail.package_group_id,
+                BudgetDetail.budget,
+                OrganizationalUnit.code.label("unit_code"),
+                OrganizationalUnit.name.label("unit_name"),
+                Program.code.label("program_code"),
+                Program.name.label("program_name"),
+                Activity.code.label("activity_code"),
+                Activity.name.label("activity_name"),
+                Subactivity.code.label("subactivity_code"),
+                Subactivity.name.label("subactivity_name"),
+                PackageGroup.name.label("package_name"),
+                Account.code.label("account_code"),
+                Account.name.label("account_name"),
+                FundingSource.code.label("funding_source_code"),
+                FundingSource.name.label("funding_source_name"),
             )
+            .select_from(BudgetDetail)
             .join(BudgetDetail.organizational_unit)
             .join(BudgetDetail.program)
             .join(BudgetDetail.activity)
@@ -396,19 +337,13 @@ def get_budget():
             .outerjoin(BudgetDetail.package_group)
             .outerjoin(BudgetDetail.account)
             .outerjoin(BudgetDetail.funding_source)
-            # package_group sudah di-join; isi relasinya dari join yang sama agar
-            # build_hierarchy_rows tidak memicu satu query per paket (N+1).
-            .options(contains_eager(BudgetDetail.package_group))
             .where(*filters)
             .order_by(*sort_columns)
         )
         result_rows = session.execute(statement).all()
-        subactivity_keys: set[tuple[int, int]] = set()
-        for row in result_rows:
-            budget = row[0]
-            subactivity_keys.add(
-                (budget.organizational_unit_id, budget.subactivity_id)
-            )
+        subactivity_keys: set[tuple[int, int]] = {
+            (row.organizational_unit_id, row.subactivity_id) for row in result_rows
+        }
         tagging_by_subactivity: dict[
             tuple[int, int, int | None], set[str]
         ] = defaultdict(set)
@@ -438,17 +373,9 @@ def get_budget():
                 tagging_by_subactivity[
                     (organizational_unit_id, subactivity_id, package_id)
                 ].add(str(tagging_code))
-        rows, built_group_count = build_hierarchy_rows(
-            result_rows,
-            limit=limit,
-            offset=0 if paginated else offset,
-            paginated=paginated,
-            aggregate_budget=aggregate_budget,
-            number_offset=offset if paginated else 0,
-            tagging_by_subactivity=tagging_by_subactivity,
+        rows, total_groups = build_hierarchy_rows(
+            result_rows, tagging_by_subactivity=tagging_by_subactivity
         )
-        if not paginated:
-            total_groups = built_group_count
 
     if current_admin_id() is None:
         # Publik hanya sampai Paket/Kelompok; admin Sub Kegiatan tetap melihat rekening.
@@ -519,9 +446,9 @@ def get_budget():
             "year": year,
             "tahapan_id": stage_id,
             "total": total_groups,
-            "paginated": paginated,
-            "limit": limit if paginated else None,
-            "offset": offset if paginated else None,
+            "paginated": False,
+            "limit": None,
+            "offset": None,
             "rows": rows,
         }
     )

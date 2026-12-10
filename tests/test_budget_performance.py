@@ -1,4 +1,6 @@
-"""Jumlah query /api/anggaran tidak boleh tumbuh per baris/paket (regresi N+1)."""
+"""/api/anggaran: jumlah query tidak tumbuh per paket (N+1) dan query hierarki memilih kolom, bukan objek ORM."""
+
+import re
 
 from sqlalchemy import event
 
@@ -38,6 +40,14 @@ def test_budget_hierarchy_does_not_lazy_load_packages(app, admin, client):
         )
         package_lookups = [s for s in statements if "FROM package_groups" in s and "WHERE package_groups.id" in s]
         assert package_lookups == [], f"{suffix}: {len(package_lookups)} query per paket (N+1)"
+        hierarchy = [s for s in statements if "FROM budget_details JOIN organizational_units" in s
+                     and "ORDER BY organizational_units.name" in s]
+        assert hierarchy, f"{suffix}: query hierarki tidak ditemukan"
+        # Proyeksi kolom (O2): objek ORM penuh akan ikut memilih kolom seperti id/created_at.
+        for statement in hierarchy:
+            selected = re.split(r"\sFROM\s", statement, maxsplit=1)[0]
+            assert "budget_details.id" not in selected, f"{suffix}: memuat objek BudgetDetail penuh"
+            assert "organizational_units.id" not in selected, f"{suffix}: memuat objek SKPD penuh"
         assert len(statements) < 20, f"{suffix}: {len(statements)} query"
     names = [row["name"] for row in client.get(
         f"/api/anggaran?year=2026&tahapan_id={stage_id}&format=all").get_json()["rows"] if row["level"] == "paket"]
