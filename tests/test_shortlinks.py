@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app.models import ShortLink, ShortLinkClick
-import app.routes.public as public_routes
+import app.routes.public.shortlinks as public_routes
 
 
 @pytest.fixture

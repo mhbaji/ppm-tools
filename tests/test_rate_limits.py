@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import app.routes.common as common
-import app.routes.public as public_routes
+import app.routes.public.shortlinks as public_routes
 from app.models import RateLimitBucket
 from conftest import ADMIN_PASSWORD, ADMIN_USERNAME, create_app, csrf_token
 

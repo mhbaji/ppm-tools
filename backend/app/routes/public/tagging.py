@@ -1,0 +1,335 @@
+"""API tagging publik: ringkasan, jenis, dan daftar."""
+
+from ..public_helpers import _latest_realization, _period_label, _public_tagging_data
+
+from collections import defaultdict
+from typing import Any
+
+from flask import jsonify, request
+from sqlalchemy import func, select, tuple_
+
+from ...models import (
+    BudgetDetail,
+    PerformanceResult,
+    TaggingType,
+    JobLevel,
+    Period,
+    OrganizationalUnit,
+    SubactivityTagging,
+    PerformanceTarget,
+    Year,
+)
+from ..common import (
+    APIError,
+    get_session,
+    requested_stage_id,
+    requested_year,
+)
+from . import public_blueprint
+
+
+@public_blueprint.get("/tagging-summary")
+def get_tagging_summary():
+    """Aggregate tagging coverage, budget, and realization metrics."""
+    with get_session() as session:
+        year = requested_year(session)
+        year_id = session.scalar(select(Year.id).where(Year.name == year))
+        stage_id = requested_stage_id(session, year)
+        filters = (
+            BudgetDetail.year_id == year_id,
+            BudgetDetail.stage_id == stage_id,
+        )
+        metrics_row = session.execute(
+            select(
+                func.count(),
+                func.count(func.distinct(BudgetDetail.organizational_unit_id)),
+                func.count(func.distinct(BudgetDetail.affair_id)),
+                func.count(func.distinct(BudgetDetail.affair_field_id)),
+                func.count(func.distinct(BudgetDetail.program_id)),
+                func.count(func.distinct(BudgetDetail.activity_id)),
+                func.count(func.distinct(BudgetDetail.subactivity_id)),
+                func.sum(func.coalesce(BudgetDetail.budget, 0)),
+            ).where(*filters)
+        ).one()
+        rows = session.execute(
+            select(
+                BudgetDetail.subactivity_id,
+                BudgetDetail.organizational_unit_id,
+                BudgetDetail.package_group_id,
+                BudgetDetail.budget,
+            ).where(
+                BudgetDetail.year_id == year_id,
+                BudgetDetail.stage_id == stage_id,
+            )
+        ).all()
+        periods = [
+            {"id": period_id, "name": name, "label": _period_label(name)}
+            for period_id, name in session.execute(
+                select(Period.id, Period.name).order_by(Period.id)
+            ).all()
+        ]
+        activity_keys = {
+            (organizational_unit_id, subactivity_id)
+            for subactivity_id, organizational_unit_id, _, _ in rows
+        }
+        level_id = session.scalar(
+            select(JobLevel.id).where(
+                func.lower(
+                    func.replace(JobLevel.name, "_", " ")
+                ) == "sub kegiatan"
+            )
+        )
+        realization_by_activity: dict[
+            tuple[int, int], dict[str, float]
+        ] = defaultdict(dict)
+        if activity_keys and level_id is not None:
+            realization_rows = session.execute(
+                select(
+                    PerformanceTarget.organizational_unit_id,
+                    PerformanceTarget.job_id,
+                    PerformanceResult.period_id,
+                    func.max(PerformanceResult.realized_budget),
+                )
+                .join(PerformanceResult)
+                .where(
+                    PerformanceTarget.year_id == year_id,
+                    PerformanceTarget.job_level_id == level_id,
+                    tuple_(
+                        PerformanceTarget.organizational_unit_id,
+                        PerformanceTarget.job_id,
+                    ).in_(activity_keys),
+                    PerformanceResult.realized_budget.is_not(None),
+                )
+                .group_by(
+                    PerformanceTarget.organizational_unit_id,
+                    PerformanceTarget.job_id,
+                    PerformanceResult.period_id,
+                )
+            ).all()
+            period_names = {period["id"]: period["name"] for period in periods}
+            for unit_id, activity_id, period_id, amount in realization_rows:
+                realization_by_activity[(unit_id, activity_id)][
+                    period_names.get(period_id, str(period_id))
+                ] = float(amount or 0)
+        names = dict(
+            session.execute(
+                select(TaggingType.code, TaggingType.name).where(
+                    TaggingType.year_id == year_id
+                )
+            ).all()
+        )
+        tagging_rows = session.execute(
+            select(
+                SubactivityTagging.organizational_unit_id,
+                SubactivityTagging.subactivity_id,
+                SubactivityTagging.package_group_id,
+                TaggingType.code,
+            )
+            .join(TaggingType)
+            .where(SubactivityTagging.year_id == year_id)
+        ).all()
+
+    tags_by_subactivity: dict[
+        tuple[int, int, int | None], set[str]
+    ] = defaultdict(set)
+    for organizational_unit_id, subactivity_id, package_id, tagging_code in tagging_rows:
+        tags_by_subactivity[(organizational_unit_id, subactivity_id, package_id)].add(
+            str(tagging_code)
+        )
+    type_stats: dict[str, dict[str, Any]] = {
+        str(code): {
+            "code": str(code),
+            "name": name,
+            "sub_units": set(),
+            "subactivities": set(),
+            "packages": set(),
+            "budget": 0,
+            "count": 0,
+        }
+        for code, name in names.items()
+    }
+    untagged_rows = 0
+    untagged_subactivities: set[tuple[int, int]] = set()
+    all_subactivities: set[tuple[int, int]] = set()
+    tagged_subactivities: set[tuple[int, int]] = set()
+    tagged_organizational_units: set[int] = set()
+    realization_totals = {period["name"]: 0.0 for period in periods}
+    for subactivity_id, organizational_unit_id, package_id, budget in rows:
+        subactivity_key = (organizational_unit_id, subactivity_id)
+        all_subactivities.add(subactivity_key)
+        tags = tags_by_subactivity.get(
+            (organizational_unit_id, subactivity_id, None),
+            set(),
+        ).copy()
+        if package_id is not None:
+            tags.update(
+                tags_by_subactivity.get(
+                    (organizational_unit_id, subactivity_id, package_id),
+                    set(),
+                )
+            )
+        if not tags:
+            untagged_rows += 1
+            untagged_subactivities.add(subactivity_key)
+        else:
+            tagged_subactivities.add(subactivity_key)
+            tagged_organizational_units.add(organizational_unit_id)
+        for code in tags:
+            stats = type_stats.get(str(code))
+            if stats is not None:
+                stats["count"] += 1
+                stats["sub_units"].add(organizational_unit_id)
+                stats["subactivities"].add(subactivity_key)
+                if package_id is not None:
+                    stats["packages"].add(
+                        (organizational_unit_id, subactivity_id, package_id)
+                    )
+                stats["budget"] += budget or 0
+    for activity_key in all_subactivities:
+        values = realization_by_activity.get(activity_key, {})
+        for name, amount in values.items():
+            realization_totals[name] = realization_totals.get(name, 0.0) + amount
+
+    total_budget = float(metrics_row[7] or 0)
+    realization_total = sum(
+        _latest_realization(realization_by_activity.get(key, {}), periods)
+        for key in all_subactivities
+    )
+    percentage = (
+        lambda amount: round(amount * 100 / total_budget, 2)
+        if total_budget
+        else 0
+    )
+    period_metrics = {
+        period["name"]: {
+            "label": period["label"],
+            "realization": realization_totals.get(period["name"], 0.0),
+            "percentage": percentage(realization_totals.get(period["name"], 0.0)),
+        }
+        for period in periods
+    }
+
+    tagging_type = []
+    for stats in type_stats.values():
+        tagging_type.append(
+            {
+                "code": stats["code"],
+                "name": stats["name"],
+                "count": stats["count"],
+                "opd_count": len(stats["sub_units"]),
+                "sub_unit_count": len(stats["sub_units"]),
+                "subactivity_count": len(stats["subactivities"]),
+                "package_count": len(stats["packages"]),
+                "budget": stats["budget"],
+            }
+        )
+    tagging_type.sort(
+        key=lambda item: (str(item["name"]).casefold(), str(item["code"]))
+    )
+    return jsonify(
+        {
+            "year": year,
+            "tahapan_id": stage_id,
+            "total_rows": len(rows),
+            "total_budget": total_budget,
+            "untagged_rows": untagged_rows,
+            "opd_count": len(tagged_organizational_units),
+            "sub_unit_count": len(tagged_organizational_units),
+            "total_apbd_subactivities": len(all_subactivities),
+            "total_subactivities": len(tagged_subactivities),
+            "untagged_subactivities": len(untagged_subactivities),
+            "tagging_types": tagging_type,
+            "metrics": {
+                "total": metrics_row[0] or 0,
+                "sub_units": metrics_row[1] or 0,
+                "urusan": metrics_row[2] or 0,
+                "bidang_urusan": metrics_row[3] or 0,
+                "program": metrics_row[4] or 0,
+                "kegiatan": metrics_row[5] or 0,
+                "subactivities": metrics_row[6] or 0,
+                "total_budget": total_budget,
+                "realization_total": realization_total,
+                "realization_by_period": realization_totals,
+                "percentage_total": percentage(realization_total),
+                "period_metrics": period_metrics,
+            },
+        }
+    )
+
+
+@public_blueprint.get("/tagging-types")
+def get_public_tagging_types():
+    """List public tagging types for the selected year."""
+    with get_session() as session:
+        year = requested_year(session)
+        year_id = session.scalar(select(Year.id).where(Year.name == year))
+        types = session.execute(
+            select(TaggingType.code, TaggingType.name)
+            .where(TaggingType.year_id == year_id)
+            .order_by(TaggingType.name, TaggingType.code)
+        ).all()
+    return jsonify(
+        {
+            "year": year,
+            "tagging_types": [
+                {"code": code, "name": name} for code, name in types
+            ],
+        }
+    )
+
+
+@public_blueprint.get("/tagging")
+def get_public_tagging():
+    """Return filtered tagging details and summary metrics."""
+    try:
+        limit = int(request.args.get("limit", "10"))
+        offset = int(request.args.get("offset", "0"))
+        code_value = request.args.get("tagging_code", "")
+        tagging_code = int(code_value) if code_value else None
+    except ValueError as error:
+        raise APIError(400, "Parameter daftar tagging tidak valid.") from error
+    if not 1 <= limit <= 200 or offset < 0:
+        raise APIError(400, "Limit harus 1–200 dan offset tidak boleh negatif.")
+    if code_value and not code_value.isdecimal():
+        raise APIError(400, "Parameter tagging_code tidak valid.")
+    sub_unit_codes = request.args.getlist("skpd_code")
+    if any(not code or len(code) > 100 for code in sub_unit_codes):
+        raise APIError(400, "Parameter sub unit tidak valid.")
+
+    with get_session() as session:
+        year = requested_year(session)
+        year_id = session.scalar(select(Year.id).where(Year.name == year))
+        stage_id = requested_stage_id(session, year)
+        if sub_unit_codes:
+            valid_codes = set(
+                session.scalars(
+                    select(OrganizationalUnit.code).where(
+                        OrganizationalUnit.year_id == year_id,
+                        OrganizationalUnit.code.in_(sub_unit_codes),
+                    )
+                ).all()
+            )
+            if valid_codes != set(sub_unit_codes):
+                raise APIError(400, "Sub unit tidak tersedia untuk tahun tersebut.")
+        items, summary, periods, total = _public_tagging_data(
+            session,
+            year_id,
+            stage_id,
+            tagging_code,
+            request.args.get("q", "").strip(),
+            offset,
+            limit,
+            list(dict.fromkeys(sub_unit_codes)) or None,
+        )
+    return jsonify(
+        {
+            "year": year,
+            "tahapan_id": stage_id,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "summary": summary,
+            "periods": periods,
+            "items": items,
+        }
+    )

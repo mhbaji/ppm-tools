@@ -1,8 +1,9 @@
 # Pemisahan rute
 
 - `pages.py` mendaftarkan halaman aktif dan aset frontend; URL yang sudah dipakai klien tetap dipertahankan.
-- `public.py` berisi route API untuk tahun, subunit, tahapan, tagging, anggaran, perbandingan, realisasi publik, direktori tautan, dan pembuatan shortlink. Blueprint `shortlink_redirect` pada modul yang sama mendaftarkan redirect publik `/s/<alias>` tanpa prefix API.
-- `admin.py` berisi route autentikasi serta pengelolaan data admin, topik, dan tautan.
+- Paket `public/` (blueprint `public_api`, prefiks `/api`, didefinisikan di `public/__init__.py`): `budget.py` (tahun, subunit, tahapan, `/api/anggaran`), `tagging.py`, `realization.py`, `comparison.py` (perbandingan anggaran), `links.py` (direktori tautan), `shortlinks.py` (token form, pembuatan shortlink, dan blueprint `shortlink_redirect` untuk `/s/<alias>` tanpa prefiks API).
+- Paket `admin/` (blueprint `admin_api`, prefiks `/api`): `auth.py` (sesi, login, logout, kebijakan edit), `budget.py` (tahun, tahapan, impor & riwayat sub kegiatan), `tagging.py`, `realization.py`, `master.py` (katalog, perangkat daerah, alias SKPD), `links.py`, `shortlinks.py`, `uploads.py`, `statistics.py`.
+- Route baru ditambahkan ke submodul fitur yang sesuai dengan `from . import admin_blueprint` / `public_blueprint`; nama endpoint tetap `admin_api.<fungsi>` / `public_api.<fungsi>`. Submodul baru wajib didaftarkan di baris `from . import ...` pada `__init__.py` paketnya. Tes `test_routes_inventory.py` memastikan daftar route tidak berubah tanpa disengaja.
 - `admin_helpers.py` menampung validasi, impor, query, dan serialisasi khusus admin.
 - `public_helpers.py` menampung query, hierarki, dan utilitas ekspor untuk route publik.
 - `common.py` menyediakan validasi, autentikasi, pembentukan hierarki, dan handler error bersama.
