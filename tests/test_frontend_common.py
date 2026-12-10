@@ -25,7 +25,7 @@ def test_no_local_fetch_json_copies_left():
     leftovers = [
         path.name
         for path in (FRONTEND / "js").glob("*.js")
-        if path.name not in {"common.js", "dynamic-budget.js"}  # dynamic-budget dihapus di Tahap 6
+        if path.name != "common.js"
         and re.search(r"async function (fetchJson|requestJson)\b", path.read_text(encoding="utf-8"))
     ]
     assert leftovers == []

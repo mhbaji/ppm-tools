@@ -1,10 +1,10 @@
-"""Query, workbook, and serialization helpers used by public API routes; disabled legacy handlers remain unregistered here."""
+"""Query, workbook, and serialization helpers used by public API routes. Contains unregistered legacy tagging export handler."""
 
 from collections import defaultdict
 from io import BytesIO
 from typing import Any
 
-from flask import jsonify, request, send_file
+from flask import request, send_file
 from openpyxl.cell import WriteOnlyCell
 from openpyxl import Workbook
 from sqlalchemy import and_, func, or_, select, tuple_
@@ -13,18 +13,13 @@ from ..models import (
     BudgetDetail,
     PerformanceResult,
     TaggingType,
-    Activity,
     JobLevel,
     PackageGroup,
     Period,
-    Program,
-    Account,
     Department,
-    FundingSource,
     Subactivity,
     OrganizationalUnit,
     SubactivityTagging,
-    Stage,
     PerformanceTarget,
     Year,
 )
@@ -32,7 +27,6 @@ from .excel_helpers import excel_safe, format_export_sheet, safe_sheet_title
 from .common import (
     APIError,
     escape_like,
-    get_search_filters,
     get_session,
     requested_stage_id,
     requested_year,
@@ -433,344 +427,6 @@ def export_public_tagging():
         download_name=f"tagging-{year}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-
-# Dinamisasi Anggaran dinonaktifkan; pertahankan handler tanpa mendaftarkan endpoint.
-def get_dynamic_budget():
-    """Retain disabled budget-dynamicization logic without exposing an API endpoint."""
-    organizational_unit_value = request.args.get("sub_unit_id", "")
-    export_format = request.args.get("format", "")
-    sheet_mode = request.args.get("sheet_mode", "single")
-    search = request.args.get("q", "").strip()
-    if export_format not in {"", "all", "excel"}:
-        raise APIError(400, "Format unduhan dinamisasi anggaran tidak valid.")
-    if sheet_mode not in {"single", "sub_unit"}:
-        raise APIError(400, "Pilihan format sheet Excel tidak valid.")
-    level_value = request.args.get("level", "rekening")
-    level_depths = {
-        "sub_unit": 0,
-        "skpd": 0,
-        "program": 1,
-        "kegiatan": 2,
-        "sub_kegiatan": 3,
-        "paket": 4,
-        "kelompok": 4,
-        "rekening": 5,
-    }
-    if level_value not in level_depths:
-        raise APIError(400, "Tingkat rincian dinamisasi anggaran tidak valid.")
-    if organizational_unit_value and not organizational_unit_value.isdecimal():
-        raise APIError(400, "Parameter sub_unit_id tidak valid.")
-    try:
-        limit = int(request.args.get("limit", "10"))
-        offset = int(request.args.get("offset", "0"))
-    except ValueError as error:
-        raise APIError(
-            400, "Parameter limit dan offset harus berupa bilangan bulat."
-        ) from error
-    if not 1 <= limit <= 200 or offset < 0:
-        raise APIError(400, "Limit harus 1–200 dan offset tidak boleh negatif.")
-
-    with get_session() as session:
-        year = requested_year(session)
-        year_id = session.scalar(select(Year.id).where(Year.name == year))
-        stages = session.execute(
-            select(
-                Stage.id,
-                Stage.name,
-                Stage.code,
-            )
-            .join(BudgetDetail, BudgetDetail.stage_id == Stage.id)
-            .where(
-                Stage.year_id == year_id,
-                BudgetDetail.year_id == year_id,
-            )
-            .group_by(Stage.id, Stage.name, Stage.code)
-            .order_by(Stage.code, Stage.id)
-        ).all()
-        organizational_units = session.execute(
-            select(OrganizationalUnit.id, OrganizationalUnit.code, OrganizationalUnit.name)
-            .join(BudgetDetail, BudgetDetail.organizational_unit_id == OrganizationalUnit.id)
-            .where(BudgetDetail.year_id == year_id)
-            .distinct()
-            .order_by(OrganizationalUnit.name)
-        ).all()
-        filters = [BudgetDetail.year_id == year_id]
-        search_filters = get_search_filters(search)
-        if search_filters:
-            filters.append(or_(*search_filters))
-        if organizational_unit_value:
-            organizational_unit_id = int(organizational_unit_value)
-            if not any(item.id == organizational_unit_id for item in organizational_units):
-                raise APIError(404, "Sub Unit tidak tersedia untuk tahun tersebut.")
-            filters.append(BudgetDetail.organizational_unit_id == organizational_unit_id)
-        group_columns = (
-            BudgetDetail.organizational_unit_id,
-            BudgetDetail.program_id,
-            BudgetDetail.activity_id,
-            BudgetDetail.subactivity_id,
-        )
-        total_groups = session.scalar(
-            select(func.count()).select_from(
-                select(*group_columns).where(*filters).distinct().subquery()
-            )
-        ) or 0
-        if export_format == "all":
-            limit = max(total_groups, 1)
-            offset = 0
-        group_keys = [
-            tuple(row)
-            for row in session.execute(
-                select(*group_columns)
-                .join(BudgetDetail.organizational_unit)
-                .join(BudgetDetail.program)
-                .join(BudgetDetail.activity)
-                .join(BudgetDetail.subactivity)
-                .where(*filters)
-                .distinct()
-                .order_by(
-                    OrganizationalUnit.name,
-                    Program.code,
-                    Activity.code,
-                    Subactivity.code,
-                )
-                .limit(limit)
-                .offset(offset)
-            ).all()
-        ]
-        record_filters = list(filters)
-        if group_keys:
-            record_filters.append(tuple_(*group_columns).in_(group_keys))
-        else:
-            record_filters.append(BudgetDetail.id == -1)
-        records = session.execute(
-            select(
-                BudgetDetail,
-                OrganizationalUnit,
-                Program,
-                Activity,
-                Subactivity,
-                PackageGroup,
-                Account,
-                FundingSource,
-            )
-            .join(BudgetDetail.organizational_unit)
-            .join(BudgetDetail.program)
-            .join(BudgetDetail.activity)
-            .join(BudgetDetail.subactivity)
-            .outerjoin(BudgetDetail.package_group)
-            .outerjoin(BudgetDetail.account)
-            .outerjoin(BudgetDetail.funding_source)
-            .where(*record_filters)
-            .order_by(
-                OrganizationalUnit.name,
-                Program.code,
-                Activity.code,
-                Subactivity.code,
-                PackageGroup.name,
-                Account.code,
-                FundingSource.name,
-                BudgetDetail.id,
-            )
-        ).all()
-
-    stage_ids = [stage.id for stage in stages]
-    roots: dict[tuple[str, int, int | None], dict[str, Any]] = {}
-
-    def get_node(
-        parent: dict[str, Any] | None,
-        key: tuple[str, int, int | None],
-        level: str,
-        code: str | None,
-        name: str,
-        source: str | None = None,
-    ) -> dict[str, Any]:
-        """Reuse a hierarchy node or create it at the requested level."""
-        container = roots if parent is None else parent["children"]
-        if key not in container:
-            container[key] = {
-                "level": level,
-                "code": code,
-                "name": name,
-                "source": source,
-                "amounts": {stage_id: 0 for stage_id in stage_ids},
-                "children": {},
-            }
-        return container[key]
-
-    for (
-        budget,
-        organizational_unit,
-        program,
-        activity,
-        subactivity,
-        package,
-        account,
-        source,
-    ) in records:
-        path = [
-            get_node(
-                None,
-                ("sub_unit", organizational_unit.id, None),
-                "sub_unit",
-                organizational_unit.code,
-                organizational_unit.name,
-            ),
-        ]
-        path.append(
-            get_node(
-                path[-1],
-                ("program", program.id, None),
-                "program",
-                program.code,
-                program.name,
-            )
-        )
-        path.append(
-            get_node(
-                path[-1],
-                ("kegiatan", activity.id, None),
-                "kegiatan",
-                activity.code,
-                activity.name,
-            )
-        )
-        path.append(
-            get_node(
-                path[-1],
-                ("sub_kegiatan", subactivity.id, None),
-                "sub_kegiatan",
-                subactivity.code,
-                subactivity.name,
-            )
-        )
-        if package is not None:
-            path.append(
-                get_node(
-                    path[-1],
-                    ("paket", package.id, None),
-                    "paket",
-                    None,
-                    package.name,
-                )
-            )
-        if account is not None:
-            path.append(
-                get_node(
-                    path[-1],
-                    (
-                        "rekening",
-                        account.id,
-                        source.id if source is not None else None,
-                    ),
-                    "rekening",
-                    account.code,
-                    account.name,
-                    source.name if source is not None else None,
-                )
-            )
-        amount = budget.budget or 0
-        for node in path:
-            node["amounts"][budget.stage_id] += amount
-
-    rows = []
-
-    def flatten(
-        node: dict[str, Any],
-        depth: int = 0,
-        organizational_unit_name: str | None = None,
-    ) -> None:
-        """Collect visible hierarchy rows while retaining their parent unit."""
-        if export_format == "all" and depth > level_depths[level_value]:
-            return
-        if node["level"] == "sub_unit":
-            organizational_unit_name = node["name"]
-        rows.append(
-            {
-                "level": node["level"],
-                "code": node["code"],
-                "name": node["name"],
-                "sub_unit_name": organizational_unit_name,
-                "source": node["source"],
-                "amounts": node["amounts"],
-            }
-        )
-        for child in node["children"].values():
-            flatten(child, depth + 1, organizational_unit_name)
-
-    for root in roots.values():
-        flatten(root)
-
-    if export_format == "excel":
-        workbook = Workbook()
-        headers = [
-            "Kode",
-            "SKPD / Program / Kegiatan / Subkegiatan / Paket / Kelompok / Rekening",
-            *[excel_safe(stage.name) for stage in stages],
-            "Sumber Dana",
-        ]
-        level_indent = {
-            "sub_unit": 0,
-            "program": 2,
-            "kegiatan": 4,
-            "sub_kegiatan": 6,
-            "paket": 8,
-            "rekening": 10,
-        }
-        def append_budget_rows(worksheet, values: list[dict[str, Any]]) -> None:
-            """Write budget rows and stage amounts to an Excel worksheet."""
-            worksheet.append(headers)
-            for item in values:
-                worksheet.append(
-                    [
-                    excel_safe(item["code"]),
-                    excel_safe(
-                        f"{' ' * level_indent.get(item['level'], 0)}{item['name']}"
-                    ),
-                    *[item["amounts"].get(stage.id, 0) for stage in stages],
-                    excel_safe(item["source"]),
-                    ]
-                )
-            format_export_sheet(worksheet, "C2")
-
-        if sheet_mode == "single":
-            worksheet = workbook.active
-            worksheet.title = "Dinamisasi Anggaran"
-            append_budget_rows(worksheet, rows)
-        else:
-            grouped_rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
-            for item in rows:
-                grouped_rows[item["sub_unit_name"] or "Tanpa Sub Unit"].append(item)
-            used_titles: set[str] = set()
-            for index, (unit_name, unit_rows) in enumerate(grouped_rows.items()):
-                worksheet = workbook.active if index == 0 else workbook.create_sheet()
-                worksheet.title = safe_sheet_title(unit_name, used_titles)
-                append_budget_rows(worksheet, unit_rows)
-        output = BytesIO()
-        workbook.save(output)
-        output.seek(0)
-        return send_file(
-            output,
-            as_attachment=True,
-            download_name=f"dynamic-budget-{year}.xlsx",
-            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
-
-    return jsonify({
-        "year": year,
-        "stages": [
-            {"id": stage.id, "code": stage.code, "name": stage.name}
-            for stage in stages
-        ],
-        "sub_units": [
-            {"id": item.id, "code": item.code, "name": item.name}
-            for item in organizational_units
-        ],
-        "total": total_groups,
-        "limit": limit,
-        "offset": offset,
-        "rows": rows,
-    })
-
 
 def finish_budget_comparison_hierarchy(
     nodes: dict[tuple[Any, ...], dict[str, Any]],

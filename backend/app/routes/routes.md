@@ -7,7 +7,7 @@
 - `public_helpers.py` menampung query, hierarki, dan utilitas ekspor untuk route publik.
 - `common.py` menyediakan validasi, autentikasi, pembentukan hierarki, dan handler error bersama.
 - Modul route dan helper memiliki docstring tujuan; fungsi route/helper menjelaskan maksudnya.
-- Halaman dan endpoint Dinamisasi Anggaran tidak didaftarkan.
+- Dinamisasi Anggaran sudah dihapus dari kode (sebelumnya tidak didaftarkan). Arsip kontrak API dan logikanya: `.style/arsip-dinamisasi-anggaran.md`.
 - `/realisasi` menyajikan halaman publik realisasi; `GET /api/realisasi/periods` dan `GET /api/realisasi` mengembalikan periode/data yang difilter tahun, periode, subunit, pencarian, pagination, dan sorting. Tambahkan `format=excel` pada `/api/realisasi` untuk ekspor seluruh hasil terfilter di server.
 - `GET /api/sub-units` mengembalikan subunit untuk tahun terpilih. Filter ekspor Dashboard dan Tagging mengirim `skpd_code` berulang; tanpa pilihan, semua subunit disertakan.
 - Ekspor Excel di server memakai helper bersama `routes/excel_helpers.py`: `excel_safe` (teks berawalan `= + - @` diberi `'` agar tidak jadi rumus), `safe_sheet_title` (maks. 31 karakter, unik tanpa beda huruf besar/kecil), `format_export_sheet` (freeze `A2`/`C2`, filter, lebar kolom 12–60).

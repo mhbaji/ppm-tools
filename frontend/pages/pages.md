@@ -90,7 +90,7 @@
 # Catatan Implementasi
 - Ekspor workbook Excel Dashboard dibuat server melalui `/api/anggaran`; ekspor Tagging dan Perbandingan Anggaran dibuat di browser, sedangkan Realisasi memakai ekspor server terfilter. PDF menggunakan alur cetak browser.
 - File impor Sub Kegiatan dan Tagging Sub Kegiatan disimpan di `data/admin_uploads`; tabel `admin_upload` hanya menyimpan metadata dan URL. `GET /api/admin/uploads` mendukung pencarian serta pagination 10/25/50/100, URL file memerlukan autentikasi admin, dan `DELETE /api/admin/uploads/<id>` menghapus metadata beserta file storage.
-- Halaman dan endpoint Dinamisasi Anggaran tidak didaftarkan; file sumber tetap dipertahankan dan tautan navigasinya dihapus.
+- Fitur Dinamisasi Anggaran sudah dihapus (halaman, JS, CSS `.dynamic-*`, dan handler backend). Ringkasan fitur dan cara mengambil kode lamanya ada di `.style/arsip-dinamisasi-anggaran.md` (acuan commit `455f288`).
 - Perbandingan Anggaran memulai dua sumber. Pemilihan sumber Tagging menampilkan pilihan Tahapan dan mengirim pilihan tersebut ke API.
 - Dashboard Admin menampilkan realisasi anggaran dan persentase realisasi; metrik sub kegiatan belum ditagging tidak lagi ditampilkan.
 - Tabel Perangkat Daerah menggunakan lebar konten dan overflow horizontal pada viewport sempit.

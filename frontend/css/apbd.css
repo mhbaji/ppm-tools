@@ -506,8 +506,7 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .tagging-public-toolbar,
 .tagging-public-export,
 .tagging-public-actions,
-.tagging-search-form,
-.dynamic-search-form {
+.tagging-search-form {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -647,84 +646,6 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .tagging-public-panel .pagination-controls { margin: 16px 0 0; }
 .tagging-export-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0; }
 
-.dynamic-budget-filters,
-.dynamic-budget-toolbar {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.dynamic-budget-filters > div { min-width: 190px; }
-.dynamic-budget-filters .field-label { margin-bottom: 5px; }
-.dynamic-budget-toolbar {
-  justify-content: space-between;
-  margin-bottom: 14px;
-}
-.dynamic-budget-toolbar h2 { margin: 0 0 5px; }
-.dynamic-budget-toolbar .helper-text { margin: 0; }
-.dynamic-search-form { flex-wrap: wrap; justify-content: flex-end; }
-.dynamic-search-form .text-control { width: min(360px, 55vw); }
-.dynamic-budget-table-wrap { max-height: 72vh; overflow: auto; }
-.dynamic-budget-table {
-  width: max-content;
-  min-width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: auto;
-  font-size: 12px;
-}
-.dynamic-budget-table th,
-.dynamic-budget-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-.dynamic-budget-table th {
-  position: sticky;
-  z-index: 4;
-  top: 0;
-  background: #f7f9fc;
-  color: #52627a;
-  font-size: 10px;
-}
-.dynamic-budget-table th:first-child,
-.dynamic-budget-table td:first-child {
-  position: sticky;
-  z-index: 3;
-  left: 0;
-  width: 130px;
-  min-width: 130px;
-  max-width: 130px;
-  background: #fff;
-}
-.dynamic-budget-table th:nth-child(2),
-.dynamic-budget-table td:nth-child(2) {
-  position: sticky;
-  z-index: 3;
-  left: 130px;
-  width: 560px;
-  min-width: 560px;
-  background: #fff;
-}
-.dynamic-budget-table th:first-child,
-.dynamic-budget-table th:nth-child(2) { z-index: 5; background: #f7f9fc; }
-.dynamic-budget-table th:nth-child(n + 3):not(:last-child),
-.dynamic-budget-table td:nth-child(n + 3):not(:last-child) { min-width: 155px; }
-.dynamic-budget-table th:last-child,
-.dynamic-budget-table td:last-child { min-width: 220px; }
-.dynamic-budget-table .numeric-cell {
-  text-align: right;
-  white-space: nowrap;
-}
-.dynamic-budget-name { overflow-wrap: anywhere; }
-.dynamic-budget-sub_unit td { background: #f0f6fc; font-weight: 700; }
-.dynamic-budget-sub_unit .dynamic-budget-name,
-.dynamic-budget-sub_unit td:first-child { background: #f0f6fc; }
-.dynamic-budget-program td { background: #f8fafc; }
-.dynamic-budget-program .dynamic-budget-name,
-.dynamic-budget-program td:first-child { background: #f8fafc; }
-.dynamic-budget-rekening .dynamic-budget-name { font-weight: 400; }
 
 .comparison-filters,
 .comparison-toolbar,
@@ -804,10 +725,6 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
   .summary-period-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-count-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-total-row { grid-template-columns: 1fr; }
-  .dynamic-budget-filters { align-items: stretch; }
-  .dynamic-budget-filters > div { min-width: min(100%, 220px); }
-  .dynamic-budget-toolbar { align-items: flex-start; flex-direction: column; }
-  .dynamic-search-form { justify-content: flex-start; }
   .tagging-public-actions { justify-content: flex-start; }
   .comparison-search-form { justify-content: flex-start; }
   .comparison-toolbar { align-items: flex-start; flex-direction: column; }
@@ -867,7 +784,6 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .tagging-paket .tagging-hierarchy-content { padding-left: 52px; }
 .tagging-level-sub_kegiatan { padding-left: 26px; }
 .tagging-level-paket { padding-left: 52px; }
-.dynamic-toggle-all { white-space: nowrap; }
 .comparison-table th:first-child,
 .comparison-table td:first-child {
   position: sticky;
