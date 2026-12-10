@@ -23,6 +23,7 @@ from urllib.parse import quote, unquote
 
 from flask import (
     Blueprint,
+    current_app,
     jsonify,
     redirect,
     request,
@@ -63,19 +64,26 @@ from ..models import (
 )
 from .common import (
     APIError,
+    RateLimit,
     build_hierarchy_rows,
+    client_ip,
+    current_admin_id,
     escape_like,
     get_search_filters,
     get_session,
+    rate_limit_hit,
+    rate_limit_retry_after,
+    rate_limit_subject,
     requested_stage_id,
     requested_year,
+    too_many_requests,
 )
 from .shortlink_helpers import (
     SHORTLINK_ALIAS_PATTERN,
     parse_shortlink_expiry,
     shortlink_form_serializer,
     shortlink_json,
-    valid_shortlink_url,
+    shortlink_url_error,
 )
 
 
@@ -85,6 +93,27 @@ shortlink_redirect_blueprint = Blueprint("shortlink_redirect", __name__)
 SHORTLINK_CREATION_LIMIT = 10
 SHORTLINK_CREATION_WINDOW_SECONDS = 3600
 SHORTLINK_MIN_FORM_AGE_SECONDS = 2
+SHORTLINK_GLOBAL_KEY = "semua"
+
+
+def _public_shortlink_limits() -> tuple[RateLimit, RateLimit, RateLimit]:
+    """Server-side creation limits: per IP per hour/day and a global daily brake."""
+    config = current_app.config
+    return (
+        RateLimit("shortlink_ip_hour", config["SHORTLINK_LIMIT_HOUR"], 3600),
+        RateLimit("shortlink_ip_day", config["SHORTLINK_LIMIT_DAY"], 86400),
+        RateLimit("shortlink_global_day", config["SHORTLINK_LIMIT_GLOBAL_DAY"], 86400),
+    )
+
+
+def _rows_without_accounts(rows: list[dict]) -> list[dict]:
+    """Drop account-level rows for public callers and refresh has_children flags."""
+    visible = [row for row in rows if row.get("level") != "rekening"]
+    parent_keys = {row.get("parent_key") for row in visible if row.get("parent_key")}
+    for row in visible:
+        if "has_children" in row:
+            row["has_children"] = row.get("row_key") in parent_keys
+    return visible
 
 
 def _shortlink_timestamp() -> int:
@@ -160,12 +189,29 @@ def create_public_shortlink():
         )
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
         raise APIError(400, "Judul wajib diisi (maksimal 200 karakter).")
-    if not valid_shortlink_url(target_url):
-        raise APIError(400, "URL tujuan harus menggunakan HTTP atau HTTPS.")
+    url_error = shortlink_url_error(target_url)
+    if url_error:
+        raise APIError(400, url_error)
     try:
         expires_at = parse_shortlink_expiry(body.get("expires_at"))
     except ValueError as error:
         raise APIError(400, str(error)) from error
+
+    hour_rule, day_rule, global_rule = _public_shortlink_limits()
+    ip_subject = rate_limit_subject(client_ip())
+    global_retry = rate_limit_retry_after(global_rule, SHORTLINK_GLOBAL_KEY)
+    if global_retry:
+        return too_many_requests(
+            "Pembuatan shortlink sedang dibatasi, coba lagi besok.", global_retry
+        )
+    ip_retry = max(
+        rate_limit_retry_after(hour_rule, ip_subject) or 0,
+        rate_limit_retry_after(day_rule, ip_subject) or 0,
+    )
+    if ip_retry:
+        return too_many_requests(
+            "Batas pembuatan shortlink tercapai. Coba lagi nanti.", ip_retry
+        )
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     with get_session() as database_session:
@@ -176,6 +222,7 @@ def create_public_shortlink():
                 target_url=target_url.strip(),
                 is_active=True,
                 expires_at=expires_at,
+                created_source="public",
                 created_at=now,
                 updated_at=now,
             )
@@ -186,6 +233,9 @@ def create_public_shortlink():
                 raise APIError(409, "Alias shortlink tersebut sudah digunakan.") from error
             result = shortlink_json(item)
 
+    rate_limit_hit(hour_rule, ip_subject)
+    rate_limit_hit(day_rule, ip_subject)
+    rate_limit_hit(global_rule, SHORTLINK_GLOBAL_KEY)
     web_session.pop("shortlink_form_nonce", None)
     web_session["shortlink_creation_timestamps"] = [
         *recent_timestamps,
@@ -1955,6 +2005,10 @@ def get_budget():
         )
         if not paginated:
             total_groups = built_group_count
+
+    if current_admin_id() is None:
+        # Publik hanya sampai Paket/Kelompok; admin Sub Kegiatan tetap melihat rekening.
+        rows = _rows_without_accounts(rows)
 
     if export_format == "excel":
         workbook = Workbook(write_only=True)

@@ -76,18 +76,24 @@ from ..models import (
 )
 from .common import (
     APIError,
+    RateLimit,
     admin_required,
     check_csrf_token,
+    client_ip,
     escape_like,
     get_session,
+    rate_limit_hit,
+    rate_limit_retry_after,
+    rate_limit_subject,
     requested_stage_id,
     requested_year,
+    too_many_requests,
 )
 from .shortlink_helpers import (
     SHORTLINK_ALIAS_PATTERN,
     parse_shortlink_expiry,
     shortlink_json,
-    valid_shortlink_url,
+    shortlink_url_error,
 )
 
 
@@ -317,6 +323,18 @@ def get_admin_shortlink_summary():
             database_session, ShortLink.created_at, ShortLink, year
         )
         clicks = _shortlink_click_year_counts(database_session, year)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        public_recent = database_session.execute(
+            select(
+                func.sum(
+                    case((ShortLink.created_at >= now - timedelta(hours=24), 1), else_=0)
+                ).label("last_24h"),
+                func.count().label("last_7d"),
+            ).where(
+                ShortLink.created_source == "public",
+                ShortLink.created_at >= now - timedelta(days=7),
+            )
+        ).one()
     return jsonify(
         {
             "year": year,
@@ -325,6 +343,8 @@ def get_admin_shortlink_summary():
             "inactive": counts.inactive or 0,
             "created": created,
             "clicks": clicks,
+            "public_last_24h": public_recent.last_24h or 0,
+            "public_last_7d": public_recent.last_7d or 0,
         }
     )
 
@@ -334,6 +354,7 @@ def get_admin_shortlink_summary():
 def get_admin_shortlinks():
     """Search and paginate shortlinks with their click totals."""
     search = request.args.get("q", "").strip()
+    source = request.args.get("source", "")
     try:
         limit = int(request.args.get("limit", "25"))
         offset = int(request.args.get("offset", "0"))
@@ -341,8 +362,12 @@ def get_admin_shortlinks():
         raise APIError(400, "Limit dan offset harus berupa bilangan bulat.") from error
     if not 1 <= limit <= 100 or offset < 0:
         raise APIError(400, "Limit harus 1–100 dan offset tidak boleh negatif.")
+    if source not in {"", "public", "admin"}:
+        raise APIError(400, "Sumber shortlink harus public atau admin.")
 
     filters = []
+    if source:
+        filters.append(ShortLink.created_source == source)
     if search:
         pattern = f"%{escape_like(search)}%"
         filters.append(
@@ -397,8 +422,9 @@ def create_admin_shortlink():
         raise APIError(400, "Alias shortlink tidak valid.")
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
         raise APIError(400, "Judul wajib diisi (maksimal 200 karakter).")
-    if not valid_shortlink_url(target_url):
-        raise APIError(400, "URL tujuan harus menggunakan HTTP atau HTTPS.")
+    url_error = shortlink_url_error(target_url)
+    if url_error:
+        raise APIError(400, url_error)
     try:
         expires_at = parse_shortlink_expiry(body.get("expires_at"))
     except ValueError as error:
@@ -413,6 +439,7 @@ def create_admin_shortlink():
                 target_url=target_url.strip(),
                 is_active=True,
                 expires_at=expires_at,
+                created_source="admin",
                 created_at=now,
                 updated_at=now,
             )
@@ -447,8 +474,9 @@ def update_admin_shortlink(shortlink_id: int):
                 raise APIError(400, "Alias shortlink tidak valid.")
             if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
                 raise APIError(400, "Judul wajib diisi (maksimal 200 karakter).")
-            if not valid_shortlink_url(target_url):
-                raise APIError(400, "URL tujuan harus menggunakan HTTP atau HTTPS.")
+            url_error = shortlink_url_error(target_url)
+            if url_error:
+                raise APIError(400, url_error)
             if "expires_at" in body:
                 try:
                     expires_at = parse_shortlink_expiry(body["expires_at"])
@@ -1088,6 +1116,21 @@ def get_auth_session():
         }
     )
 
+LOGIN_WINDOW_SECONDS = 15 * 60
+
+
+def _login_rate_limits() -> tuple[RateLimit, RateLimit]:
+    """Failed-login limits per caller IP and per attempted username (15-minute windows)."""
+    return (
+        RateLimit("login_ip", current_app.config["LOGIN_LIMIT_IP"], LOGIN_WINDOW_SECONDS),
+        RateLimit(
+            "login_username",
+            current_app.config["LOGIN_LIMIT_USERNAME"],
+            LOGIN_WINDOW_SECONDS,
+        ),
+    )
+
+
 @admin_blueprint.post("/auth/login")
 def login():
     """Authenticate an administrator and establish a protected session."""
@@ -1102,8 +1145,27 @@ def login():
     if not isinstance(username, str) or not isinstance(password, str):
         raise APIError(400, "Username dan password wajib diisi.")
     username = username.strip()
-    if not username or not password or len(username) > 200 or len(password) > 1024:
+    ip_subject = rate_limit_subject(client_ip())
+    username_subject = username.lower()[:200]
+    ip_rule, username_rule = _login_rate_limits()
+    retry_after = max(
+        rate_limit_retry_after(ip_rule, ip_subject) or 0,
+        rate_limit_retry_after(username_rule, username_subject) or 0,
+    )
+    if retry_after:
+        return too_many_requests(
+            "Terlalu banyak percobaan login. Coba lagi beberapa menit lagi.",
+            retry_after,
+        )
+
+    def failed_login():
+        """Count the failure for both the caller IP and the attempted username."""
+        rate_limit_hit(ip_rule, ip_subject)
+        rate_limit_hit(username_rule, username_subject)
         return jsonify({"error": "Username atau password salah."}), 401
+
+    if not username or not password or len(username) > 200 or len(password) > 1024:
+        return failed_login()
 
     with get_session() as database_session:
         admin = database_session.scalar(
@@ -1114,7 +1176,7 @@ def login():
             or not admin.is_active
             or not check_password_hash(admin.password_hash, password)
         ):
-            return jsonify({"error": "Username atau password salah."}), 401
+            return failed_login()
         admin_id = admin.id
         admin_username = admin.username
 

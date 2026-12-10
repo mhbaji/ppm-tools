@@ -1,13 +1,18 @@
 """Shared API helpers for validation, authorization, hierarchy building, and errors."""
 
+import hashlib
 import hmac
+import ipaddress
 import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from typing import Any
 from urllib.parse import quote
 
 from flask import Blueprint, current_app, jsonify, request, session as web_session
-from sqlalchemy import String, cast, exists, or_, select
+from sqlalchemy import String, cast, delete, exists, or_, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -24,6 +29,7 @@ from ..models import (
     FundingSource,
     Subactivity,
     OrganizationalUnit,
+    RateLimitBucket,
     SubactivityTagging,
     Year,
 )
@@ -69,6 +75,128 @@ def admin_required(view):
         return view(*args, **kwargs)
 
     return wrapped
+
+def current_admin_id() -> int | None:
+    """Return the logged-in, still-active admin id, or None for anonymous callers."""
+    admin_id = web_session.get("admin_user_id")
+    if not isinstance(admin_id, int):
+        return None
+    with get_session() as database_session:
+        admin = database_session.get(AdminUser, admin_id)
+        return admin_id if admin is not None and admin.is_active else None
+
+
+def client_ip() -> str:
+    """Resolve the caller IP, trusting CF-Connecting-IP only from a local tunnel.
+
+    With APBD_TRUSTED_PROXY=cloudflare, cloudflared connects from loopback and passes
+    the visitor address in CF-Connecting-IP. Any other caller cannot spoof it.
+    """
+    remote = request.remote_addr or ""
+    if current_app.config.get("TRUSTED_PROXY") == "cloudflare":
+        try:
+            from_loopback = ipaddress.ip_address(remote).is_loopback
+        except ValueError:
+            from_loopback = False
+        if from_loopback:
+            forwarded = request.headers.get("CF-Connecting-IP", "").strip()
+            try:
+                return str(ipaddress.ip_address(forwarded))
+            except ValueError:
+                pass
+    return remote
+
+
+def rate_limit_subject(ip: str) -> str:
+    """Group IPv6 callers by /64 so rotating addresses within one network share a limit."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
+
+
+@dataclass(frozen=True)
+class RateLimit:
+    """A fixed-window limit: at most `limit` hits per `window_seconds` per key."""
+
+    scope: str
+    limit: int
+    window_seconds: int
+
+
+def _rate_limit_key(scope: str, value: str) -> str:
+    secret = str(current_app.config["SECRET_KEY"]).encode()
+    return hmac.new(secret, f"{scope}:{value}".encode(), hashlib.sha256).hexdigest()
+
+
+def _rate_limit_window(rule: RateLimit, now: datetime) -> datetime:
+    epoch = int(now.replace(tzinfo=timezone.utc).timestamp())
+    start = epoch - epoch % rule.window_seconds
+    return datetime.fromtimestamp(start, timezone.utc).replace(tzinfo=None)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def rate_limit_retry_after(rule: RateLimit, value: str) -> int | None:
+    """Return seconds to wait if the key has reached its limit, otherwise None."""
+    now = _utc_now()
+    window_start = _rate_limit_window(rule, now)
+    with get_session() as database_session:
+        count = database_session.scalar(
+            select(RateLimitBucket.count).where(
+                RateLimitBucket.scope == rule.scope,
+                RateLimitBucket.key_hash == _rate_limit_key(rule.scope, value),
+                RateLimitBucket.window_start == window_start,
+            )
+        )
+    if count is None or count < rule.limit:
+        return None
+    window_end = window_start + timedelta(seconds=rule.window_seconds)
+    return max(1, int((window_end - now).total_seconds()))
+
+
+def rate_limit_hit(rule: RateLimit, value: str) -> None:
+    """Count one event for the key in the current window (committed immediately)."""
+    statement = sqlite_insert(RateLimitBucket).values(
+        scope=rule.scope,
+        key_hash=_rate_limit_key(rule.scope, value),
+        window_start=_rate_limit_window(rule, _utc_now()),
+        count=1,
+    )
+    with get_session() as database_session, database_session.begin():
+        database_session.execute(
+            statement.on_conflict_do_update(
+                index_elements=[
+                    RateLimitBucket.scope,
+                    RateLimitBucket.key_hash,
+                    RateLimitBucket.window_start,
+                ],
+                set_={"count": RateLimitBucket.count + 1},
+            )
+        )
+
+
+def delete_expired_rate_limits(database_session: Session, now: datetime) -> None:
+    """Remove counters older than the longest window in use (one day) plus margin."""
+    database_session.execute(
+        delete(RateLimitBucket).where(
+            RateLimitBucket.window_start < now - timedelta(days=2)
+        )
+    )
+
+
+def too_many_requests(message: str, retry_after: int):
+    """Build a 429 JSON response carrying Retry-After."""
+    response = jsonify({"error": message})
+    response.status_code = 429
+    response.headers["Retry-After"] = str(retry_after)
+    return response
+
 
 def requested_year(session: Session) -> int:
     """Validate and resolve the year requested by an API caller."""

@@ -19,3 +19,55 @@ Di Windows dengan virtualenv proyek: `.\.venv\Scripts\python.exe -m pytest`.
 ```bash
 python -m pytest tests/test_routes_inventory.py --update-routes
 ```
+
+## Deploy (Linux + Cloudflare Tunnel)
+
+Gunicorn **harus** mendengar di loopback agar hanya `cloudflared` yang bisa menjangkaunya. Dengan `0.0.0.0`, siapa pun yang menjangkau port server dapat melewati Cloudflare dan memalsukan header IP sehingga pembatasan login/shortlink tidak berlaku.
+
+```bash
+cd backend
+APBD_ENV=production \
+APBD_SECRET_KEY='<acak, panjang, rahasia>' \
+APBD_COOKIE_SECURE=1 \
+APBD_TRUSTED_PROXY=cloudflare \
+APBD_PUBLIC_HOSTS=<domain-publik> \
+gunicorn --workers 2 --threads 2 --bind 127.0.0.1:8000 main:app
+```
+
+Ingress `cloudflared` (`config.yml`) mengarah ke alamat yang sama:
+
+```yaml
+ingress:
+  - hostname: <domain-publik>
+    service: http://127.0.0.1:8000
+  - service: http_status:404
+```
+
+Urutan saat pertama kali menerapkan:
+1. Ubah bind ke `127.0.0.1`, restart, pastikan situs tetap terbuka lewat domain Cloudflare.
+2. Dari komputer lain di jaringan, `curl http://<ip-server>:8000/` harus gagal tersambung.
+3. Baru set `APBD_TRUSTED_PROXY=cloudflare` dan restart.
+
+Sebelum setiap deploy, backup database (migrasi berjalan saat aplikasi start):
+
+```bash
+python3 -c "import sqlite3; s=sqlite3.connect('data/ppm_tools.sqlite3'); d=sqlite3.connect('backup-$(date +%F).sqlite3'); s.backup(d)"
+```
+
+### Variabel lingkungan
+
+| Variabel | Fungsi | Default |
+|---|---|---|
+| `APBD_ENV` | `production` mewajibkan `APBD_SECRET_KEY` | `development` |
+| `APBD_SECRET_KEY` | Kunci sesi, token form, dan hash rate limit | acak per start (dev) |
+| `APBD_DATABASE` | Lokasi file SQLite | `data/ppm_tools.sqlite3` |
+| `APBD_COOKIE_SECURE` | Cookie sesi hanya via HTTPS | mati |
+| `APBD_ADMIN_USERNAME` / `APBD_ADMIN_PASSWORD` | Membuat admin awal bila belum ada | — |
+| `APBD_TRUSTED_PROXY` | `cloudflare`: baca IP pengunjung dari `CF-Connecting-IP` (hanya untuk koneksi dari loopback) | kosong |
+| `APBD_PUBLIC_HOSTS` | Domain situs (pisahkan koma); shortlink tidak boleh mengarah ke sini | kosong (host request tetap diperiksa) |
+| `APBD_LOGIN_LIMIT_IP` / `APBD_LOGIN_LIMIT_USERNAME` | Batas login gagal per 15 menit | `5` / `20` |
+| `APBD_SHORTLINK_LIMIT_HOUR` / `_DAY` | Batas shortlink publik per IP | `5` / `20` |
+| `APBD_SHORTLINK_LIMIT_GLOBAL_DAY` | Batas shortlink publik semua pengunjung per hari | `100` |
+| `APBD_MAX_UPLOAD_MB` | Batas keras body request (file Excel tetap maks. 5 MB) | `6` |
+| `APBD_CSP_ENFORCE` | `1`: tegakkan CSP (default hanya Report-Only) | mati |
+| `APBD_PERFORMANCE_LOGGING` | Log durasi & jumlah query endpoint publik utama | mati |

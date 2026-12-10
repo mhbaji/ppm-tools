@@ -16,6 +16,7 @@ from werkzeug.security import generate_password_hash
 
 from .importing import MAX_IMPORT_SIZE_MESSAGE
 from .models import AdminNote, AdminUser, Base, BudgetDetail, RequestEvent
+from .routes.common import delete_expired_rate_limits
 from .routes import (
     admin_blueprint,
     pages_blueprint,
@@ -55,6 +56,16 @@ def _env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
 
 
+def _env_int(name: str, default: int) -> int:
+    """Read a positive integer environment variable, failing fast on bad values."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    if not value.isdecimal() or int(value) < 1:
+        raise ValueError(f"{name} harus bilangan bulat positif.")
+    return int(value)
+
+
 def _request_bucket_start(value: datetime, resolution: str) -> datetime:
     """Round a UTC timestamp down for bounded request-count aggregation."""
     if resolution == "minute":
@@ -88,9 +99,22 @@ def create_app(test_config: dict | None = None) -> Flask:
         # Batas keras seluruh body request; file Excel sendiri dibatasi 5 MB di impor.
         MAX_CONTENT_LENGTH=int(os.environ.get("APBD_MAX_UPLOAD_MB", "6")) * 1024 * 1024,
         CSP_ENFORCE=_env_flag("APBD_CSP_ENFORCE"),
+        TRUSTED_PROXY=os.environ.get("APBD_TRUSTED_PROXY", "").strip().lower(),
+        LOGIN_LIMIT_IP=_env_int("APBD_LOGIN_LIMIT_IP", 5),
+        LOGIN_LIMIT_USERNAME=_env_int("APBD_LOGIN_LIMIT_USERNAME", 20),
+        SHORTLINK_LIMIT_HOUR=_env_int("APBD_SHORTLINK_LIMIT_HOUR", 5),
+        SHORTLINK_LIMIT_DAY=_env_int("APBD_SHORTLINK_LIMIT_DAY", 20),
+        SHORTLINK_LIMIT_GLOBAL_DAY=_env_int("APBD_SHORTLINK_LIMIT_GLOBAL_DAY", 100),
+        PUBLIC_HOSTS=[
+            host.strip().lower()
+            for host in os.environ.get("APBD_PUBLIC_HOSTS", "").split(",")
+            if host.strip()
+        ],
     )
     if test_config:
         app.config.update(test_config)
+    if app.config["TRUSTED_PROXY"] not in {"", "cloudflare"}:
+        raise ValueError("APBD_TRUSTED_PROXY hanya mendukung nilai 'cloudflare'.")
     secret_key = app.config["SECRET_KEY"]
     if not secret_key or (isinstance(secret_key, str) and not secret_key.strip()):
         if app.config["APBD_ENV"] == "production":
@@ -306,6 +330,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                             )
                         )
                     )
+                    delete_expired_rate_limits(database_session, now)
                     cleanup_due = True
         except SQLAlchemyError:
             app.logger.exception(

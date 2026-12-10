@@ -121,3 +121,5 @@
 - [x] Form unggah Sub Kegiatan, Tagging Sub Kegiatan, dan Realisasi menampilkan batas "maks. 5 MB" dan menolak file lebih besar di browser sebelum dikirim; server tetap memvalidasi ulang.
 - [x] `subactivity-tagging.html` memuat `/js/subactivity-tagging.js` (sebelumnya merujuk berkas `tagging-subactivities.js` yang tidak ada sehingga halaman tidak berfungsi).
 - [x] Halaman tidak memakai `<script>` inline, atribut `style=""`, atau handler `on*=""`, agar CSP ketat dapat ditegakkan. Tes `tests/test_security_headers.py` menjaga aturan ini dan memastikan semua aset JS/CSS yang dirujuk halaman tersedia.
+- [x] Panel Shortlink admin menyediakan filter **Sumber** (Semua/Publik/Admin), label "Dibuat publik/admin" di setiap baris, dan kartu ringkasan jumlah shortlink publik 24 jam dan 7 hari terakhir.
+- [x] Form login dan form Shortlink publik menampilkan pesan dari server saat batas percobaan/pembuatan tercapai (`429`).

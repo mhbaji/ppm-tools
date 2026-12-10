@@ -383,6 +383,29 @@ class RequestEvent(Base):
     )
 
 
+class RateLimitBucket(Base):
+    """Fixed-window counters shared by all workers; keys are HMAC hashes, never raw IPs."""
+
+    __tablename__ = "rate_limit_buckets"
+    __table_args__ = (
+        UniqueConstraint(
+            "scope",
+            "key_hash",
+            "window_start",
+            name="uq_rate_limit_buckets_window",
+        ),
+        Index("ix_rate_limit_buckets_window_start", "window_start"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    key_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    window_start: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+
+
 class ShortLink(Base):
     __tablename__ = "short_links"
     __table_args__ = (
@@ -398,6 +421,9 @@ class ShortLink(Base):
         Boolean, nullable=False, default=True, server_default=text("1")
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_source: Mapped[str] = mapped_column(
+        Text, nullable=False, default="admin", server_default=text("'admin'")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=datetime.now
     )

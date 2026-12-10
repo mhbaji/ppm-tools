@@ -845,6 +845,18 @@ def migrate_link_directory_schema(database_path: Path) -> None:
                 connection.execute(
                     "ALTER TABLE directory_links ADD COLUMN year_id INTEGER REFERENCES years(id)"
                 )
+        shortlink_table_exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='short_links'"
+        ).fetchone()
+        if shortlink_table_exists is not None:
+            shortlink_columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(short_links)")
+            }
+            if "created_source" not in shortlink_columns:
+                # Shortlink lama tidak bisa dibedakan asalnya; dicatat sebagai admin.
+                connection.execute(
+                    "ALTER TABLE short_links ADD COLUMN created_source TEXT NOT NULL DEFAULT 'admin'"
+                )
         connection.commit()
     finally:
         connection.close()

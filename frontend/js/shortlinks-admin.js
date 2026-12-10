@@ -24,6 +24,7 @@ const elements = {
   searchForm: document.querySelector("#shortlinks-search-form"),
   search: document.querySelector("#shortlinks-search"),
   searchClear: document.querySelector("#shortlinks-search-clear"),
+  source: document.querySelector("#shortlinks-source"),
   tableBody: document.querySelector("#shortlinks-table-body"),
   pagination: document.querySelector("#shortlinks-pagination"),
   pageIndicator: document.querySelector("#shortlinks-page-indicator"),
@@ -33,6 +34,7 @@ const elements = {
 const state = {
   csrfToken: "",
   search: "",
+  source: "",
   limit: 25,
   offset: 0,
   total: 0,
@@ -83,6 +85,8 @@ function renderSummary(summary) {
     ["Total shortlink", summary.total],
     ["Aktif", summary.active],
     ["Nonaktif", summary.inactive],
+    ["Dibuat publik 24 jam", summary.public_last_24h],
+    ["Dibuat publik 7 hari", summary.public_last_7d],
   ];
   const fragment = document.createDocumentFragment();
   for (const [labelText, value] of primaryMetrics) {
@@ -167,7 +171,7 @@ function renderTable(items) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.colSpan = 8;
-    cell.textContent = state.search
+    cell.textContent = state.search || state.source
       ? "Tidak ada shortlink yang cocok dengan pencarian."
       : "Belum ada shortlink.";
     row.append(cell);
@@ -185,7 +189,10 @@ function renderTable(items) {
     shortUrl.target = "_blank";
     shortUrl.rel = "noopener noreferrer";
     alias.append(shortUrl);
-    titleCell.append(title, alias);
+    const source = document.createElement("div");
+    source.className = "helper-text";
+    source.textContent = item.created_source === "public" ? "Dibuat publik" : "Dibuat admin";
+    titleCell.append(title, alias, source);
 
     const targetCell = document.createElement("td");
     const target = document.createElement("a");
@@ -293,6 +300,7 @@ async function loadData() {
     offset: String(state.offset),
   });
   if (state.search) params.set("q", state.search);
+  if (state.source) params.set("source", state.source);
   try {
     const [summary, listing] = await Promise.all([
       fetchJson("/api/admin/shortlinks/summary"),
@@ -418,6 +426,11 @@ elements.searchForm.addEventListener("submit", (event) => {
   state.search = elements.search.value.trim();
   state.offset = 0;
   elements.searchClear.hidden = !state.search;
+  void loadData();
+});
+elements.source.addEventListener("change", () => {
+  state.source = elements.source.value;
+  state.offset = 0;
   void loadData();
 });
 elements.searchClear.addEventListener("click", () => {

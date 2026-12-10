@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/apbd.css?v=32">
     <link rel="stylesheet" href="/css/admin.css?v=30">
     <script src="/js/link-admin.js?v=10" defer></script>
-    <script src="/js/shortlinks-admin.js?v=6" defer></script>
+    <script src="/js/shortlinks-admin.js?v=7" defer></script>
   </head>
   <body class="admin-page">
     <aside class="admin-sidebar">
@@ -200,6 +200,12 @@
               <label class="field-label" for="shortlinks-search">Cari URL panjang, alias, atau judul</label>
               <div class="shortlinks-search-controls">
                 <input id="shortlinks-search" class="text-control" type="search" autocomplete="off">
+                <label class="visually-hidden" for="shortlinks-source">Sumber pembuat</label>
+                <select id="shortlinks-source" class="select-control compact-select">
+                  <option value="">Semua sumber</option>
+                  <option value="public">Publik</option>
+                  <option value="admin">Admin</option>
+                </select>
                 <button class="button button-primary" type="submit">Cari</button>
                 <button id="shortlinks-search-clear" class="button button-secondary" type="button" hidden>Hapus</button>
               </div>

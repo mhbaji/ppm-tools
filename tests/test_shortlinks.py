@@ -100,7 +100,8 @@ def test_rejects_duplicate_alias(client, clock):
     assert client.post("/api/shortlinks", json=payload(token)).status_code == 409
 
 
-def test_per_session_limit(client, clock):
+def test_per_session_limit(app, client, clock):
+    app.config.update(SHORTLINK_LIMIT_HOUR=100, SHORTLINK_LIMIT_DAY=100)
     for index in range(10):
         token = form_token(client)
         clock["now"] += 5
