@@ -32,11 +32,14 @@ from .routes import (
     shortlink_redirect_blueprint,
 )
 from .schema_migration import (
+    LATEST_SCHEMA_VERSION,
+    LEGACY_SCHEMA_VERSION,
+    get_schema_version,
+    has_application_tables,
     initialize_database_file,
-    migrate_database,
-    migrate_english_schema,
-    migrate_feature_schema,
-    migrate_link_directory_schema,
+    run_legacy_migrations,
+    run_numbered_migrations,
+    set_schema_version,
 )
 
 
@@ -185,10 +188,10 @@ def create_app(test_config: dict | None = None) -> Flask:
             and not os.environ.get("APBD_DATABASE")
         ):
             initialize_database_file(database_path, LEGACY_DATABASE_PATH)
-        migrate_database(database_path)
-        migrate_feature_schema(database_path)
-        migrate_link_directory_schema(database_path)
-        migrate_english_schema(database_path)
+        schema_version_before = get_schema_version(database_path)
+        fresh_database = not has_application_tables(database_path)
+        if not fresh_database and schema_version_before < LEGACY_SCHEMA_VERSION:
+            run_legacy_migrations(database_path)
         engine = create_engine(
             f"sqlite:///{database_path.as_posix()}",
             connect_args={"check_same_thread": False},
@@ -227,6 +230,32 @@ def create_app(test_config: dict | None = None) -> Flask:
             == "ix_budget_details_year_stage_unit_subactivity_package"
         )
         budget_index.create(engine, checkfirst=True)
+
+        if fresh_database:
+            # Skema dibuat lengkap oleh create_all; tidak perlu migrasi bernomor.
+            schema_version = LATEST_SCHEMA_VERSION
+            set_schema_version(database_path, schema_version)
+        else:
+            if schema_version_before < LEGACY_SCHEMA_VERSION:
+                set_schema_version(database_path, LEGACY_SCHEMA_VERSION)
+            schema_version = run_numbered_migrations(
+                database_path, max(schema_version_before, LEGACY_SCHEMA_VERSION)
+            )
+        if schema_version_before > LATEST_SCHEMA_VERSION:
+            app.logger.warning(
+                "Versi skema database (%s) lebih baru dari kode (%s); "
+                "kemungkinan kode di-rollback. Pastikan kompatibel.",
+                schema_version_before,
+                LATEST_SCHEMA_VERSION,
+            )
+        elif schema_version != schema_version_before:
+            app.logger.warning(
+                "Skema database diperbarui dari versi %s ke %s.",
+                schema_version_before,
+                schema_version,
+            )
+        else:
+            app.logger.info("Skema database versi %s.", schema_version)
 
     @event.listens_for(engine, "before_cursor_execute")
     def start_query_timer(

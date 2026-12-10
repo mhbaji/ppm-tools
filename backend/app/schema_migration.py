@@ -860,3 +860,130 @@ def migrate_link_directory_schema(database_path: Path) -> None:
         connection.commit()
     finally:
         connection.close()
+
+
+# ---------------------------------------------------------------------------
+# Versi skema
+#
+# Versi 1–4 = empat fungsi migrasi lama di atas (dijalankan berurutan, sekali,
+# untuk DB yang belum punya tabel `schema_version`). Fungsi-fungsi itu
+# idempoten, jadi DB lama yang sudah lengkap otomatis berakhir di versi 4.
+# DB baru (belum ada tabel aplikasi) dibuat oleh `create_all` dan langsung
+# ditandai versi terbaru.
+#
+# Migrasi baru: tambahkan fungsi `migrate_vN(connection)` ke MIGRATIONS dengan
+# nomor berikutnya. Setiap migrasi berjalan sekali, di dalam transaksi bersama
+# pembaruan nomor versi. Tabel BARU cukup didefinisikan di models.py
+# (`create_all` membuatnya); migrasi bernomor untuk mengubah tabel yang sudah
+# ada (kolom, indeks, data) dan sebaiknya tetap aman bila dijalankan ulang.
+# ---------------------------------------------------------------------------
+
+SCHEMA_VERSION_TABLE = "schema_version"
+LEGACY_SCHEMA_VERSION = 4
+LEGACY_MIGRATIONS = (
+    migrate_database,  # v1
+    migrate_feature_schema,  # v2
+    migrate_link_directory_schema,  # v3
+    migrate_english_schema,  # v4
+)
+
+
+def migrate_v5(connection: sqlite3.Connection) -> None:
+    """Samakan DB hasil migrasi lama dengan model: unik (code, year_id) di tagging_types."""
+    connection.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_tagging_types_code_year "
+        "ON tagging_types (code, year_id)"
+    )
+
+
+MIGRATIONS: tuple[tuple[int, Any], ...] = (
+    (5, migrate_v5),
+)
+LATEST_SCHEMA_VERSION = max(
+    [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]
+)
+
+
+def _has_table(connection: sqlite3.Connection, name: str) -> bool:
+    return connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+    ).fetchone() is not None
+
+
+def get_schema_version(database_path: Path) -> int:
+    """Versi skema tersimpan; 0 bila DB/tabel versi belum ada."""
+    if not database_path.exists() or database_path.stat().st_size == 0:
+        return 0
+    connection = sqlite3.connect(database_path)
+    try:
+        if not _has_table(connection, SCHEMA_VERSION_TABLE):
+            return 0
+        row = connection.execute(
+            f"SELECT version FROM {SCHEMA_VERSION_TABLE} WHERE id = 1"
+        ).fetchone()
+        return int(row[0]) if row else 0
+    finally:
+        connection.close()
+
+
+def has_application_tables(database_path: Path) -> bool:
+    """True bila DB sudah berisi tabel (bukan file baru/kosong)."""
+    if not database_path.exists() or database_path.stat().st_size == 0:
+        return False
+    connection = sqlite3.connect(database_path)
+    try:
+        return connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name NOT LIKE 'sqlite_%' LIMIT 1"
+        ).fetchone() is not None
+    finally:
+        connection.close()
+
+
+def _write_schema_version(connection: sqlite3.Connection, version: int) -> None:
+    connection.execute(
+        f"CREATE TABLE IF NOT EXISTS {SCHEMA_VERSION_TABLE} ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)"
+    )
+    connection.execute(
+        f"INSERT INTO {SCHEMA_VERSION_TABLE} (id, version) VALUES (1, ?) "
+        "ON CONFLICT(id) DO UPDATE SET version = excluded.version",
+        (version,),
+    )
+
+
+def set_schema_version(database_path: Path, version: int) -> None:
+    connection = sqlite3.connect(database_path, isolation_level=None)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        _write_schema_version(connection, version)
+        connection.execute("COMMIT")
+    finally:
+        connection.close()
+
+
+def run_legacy_migrations(database_path: Path) -> None:
+    """Jalankan migrasi versi 1–4 (fungsi lama) secara berurutan."""
+    for migration in LEGACY_MIGRATIONS:
+        migration(database_path)
+
+
+def run_numbered_migrations(database_path: Path, current_version: int) -> int:
+    """Jalankan migrasi bernomor > current_version; tiap migrasi satu transaksi."""
+    for version, migration in MIGRATIONS:
+        if version <= current_version:
+            continue
+        connection = sqlite3.connect(database_path, isolation_level=None)
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                migration(connection)
+                _write_schema_version(connection, version)
+                connection.execute("COMMIT")
+            except Exception:
+                connection.execute("ROLLBACK")
+                raise
+        finally:
+            connection.close()
+        current_version = version
+    return current_version
