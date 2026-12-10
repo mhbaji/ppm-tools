@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
+from zipfile import BadZipFile, ZipFile
 from typing import Any
 
 from openpyxl import load_workbook
@@ -30,7 +31,27 @@ from .models import (
 
 
 MAX_IMPORT_ROWS = 100_000
-MAX_IMPORT_SIZE = 30 * 1024 * 1024
+MAX_IMPORT_SIZE = 5 * 1024 * 1024
+MAX_IMPORT_SIZE_MESSAGE = "Ukuran file maksimal 5 MB."
+# Batas total isi arsip setelah diekstrak, untuk menolak "zip bomb" sebelum openpyxl membacanya.
+MAX_XLSX_UNCOMPRESSED_SIZE = 250 * 1024 * 1024
+XLSX_REQUIRED_MEMBERS = {"[Content_Types].xml", "xl/workbook.xml"}
+
+
+def ensure_xlsx_archive(file_bytes: bytes) -> None:
+    """Reject oversized files and anything that is not a plausible .xlsx archive."""
+    if len(file_bytes) > MAX_IMPORT_SIZE:
+        raise ValueError(MAX_IMPORT_SIZE_MESSAGE)
+    try:
+        with ZipFile(BytesIO(file_bytes)) as archive:
+            members = archive.infolist()
+    except (BadZipFile, OSError) as error:
+        raise ValueError("File bukan workbook Excel (.xlsx) yang valid.") from error
+    names = {member.filename for member in members}
+    if not XLSX_REQUIRED_MEMBERS <= names:
+        raise ValueError("File bukan workbook Excel (.xlsx) yang valid.")
+    if sum(member.file_size for member in members) > MAX_XLSX_UNCOMPRESSED_SIZE:
+        raise ValueError("Isi file Excel terlalu besar untuk diproses.")
 
 DIMENSION_COLUMNS = (
     (Department, "skpd_code", "skpd_name", "KODE SKPD", "NAMA SKPD"),
@@ -121,8 +142,7 @@ def _amount(value: Any) -> int | None:
 
 
 def parse_budget_workbook(file_bytes: bytes, year: int) -> list[dict[str, Any]]:
-    if len(file_bytes) > MAX_IMPORT_SIZE:
-        raise ValueError("Ukuran file maksimal 30 MB.")
+    ensure_xlsx_archive(file_bytes)
 
     try:
         workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
@@ -193,8 +213,7 @@ def parse_tagging_workbook(
     file_bytes: bytes,
     scope: str,
 ) -> list[dict[str, Any]]:
-    if len(file_bytes) > MAX_IMPORT_SIZE:
-        raise ValueError("Ukuran file maksimal 30 MB.")
+    ensure_xlsx_archive(file_bytes)
 
     try:
         workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)

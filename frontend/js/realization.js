@@ -1,5 +1,8 @@
 "use strict";
 
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_MESSAGE = "Ukuran file maksimal 5 MB.";
+
 const elements = {
   identity: document.querySelector("#admin-identity"),
   logout: document.querySelector("#logout-button"),
@@ -299,6 +302,10 @@ async function exportExcel() {
 async function uploadFile(event) {
   event.preventDefault();
   if (!elements.uploadFile.files.length) return;
+  if (elements.uploadFile.files[0].size > MAX_UPLOAD_BYTES) {
+    setStatus(elements.uploadStatus, MAX_UPLOAD_MESSAGE, true);
+    return;
+  }
   const formData = new FormData();
   formData.append("file", elements.uploadFile.files[0]);
   formData.append("year", elements.uploadYear.value);

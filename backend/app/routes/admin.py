@@ -41,6 +41,7 @@ from werkzeug.utils import secure_filename
 
 from ..importing import (
     MAX_IMPORT_SIZE,
+    MAX_IMPORT_SIZE_MESSAGE,
     parse_budget_workbook,
     parse_tagging_workbook,
     save_budget_import,
@@ -613,10 +614,12 @@ def import_admin_realization():
     if not period_value.isdecimal():
         raise APIError(400, "Pilih periode yang tersedia.")
     if request.content_length and request.content_length > MAX_IMPORT_SIZE + 1024 * 1024:
-        raise APIError(413, "Ukuran file maksimal 30 MB.")
+        raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
 
+    file_bytes = upload.read(MAX_IMPORT_SIZE + 1)
+    if len(file_bytes) > MAX_IMPORT_SIZE:
+        raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
     try:
-        file_bytes = upload.read(MAX_IMPORT_SIZE + 1)
         import_rows = parse_realization_workbook(file_bytes)
     except ValueError as error:
         raise APIError(400, str(error)) from error
@@ -822,11 +825,11 @@ def import_admin_subactivities():
     if not stage_value.isdecimal():
         raise APIError(400, "Pilih jenis tahapan yang tersedia.")
     if request.content_length and request.content_length > MAX_IMPORT_SIZE + 1024 * 1024:
-        raise APIError(413, "Ukuran file maksimal 30 MB.")
+        raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
 
     file_bytes = upload.read(MAX_IMPORT_SIZE + 1)
     if len(file_bytes) > MAX_IMPORT_SIZE:
-        raise APIError(413, "Ukuran file maksimal 30 MB.")
+        raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
     try:
         rows = parse_budget_workbook(file_bytes, int(year_value))
         with get_session() as database_session:
@@ -880,13 +883,13 @@ def import_admin_tagging():
     ):
         raise APIError(400, "Tahun dan jenis tagging wajib dipilih.")
     if request.content_length and request.content_length > MAX_IMPORT_SIZE + 1024 * 1024:
-        raise APIError(413, "Ukuran file maksimal 30 MB.")
+        raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
     year = int(year_value)
     tagging_code = int(tagging_code_value)
 
     file_bytes = upload.read(MAX_IMPORT_SIZE + 1)
     if len(file_bytes) > MAX_IMPORT_SIZE:
-        raise APIError(413, "Ukuran file maksimal 30 MB.")
+        raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
     try:
         import_rows = parse_tagging_workbook(file_bytes, scope)
     except ValueError as error:

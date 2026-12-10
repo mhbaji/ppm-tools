@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .importing import MAX_IMPORT_ROWS, MAX_IMPORT_SIZE
+from .importing import MAX_IMPORT_ROWS, ensure_xlsx_archive
 from .models import (
     BudgetDetail,
     PerformanceResult,
@@ -76,8 +76,7 @@ def _decimal(value: Any, label: str, row_number: int) -> Decimal | None:
 
 
 def parse_realization_workbook(file_bytes: bytes) -> list[dict[str, Any]]:
-    if len(file_bytes) > MAX_IMPORT_SIZE:
-        raise ValueError("Ukuran file maksimal 30 MB.")
+    ensure_xlsx_archive(file_bytes)
     try:
         workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
     except Exception as error:

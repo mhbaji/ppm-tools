@@ -1,5 +1,8 @@
 "use strict";
 
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_MESSAGE = "Ukuran file maksimal 5 MB.";
+
 const elements = {
   identity: document.querySelector("#admin-identity"),
   logout: document.querySelector("#logout-button"),
@@ -439,6 +442,12 @@ async function importTaggingWorkbook(event) {
   event.preventDefault();
   const file = elements.importFile.files[0];
   if (!file) return;
+  if (file.size > MAX_UPLOAD_BYTES) {
+    elements.importStatus.textContent = MAX_UPLOAD_MESSAGE;
+    elements.importStatus.classList.remove("is-success");
+    elements.importStatus.classList.add("is-error");
+    return;
+  }
   const formData = new FormData();
   formData.append("file", file);
   formData.append("year", elements.importYear.value);

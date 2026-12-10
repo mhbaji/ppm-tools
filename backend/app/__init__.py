@@ -6,13 +6,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
 
-from flask import Flask, g, has_request_context, request
+from flask import Flask, g, has_request_context, jsonify, request
 from sqlalchemy import create_engine, delete, event, or_
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import generate_password_hash
 
+from .importing import MAX_IMPORT_SIZE_MESSAGE
 from .models import AdminNote, AdminUser, Base, BudgetDetail, RequestEvent
 from .routes import (
     admin_blueprint,
@@ -36,6 +38,21 @@ DEFAULT_DATABASE_PATH = PROJECT_DIR / "data" / "ppm_tools.sqlite3"
 LEGACY_DATABASE_PATH = (
     PROJECT_DIR / "data" / "Penetapan APBD Pergeseran II 2026.sqlite3"
 )
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "img-src 'self' data: https:; "
+    "style-src 'self'; "
+    "script-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
+
+def _env_flag(name: str) -> bool:
+    """Read a boolean environment variable written as 1/true/yes."""
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
 
 
 def _request_bucket_start(value: datetime, resolution: str) -> datetime:
@@ -68,6 +85,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             "APBD_PERFORMANCE_LOGGING", ""
         ).lower()
         in {"1", "true", "yes"},
+        # Batas keras seluruh body request; file Excel sendiri dibatasi 5 MB di impor.
+        MAX_CONTENT_LENGTH=int(os.environ.get("APBD_MAX_UPLOAD_MB", "6")) * 1024 * 1024,
+        CSP_ENFORCE=_env_flag("APBD_CSP_ENFORCE"),
     )
     if test_config:
         app.config.update(test_config)
@@ -188,6 +208,28 @@ def create_app(test_config: dict | None = None) -> Flask:
         if request.path.startswith(("/api/auth/", "/api/admin/")):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.after_request
+    def apply_security_headers(response):
+        """Add browser hardening headers without overriding route-specific values."""
+        headers = response.headers
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        headers.setdefault("X-Frame-Options", "DENY")
+        csp_header = (
+            "Content-Security-Policy"
+            if app.config["CSP_ENFORCE"]
+            else "Content-Security-Policy-Report-Only"
+        )
+        headers.setdefault(csp_header, CONTENT_SECURITY_POLICY)
+        return response
+
+    @app.errorhandler(RequestEntityTooLarge)
+    def handle_request_too_large(error):
+        """Return the upload size limit as JSON for API callers."""
+        if request.path.startswith("/api/"):
+            return jsonify({"error": MAX_IMPORT_SIZE_MESSAGE}), 413
+        return error
 
     @app.after_request
     def record_public_request(response):
