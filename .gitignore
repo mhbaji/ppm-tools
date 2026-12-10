@@ -17,3 +17,4 @@ __pycache__/
 !backend/app/routes/routes.md
 !frontend/pages/pages.md
 .style/
+./dev

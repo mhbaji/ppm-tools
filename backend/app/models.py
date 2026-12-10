@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -274,6 +275,189 @@ class PerformanceResult(Base):
     performance_target: Mapped[PerformanceTarget] = relationship(back_populates="achievement")
     period: Mapped[Period] = relationship()
 
+
+
+# --- Indikator pembangunan (dev1) -------------------------------------------
+# Dokumen perencanaan berlaku lintas tahun, sedangkan master SKPD/program
+# disimpan per tahun; karena itu PD dan program dirujuk lewat kode, bukan FK.
+# Renja tidak disimpan di sini: datanya dibaca dari performance_targets/results.
+
+INDICATOR_TAGGING_CATEGORIES = ("rpjpd", "rpjmd", "rkpd", "renstra", "tematik")
+INDICATOR_LEVELS = ("daerah", "perangkat_daerah", "program")
+INDICATOR_POLARITIES = ("positif", "negatif")
+
+
+def _in_values(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(value) for value in values)})"
+
+
+class IndicatorTaggingType(Base):
+    """Jenis tagging indikator: dokumen perencanaan atau tematik, lintas tahun."""
+
+    __tablename__ = "indicator_tagging_types"
+    __table_args__ = (
+        CheckConstraint(
+            _in_values("category", INDICATOR_TAGGING_CATEGORIES),
+            name="ck_indicator_tagging_types_category",
+        ),
+        CheckConstraint(
+            "year_start <= year_end", name="ck_indicator_tagging_types_years"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    year_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    year_end: Mapped[int] = mapped_column(Integer, nullable=False)
+    department_code: Mapped[str | None] = mapped_column(Text)
+    # Dokumen acuan target (mis. RKPD → RPJMD); target kosong mengikuti acuan.
+    reference_tagging_type_id: Mapped[int | None] = mapped_column(
+        ForeignKey("indicator_tagging_types.id", ondelete="SET NULL")
+    )
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now, onupdate=datetime.now
+    )
+
+    reference: Mapped[IndicatorTaggingType | None] = relationship(remote_side=[id])
+    taggings: Mapped[list[IndicatorTagging]] = relationship(
+        back_populates="tagging_type", cascade="all, delete-orphan"
+    )
+    targets: Mapped[list[IndicatorTarget]] = relationship(
+        back_populates="tagging_type", cascade="all, delete-orphan"
+    )
+
+
+class DevelopmentIndicator(Base):
+    """Indikator pembangunan tingkat daerah, perangkat daerah, atau program."""
+
+    __tablename__ = "development_indicators"
+    __table_args__ = (
+        CheckConstraint(
+            _in_values("level", INDICATOR_LEVELS),
+            name="ck_development_indicators_level",
+        ),
+        CheckConstraint(
+            _in_values("polarity", INDICATOR_POLARITIES),
+            name="ck_development_indicators_polarity",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    unit_id: Mapped[int] = mapped_column(ForeignKey("units.id"), nullable=False)
+    level: Mapped[str] = mapped_column(Text, nullable=False)
+    department_code: Mapped[str | None] = mapped_column(Text)
+    program_code: Mapped[str | None] = mapped_column(Text)
+    polarity: Mapped[str] = mapped_column(
+        Text, nullable=False, default="positif", server_default=text("'positif'")
+    )
+    definition: Mapped[str | None] = mapped_column(Text)
+    data_source: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now, onupdate=datetime.now
+    )
+
+    unit: Mapped[Unit] = relationship()
+    taggings: Mapped[list[IndicatorTagging]] = relationship(
+        back_populates="indicator", cascade="all, delete-orphan"
+    )
+    targets: Mapped[list[IndicatorTarget]] = relationship(
+        back_populates="indicator", cascade="all, delete-orphan"
+    )
+    achievements: Mapped[list[IndicatorAchievement]] = relationship(
+        back_populates="indicator", cascade="all, delete-orphan"
+    )
+
+
+class IndicatorTagging(Base):
+    """Keanggotaan indikator pada satu jenis tagging, dengan label kelompok."""
+
+    __tablename__ = "indicator_taggings"
+    __table_args__ = (
+        UniqueConstraint(
+            "indicator_id", "tagging_type_id", name="uq_indicator_taggings_pair"
+        ),
+        Index("ix_indicator_taggings_tagging_type", "tagging_type_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    indicator_id: Mapped[int] = mapped_column(
+        ForeignKey("development_indicators.id", ondelete="CASCADE"), nullable=False
+    )
+    tagging_type_id: Mapped[int] = mapped_column(
+        ForeignKey("indicator_tagging_types.id", ondelete="CASCADE"), nullable=False
+    )
+    group_label: Mapped[str | None] = mapped_column(Text)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+
+    indicator: Mapped[DevelopmentIndicator] = relationship(back_populates="taggings")
+    tagging_type: Mapped[IndicatorTaggingType] = relationship(back_populates="taggings")
+
+
+class IndicatorTarget(Base):
+    """Target indikator per dokumen per tahun (angka dan/atau teks)."""
+
+    __tablename__ = "indicator_targets"
+    __table_args__ = (
+        UniqueConstraint(
+            "indicator_id",
+            "tagging_type_id",
+            "year",
+            name="uq_indicator_targets_indicator_tagging_year",
+        ),
+        Index("ix_indicator_targets_tagging_year", "tagging_type_id", "year"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    indicator_id: Mapped[int] = mapped_column(
+        ForeignKey("development_indicators.id", ondelete="CASCADE"), nullable=False
+    )
+    tagging_type_id: Mapped[int] = mapped_column(
+        ForeignKey("indicator_tagging_types.id", ondelete="CASCADE"), nullable=False
+    )
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    value: Mapped[float | None] = mapped_column(Numeric(20, 4))
+    text_value: Mapped[str | None] = mapped_column(Text)
+
+    indicator: Mapped[DevelopmentIndicator] = relationship(back_populates="targets")
+    tagging_type: Mapped[IndicatorTaggingType] = relationship(back_populates="targets")
+
+
+class IndicatorAchievement(Base):
+    """Capaian indikator per tahun; satu nilai untuk semua dokumen."""
+
+    __tablename__ = "indicator_achievements"
+    __table_args__ = (
+        UniqueConstraint(
+            "indicator_id", "year", name="uq_indicator_achievements_indicator_year"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    indicator_id: Mapped[int] = mapped_column(
+        ForeignKey("development_indicators.id", ondelete="CASCADE"), nullable=False
+    )
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    value: Mapped[float | None] = mapped_column(Numeric(20, 4))
+    text_value: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now, onupdate=datetime.now
+    )
+
+    indicator: Mapped[DevelopmentIndicator] = relationship(back_populates="achievements")
 
 class LinkCategory(Base):
     __tablename__ = "link_categories"
