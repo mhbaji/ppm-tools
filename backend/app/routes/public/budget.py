@@ -15,6 +15,7 @@ from sqlalchemy import (
     select,
     tuple_,
 )
+from sqlalchemy.orm import contains_eager
 
 from ...models import (
     BudgetDetail,
@@ -395,6 +396,9 @@ def get_budget():
             .outerjoin(BudgetDetail.package_group)
             .outerjoin(BudgetDetail.account)
             .outerjoin(BudgetDetail.funding_source)
+            # package_group sudah di-join; isi relasinya dari join yang sama agar
+            # build_hierarchy_rows tidak memicu satu query per paket (N+1).
+            .options(contains_eager(BudgetDetail.package_group))
             .where(*filters)
             .order_by(*sort_columns)
         )
