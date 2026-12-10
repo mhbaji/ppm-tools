@@ -31,8 +31,10 @@ APBD_SECRET_KEY='<acak, panjang, rahasia>' \
 APBD_COOKIE_SECURE=1 \
 APBD_TRUSTED_PROXY=cloudflare \
 APBD_PUBLIC_HOSTS=<domain-publik> \
-gunicorn --workers 2 --threads 2 --bind 127.0.0.1:8000 main:app
+gunicorn --workers 3 --threads 2 --bind 127.0.0.1:8000 main:app
 ```
+
+Tiga worker agar impor Excel besar (±20 detik CPU di satu worker) tidak memperlambat pengunjung. Pada uji beban 400 request + impor 12.000 baris, p95 turun dari 2,4–15 detik (2 worker) menjadi ±1 detik (3 worker). Tiap worker memakai ±65–125 MB RAM. Semua state (rate limit, statistik, kunci startup) disimpan di DB/berkas, jadi jumlah worker aman diubah.
 
 Ingress `cloudflared` (`config.yml`) mengarah ke alamat yang sama:
 
