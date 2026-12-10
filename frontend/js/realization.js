@@ -64,6 +64,24 @@ function fillSelect(select, items, placeholder, valueKey, labelKey) {
   select.disabled = items.length === 0;
 }
 
+async function selectLatestDataPeriod() {
+  const year = elements.dataYear.value;
+  if (!year) return;
+  try {
+    const result = await fetchJson(
+      `/api/realisasi/periods?year=${encodeURIComponent(year)}`,
+    );
+    const latest = result.periods[result.periods.length - 1];
+    // Hanya ganti bila tahun belum berganti lagi selama request berjalan.
+    if (latest && elements.dataYear.value === year) {
+      elements.dataPeriod.value = String(latest.id);
+    }
+  } catch (error) {
+    // Tahun tanpa data realisasi: biarkan pilihan periode apa adanya.
+    if (error.status !== 404) throw error;
+  }
+}
+
 function selectedYear() {
   return Number(elements.dataYear.value);
 }
@@ -359,6 +377,7 @@ async function initialize() {
         elements.uploadPeriod.value = String(periods[0].id);
         elements.dataPeriod.value = String(periods[0].id);
       }
+      await selectLatestDataPeriod();
       await Promise.all([loadUploads(), loadRows()]);
     }
   } catch (error) {
@@ -368,8 +387,13 @@ async function initialize() {
 
 elements.uploadForm.addEventListener("submit", (event) => void uploadFile(event));
 elements.uploadsYear.addEventListener("change", () => void loadUploads());
-elements.dataYear.addEventListener("change", () => {
+elements.dataYear.addEventListener("change", async () => {
   state.page = 0;
+  try {
+    await selectLatestDataPeriod();
+  } catch (error) {
+    setStatus(elements.uploadStatus, error.message, true);
+  }
   void loadRows();
 });
 elements.dataPeriod.addEventListener("change", () => {

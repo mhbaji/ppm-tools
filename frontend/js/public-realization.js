@@ -64,8 +64,8 @@ function formatCurrency(value) {
 function updateSubunitHelp() {
   const count = elements.subunits.selectedOptions.length;
   elements.subunitsHelp.textContent = count
-    ? `${count} subunit dipilih. Gunakan Ctrl (Windows/Linux) atau Command (Mac) untuk memilih beberapa.`
-    : "Tidak ada pilihan berarti semua subunit. Gunakan Ctrl (Windows/Linux) atau Command (Mac) untuk memilih beberapa.";
+    ? `Data difilter ke ${count} subunit.`
+    : "Menampilkan semua subunit.";
 }
 
 function parameters(includePaging = true) {
@@ -212,7 +212,8 @@ async function loadYear(year) {
     elements.subunits.disabled = unitResult.sub_units.length === 0;
     updateSubunitHelp();
     if (periodResult.periods.length) {
-      state.periodId = periodResult.periods[0].id;
+      // Periode terbaru yang sudah berisi data (API mengurutkan menurut id).
+      state.periodId = periodResult.periods[periodResult.periods.length - 1].id;
       elements.period.value = String(state.periodId);
       await loadRows();
     } else {

@@ -846,13 +846,6 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
   gap: 6px;
   margin-top: 8px;
 }
-.export-subunit-picker select {
-  min-height: 120px;
-  padding: 6px;
-  border-color: #cbd9e8;
-  background: linear-gradient(180deg, #fff, #f8fbff);
-}
-.export-subunit-picker select option { padding: 5px 7px; }
 .export-subunit-picker .helper-text { margin: 0; }
 .public-data-filters {
   display: flex;
@@ -867,18 +860,93 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 }
 .realization-subunit-filter { width: min(360px, 100%); }
 .realization-subunit-filter .helper-text { margin-top: 6px; }
-.public-data-filters select[multiple],
-.export-subunit-picker select[multiple] {
-  min-height: 112px;
-  padding: 6px;
-  border-color: #cbd9e8;
-  background: linear-gradient(180deg, #fff, #f8fbff);
+/* Tujuh tombol navigasi publik muat satu baris pada 1280 px. */
+.public-navigation { gap: 8px; }
+
+/* Pemilih multi (common.js: PPM.enhanceMultiSelect) */
+.multi-picker { position: relative; display: grid; gap: 8px; }
+.multi-picker-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
 }
-.public-data-filters select[multiple] option,
-.export-subunit-picker select[multiple] option {
-  padding: 5px 7px;
-  border-radius: 4px;
+.multi-picker-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-picker-toggle::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: translateY(-2px) rotate(45deg);
 }
+.multi-picker-toggle[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
+.multi-picker-toggle:disabled { cursor: not-allowed; color: var(--muted); background: #f6f8fb; }
+.multi-picker-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(42px + 6px);
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #cbd9e8;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgb(23 43 77 / 14%);
+}
+.multi-picker-search { min-height: 38px; }
+.multi-picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.multi-picker-actions .button { min-height: 32px; padding: 0 10px; font-size: 12px; }
+.multi-picker-counter { margin: 0 0 0 auto; }
+.multi-picker-list {
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.multi-picker-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.multi-picker-list label:hover { background: var(--soft-blue); }
+.multi-picker-list input { flex: none; margin-top: 2px; accent-color: var(--blue); }
+.multi-picker-empty { margin: 4px 0; }
+.multi-picker-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.multi-picker-chips:empty { display: none; }
+.multi-picker-chips .helper-text { margin: 0; }
+.multi-picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 11px;
+}
+.multi-picker-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-picker-chip-remove {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.multi-picker-chip-remove:disabled { cursor: default; opacity: .5; }
 .realization-summary-grid { margin-top: 16px; }
 .realization-summary-grid .summary-card {
   min-height: 94px;

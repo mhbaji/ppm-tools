@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Realisasi anggaran dan capaian kinerja per subunit.">
     <title>Realisasi dan Capaian | PPM Tools</title>
-    <link rel="stylesheet" href="/css/apbd.css?v=33">
-    <script src="/js/common.js?v=1" defer></script>
-    <script src="/js/public-realization.js?v=3" defer></script>
+    <link rel="stylesheet" href="/css/apbd.css?v=34">
+    <script src="/js/common.js?v=2" defer></script>
+    <script src="/js/public-realization.js?v=4" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -17,6 +17,7 @@
       </a>
       <nav class="public-navigation" aria-label="Navigasi publik">
         <a class="button button-secondary" href="/">Dashboard</a>
+        <a class="button button-secondary" href="/rincian-program">Rincian Program</a>
         <a class="button button-secondary" href="/tagging">Tagging</a>
         <a class="button button-secondary" href="/realisasi" aria-current="page">Realisasi dan Capaian</a>
         <a class="button button-secondary" href="/tautan">Tautan dan Pendekin</a>
@@ -35,13 +36,12 @@
             <select id="realization-period" class="select-control" disabled></select>
           </label>
           <div class="realization-subunit-filter">
-            <label class="field-label" for="realization-subunits">Subunit (pilih beberapa; kosong = semua)
-              <select id="realization-subunits" class="select-control" multiple size="5" disabled
-                aria-describedby="realization-subunits-help"></select>
-            </label>
-            <p id="realization-subunits-help" class="helper-text" role="status">
-              Gunakan Ctrl (Windows/Linux) atau Command (Mac) untuk memilih lebih dari satu.
-            </p>
+            <div class="field-label">
+              <span id="realization-subunits-label">Subunit (kosong = semua)</span>
+              <select id="realization-subunits" class="select-control" multiple disabled
+                data-multi-picker="subunit" aria-labelledby="realization-subunits-label"></select>
+            </div>
+            <p id="realization-subunits-help" class="helper-text" role="status"></p>
           </div>
         </div>
         <p id="realization-status" class="helper-text" role="status">Memuat data...</p>

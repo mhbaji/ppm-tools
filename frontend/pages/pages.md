@@ -4,13 +4,17 @@
 - Semua dokumen HTML disimpan di `frontend/pages/`; aset CSS dan JavaScript tetap di `frontend/css/` dan `frontend/js/`.
 - Nama berkas halaman dan skrip menggunakan bahasa Inggris. URL publik/admin yang sudah dipakai klien tetap dipertahankan untuk kompatibilitas.
 - Layout menyesuaikan layar kecil mulai lebar 320 px; tabel panjang menggunakan area gulir horizontal.
-- `frontend/js/common.js` memuat helper bersama di `window.PPM` (saat ini `fetchJson`: header Accept/JSON, CSRF untuk non-GET, opsi arahkan ke `/login` saat 401, error membawa `.status`). Setiap halaman yang skripnya memakai `window.PPM` memuat `common.js?v=N` **sebelum** skrip halaman; tes `test_frontend_common.py` menjaga urutan ini.
+- `frontend/js/common.js` memuat helper bersama di `window.PPM`: `fetchJson` (header Accept/JSON, CSRF untuk non-GET, opsi arahkan ke `/login` saat 401, error membawa `.status`) dan `enhanceMultiSelect` (pemilih berkotak centang; lihat di bawah). Setiap halaman yang skripnya memakai `window.PPM` memuat `common.js?v=N` **sebelum** skrip halaman; tes `test_frontend_common.py` menjaga urutan ini.
 
-## Admin / Dashboard
-- [x] Menampilkan jumlah sub kegiatan, jumlah jenis tagging, dan daftar jenis tagging.
-- [x] Merinci setiap jenis tagging dengan jumlah OPD, sub kegiatan, dan anggaran.
-- [x] Menyediakan pilihan tahun dan tahapan, dengan tahun saat ini dipilih jika tersedia.
-- [x] Menyediakan pemilih multi-subunit khusus unduhan; tanpa pilihan, semua subunit diekspor.
+- **Pemilih multi** (`PPM.enhanceMultiSelect`): `<select multiple data-multi-picker="subunit" aria-labelledby="…">` otomatis diganti tombol ringkas + panel (cari, Pilih semua/Kosongkan, penghitung) + chip terpilih. `<select>` asli tetap jadi sumber nilai (disembunyikan): skrip halaman mengisi opsi dan membaca `selectedOptions` seperti biasa; pilihan pengguna memicu event `change`. Dipakai di Rincian Program, Tagging, dan Realisasi.
+
+## Publik / Dashboard (`/`, `index.html` + `apbd.js`)
+- [x] Menampilkan Ringkasan Umum dan Ringkasan Tagging per tahun dan tahapan, dengan tahun saat ini dipilih jika tersedia.
+- [x] Tabel rincian anggaran dipindah ke halaman Rincian Program (dev1, keputusan D1).
+
+## Publik / Rincian Program (`/rincian-program`, `budget-details.html` + `budget-details.js`)
+- [x] Tabel hierarki SKPD → Program → Kegiatan → Sub Kegiatan → Paket/Kelompok dengan buka/tutup, filter tingkat tampilan, pencarian per tingkat, dan pagination.
+- [x] Pemilih multi-subunit khusus unduhan; tanpa pilihan, semua subunit diekspor (Excel server, PDF cetak browser).
 - [x] Membatasi tingkat rincian publik hingga Paket/Kelompok dan menyembunyikan baris rekening.
 
 ## Publik / Realisasi dan Capaian
@@ -18,6 +22,7 @@
 - [x] Memperjelas pemilihan beberapa subunit dan menata kartu ringkasan.
 - [x] Menyediakan pencarian, sorting, pagination, ringkasan, serta ekspor Excel/PDF.
 - [x] Menampilkan capaian hanya pada level Program dan Sub Unit.
+- [x] Periode otomatis memilih periode terbaru yang sudah berisi data pada tahun terpilih; admin `/admin/realisasi` juga, untuk tampilan data (form unggah tetap manual).
 
 ## Publik / Tautan
 - [x] `/tautan` dan `/shortlink` menyajikan halaman gabungan **Tautan dan Pendekin** dengan dropdown mode; URL lama memilih mode awal yang sesuai.
@@ -88,7 +93,7 @@
 - [x] Mengintegrasikan API pencarian, filter, pagination, simpan, dan impor Tagging Sub Kegiatan.
 
 # Catatan Implementasi
-- Ekspor workbook Excel Dashboard dibuat server melalui `/api/anggaran`; ekspor Tagging dan Perbandingan Anggaran dibuat di browser, sedangkan Realisasi memakai ekspor server terfilter. PDF menggunakan alur cetak browser.
+- Ekspor workbook Excel Rincian Program dibuat server melalui `/api/anggaran`; ekspor Tagging dan Perbandingan Anggaran dibuat di browser, sedangkan Realisasi memakai ekspor server terfilter. PDF menggunakan alur cetak browser.
 - File impor Sub Kegiatan dan Tagging Sub Kegiatan disimpan di `data/admin_uploads`; tabel `admin_upload` hanya menyimpan metadata dan URL. `GET /api/admin/uploads` mendukung pencarian serta pagination 10/25/50/100, URL file memerlukan autentikasi admin, dan `DELETE /api/admin/uploads/<id>` menghapus metadata beserta file storage.
 - Fitur Dinamisasi Anggaran sudah dihapus (halaman, JS, CSS `.dynamic-*`, dan handler backend). Ringkasan fitur dan cara mengambil kode lamanya ada di `.style/arsip-dinamisasi-anggaran.md` (acuan commit `455f288`).
 - Perbandingan Anggaran memulai dua sumber. Pemilihan sumber Tagging menampilkan pilihan Tahapan dan mengirim pilihan tersebut ke API.

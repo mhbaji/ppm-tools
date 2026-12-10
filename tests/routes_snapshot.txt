@@ -91,6 +91,7 @@
 /login GET pages.login_page
 /perbandingan-anggaran GET pages.public_budget_comparison_page
 /realisasi GET pages.public_realization_page
+/rincian-program GET pages.public_budget_details_page
 /s/<alias> GET shortlink_redirect.redirect_shortlink
 /shortlink GET pages.public_shortlink_page
 /t/<alias> GET pages.public_link_directory_alias_page
