@@ -106,7 +106,7 @@ def get_public_realization():
         if period is None:
             raise APIError(404, "Periode tidak ditemukan.")
         statement = _realization_statement(
-            year_id, period_id, request.args.get("q", "").strip()
+            session, year_id, period_id, request.args.get("q", "").strip()
         )
         if sub_unit_codes:
             valid_codes = set(

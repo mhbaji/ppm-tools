@@ -7,7 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 from flask import current_app
-from sqlalchemy import and_, event, func, or_, select
+from sqlalchemy import and_, event, false, func, or_, select
 
 from ..models import (
     BudgetDetail,
@@ -113,7 +113,18 @@ def _admin_upload_json(item: AdminUpload) -> dict[str, Any]:
         "download_url": item.url,
     }
 
-def _realization_statement(year_id: int, period_id: int, search: str):
+def _latest_budget_stage_id(session, year_id: int):
+    """Return the stage of the newest budget row in a year, or None."""
+    newest_id = (
+        select(func.max(BudgetDetail.id))
+        .where(BudgetDetail.year_id == year_id)
+        .scalar_subquery()
+    )
+    return session.scalar(
+        select(BudgetDetail.stage_id).where(BudgetDetail.id == newest_id)
+    )
+
+def _realization_statement(session, year_id: int, period_id: int, search: str):
     """Build the filtered query used to retrieve realization records."""
     work_code = func.coalesce(
         Program.code,
@@ -128,38 +139,44 @@ def _realization_statement(year_id: int, period_id: int, search: str):
         OrganizationalUnit.name,
     )
     normalized_level = func.lower(func.replace(JobLevel.name, "_", " "))
-    latest_stage_id = (
-        select(BudgetDetail.stage_id)
-        .where(BudgetDetail.year_id == year_id)
-        .order_by(BudgetDetail.id.desc())
-        .limit(1)
-        .scalar_subquery()
+    # Tahapan terakhir dicari sekali per request (dulu subquery yang ikut
+    # dievaluasi di setiap agregat dan setiap query count/summary).
+    latest_stage_id = _latest_budget_stage_id(session, year_id)
+    stage_condition = (
+        BudgetDetail.stage_id == latest_stage_id
+        if latest_stage_id is not None
+        else false()
     )
-    budget = (
-        select(func.sum(BudgetDetail.budget))
-        .where(
-            BudgetDetail.year_id == year_id,
-            BudgetDetail.stage_id == latest_stage_id,
-            BudgetDetail.organizational_unit_id
-            == PerformanceTarget.organizational_unit_id,
-            or_(
-                normalized_level.in_(["sub unit", "subunit"]),
-                and_(
-                    normalized_level == "program",
-                    BudgetDetail.program_id == PerformanceTarget.job_id,
-                ),
-                and_(
-                    normalized_level == "kegiatan",
-                    BudgetDetail.activity_id == PerformanceTarget.job_id,
-                ),
-                and_(
-                    normalized_level == "sub kegiatan",
-                    BudgetDetail.subactivity_id == PerformanceTarget.job_id,
-                ),
-            ),
+    # Pagu tahapan terakhir dihitung sekali per kunci (GROUP BY) lalu di-join
+    # sesuai tingkat pekerjaan; dulu correlated subquery yang jalan per baris.
+    def budget_totals(*keys):
+        return (
+            select(*keys, func.sum(BudgetDetail.budget).label("total"))
+            .where(
+                BudgetDetail.year_id == year_id,
+                stage_condition,
+            )
+            .group_by(*keys)
+            .subquery()
         )
-        .scalar_subquery()
+
+    unit_budget = budget_totals(BudgetDetail.organizational_unit_id)
+    program_budget = budget_totals(
+        BudgetDetail.organizational_unit_id, BudgetDetail.program_id
     )
+    activity_budget = budget_totals(
+        BudgetDetail.organizational_unit_id, BudgetDetail.activity_id
+    )
+    subactivity_budget = budget_totals(
+        BudgetDetail.organizational_unit_id, BudgetDetail.subactivity_id
+    )
+    # Kondisi join saling eksklusif per tingkat, jadi paling banyak satu terisi.
+    budget = func.coalesce(
+        unit_budget.c.total,
+        program_budget.c.total,
+        activity_budget.c.total,
+        subactivity_budget.c.total,
+    ).label("budget")
     statement = (
         select(
             PerformanceTarget.id,
@@ -201,6 +218,41 @@ def _realization_statement(year_id: int, period_id: int, search: str):
         )
         .outerjoin(Indicator, Indicator.id == PerformanceTarget.indicator_id)
         .outerjoin(Unit, Unit.id == PerformanceTarget.unit_id)
+        .outerjoin(
+            unit_budget,
+            and_(
+                normalized_level.in_(["sub unit", "subunit"]),
+                unit_budget.c.organizational_unit_id
+                == PerformanceTarget.organizational_unit_id,
+            ),
+        )
+        .outerjoin(
+            program_budget,
+            and_(
+                normalized_level == "program",
+                program_budget.c.organizational_unit_id
+                == PerformanceTarget.organizational_unit_id,
+                program_budget.c.program_id == PerformanceTarget.job_id,
+            ),
+        )
+        .outerjoin(
+            activity_budget,
+            and_(
+                normalized_level == "kegiatan",
+                activity_budget.c.organizational_unit_id
+                == PerformanceTarget.organizational_unit_id,
+                activity_budget.c.activity_id == PerformanceTarget.job_id,
+            ),
+        )
+        .outerjoin(
+            subactivity_budget,
+            and_(
+                normalized_level == "sub kegiatan",
+                subactivity_budget.c.organizational_unit_id
+                == PerformanceTarget.organizational_unit_id,
+                subactivity_budget.c.subactivity_id == PerformanceTarget.job_id,
+            ),
+        )
         .outerjoin(
             PerformanceResult,
             and_(

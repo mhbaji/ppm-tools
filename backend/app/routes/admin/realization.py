@@ -186,6 +186,7 @@ def get_admin_realization():
         if database_session.get(Period, period_id) is None:
             raise APIError(404, "Periode tidak ditemukan.")
         statement = _realization_statement(
+            database_session,
             year_id,
             period_id,
             request.args.get("q", "").strip(),
