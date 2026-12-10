@@ -1,21 +1,29 @@
 """Configure the Flask application, database, and route blueprints."""
 
 import os
+from contextlib import contextmanager
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
 
 from flask import Flask, g, has_request_context, jsonify, request
-from sqlalchemy import create_engine, delete, event, or_
+from sqlalchemy import create_engine, delete, event, or_, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import generate_password_hash
 
 from .importing import MAX_IMPORT_SIZE_MESSAGE
-from .models import AdminNote, AdminUser, Base, BudgetDetail, RequestEvent
+from .models import (
+    AdminNote,
+    AdminUser,
+    Base,
+    BudgetDetail,
+    MaintenanceRun,
+    RequestEvent,
+)
 from .routes.common import delete_expired_rate_limits
 from .routes import (
     admin_blueprint,
@@ -39,6 +47,11 @@ DEFAULT_DATABASE_PATH = PROJECT_DIR / "data" / "ppm_tools.sqlite3"
 LEGACY_DATABASE_PATH = (
     PROJECT_DIR / "data" / "Penetapan APBD Pergeseran II 2026.sqlite3"
 )
+REQUEST_EVENT_CLEANUP_TASK = "request_events_cleanup"
+REQUEST_EVENT_CLEANUP_INTERVAL = timedelta(hours=24)
+SQLITE_BUSY_TIMEOUT_MS = 5000
+# Statistik best-effort: jangan menahan thread request lama saat impor memegang kunci.
+STATS_BUSY_TIMEOUT_MS = 250
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
     "img-src 'self' data: https:; "
@@ -75,6 +88,41 @@ def _request_bucket_start(value: datetime, resolution: str) -> datetime:
     return value.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+
+@contextmanager
+def _startup_schema_lock(database_path: Path):
+    """Serialkan migrasi & pembuatan skema antar-proses.
+
+    Worker Gunicorn start bersamaan; tanpa kunci, migrasi/`create_all` bisa
+    bentrok (`already exists`, `database is locked`) dan worker gagal boot.
+    """
+    lock_path = database_path.with_name(database_path.name + ".startup.lock")
+    with open(lock_path, "a+b") as handle:
+        if os.name == "nt":  # laptop pengembangan Windows
+            import msvcrt
+
+            while True:
+                try:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    continue
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(
         __name__,
@@ -99,6 +147,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         # Batas keras seluruh body request; file Excel sendiri dibatasi 5 MB di impor.
         MAX_CONTENT_LENGTH=int(os.environ.get("APBD_MAX_UPLOAD_MB", "6")) * 1024 * 1024,
         CSP_ENFORCE=_env_flag("APBD_CSP_ENFORCE"),
+        # WAL aktif kecuali dimatikan eksplisit (mis. DB di sistem file jaringan).
+        SQLITE_WAL=os.environ.get("APBD_SQLITE_WAL", "1").strip().lower()
+        not in {"0", "false", "no"},
         TRUSTED_PROXY=os.environ.get("APBD_TRUSTED_PROXY", "").strip().lower(),
         LOGIN_LIMIT_IP=_env_int("APBD_LOGIN_LIMIT_IP", 5),
         LOGIN_LIMIT_USERNAME=_env_int("APBD_LOGIN_LIMIT_USERNAME", 20),
@@ -128,32 +179,54 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     database_path = Path(app.config["DATABASE_PATH"])
     database_path.parent.mkdir(parents=True, exist_ok=True)
-    if (
-        "DATABASE_PATH" not in (test_config or {})
-        and not os.environ.get("APBD_DATABASE")
-    ):
-        initialize_database_file(database_path, LEGACY_DATABASE_PATH)
-    migrate_database(database_path)
-    migrate_feature_schema(database_path)
-    migrate_link_directory_schema(database_path)
-    migrate_english_schema(database_path)
-    engine = create_engine(
-        f"sqlite:///{database_path.as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    @event.listens_for(engine, "connect")
-    def enable_sqlite_foreign_keys(connection, _record):
-        cursor = connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
+    with _startup_schema_lock(database_path):
+        if (
+            "DATABASE_PATH" not in (test_config or {})
+            and not os.environ.get("APBD_DATABASE")
+        ):
+            initialize_database_file(database_path, LEGACY_DATABASE_PATH)
+        migrate_database(database_path)
+        migrate_feature_schema(database_path)
+        migrate_link_directory_schema(database_path)
+        migrate_english_schema(database_path)
+        engine = create_engine(
+            f"sqlite:///{database_path.as_posix()}",
+            connect_args={"check_same_thread": False},
+        )
+        @event.listens_for(engine, "connect")
+        def configure_sqlite_connection(connection, _record):
+            """Per-connection settings: FK checks, wait on locks, WAL-safe sync level."""
+            cursor = connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            # Tunggu hingga 5 detik bila worker lain sedang menulis, alih-alih langsung gagal.
+            cursor.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
+            if app.config["SQLITE_WAL"]:
+                cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.close()
 
-    Base.metadata.create_all(engine)
-    next(
-        index
-        for index in BudgetDetail.__table__.indexes
-        if index.name
-        == "ix_budget_details_year_stage_unit_subactivity_package"
-    ).create(engine, checkfirst=True)
+        # Mode jurnal tersimpan di file DB, cukup diatur sekali setelah migrasi.
+        with engine.connect() as connection:
+            journal_mode = connection.exec_driver_sql(
+                "PRAGMA journal_mode=" + ("WAL" if app.config["SQLITE_WAL"] else "DELETE")
+            ).scalar()
+        if app.config["SQLITE_WAL"] and str(journal_mode).lower() != "wal":
+            app.logger.warning(
+                "SQLite tidak dapat beralih ke mode WAL (mode saat ini: %s).", journal_mode
+            )
+
+        Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(
+                MaintenanceRun.__table__.insert().prefix_with("OR IGNORE"),
+                {"task": REQUEST_EVENT_CLEANUP_TASK, "last_run_at": None},
+            )
+        budget_index = next(
+            index
+            for index in BudgetDetail.__table__.indexes
+            if index.name
+            == "ix_budget_details_year_stage_unit_subactivity_package"
+        )
+        budget_index.create(engine, checkfirst=True)
 
     @event.listens_for(engine, "before_cursor_execute")
     def start_query_timer(
@@ -276,68 +349,109 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         route = request.url_rule.rule if request.url_rule is not None else request.path
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        cleanup_due = False
+        cleanup_checked = False
+        claimed = False
         try:
-            with app.extensions["apbd_session_factory"].begin() as database_session:
-                for resolution in ("minute", "hour", "day"):
-                    statement = sqlite_insert(RequestEvent).values(
-                        event_type=event_type,
-                        route=route,
-                        resolution=resolution,
-                        bucket_start=_request_bucket_start(now, resolution),
-                        request_count=1,
-                    )
-                    database_session.execute(
-                        statement.on_conflict_do_update(
-                            index_elements=[
-                                RequestEvent.event_type,
-                                RequestEvent.route,
-                                RequestEvent.resolution,
-                                RequestEvent.bucket_start,
-                            ],
-                            set_={
-                                "request_count": RequestEvent.request_count + 1,
-                            },
-                        )
-                    )
-
-                last_cleanup = app.extensions["request_event_cleanup_at"]
-                if last_cleanup is None or now - last_cleanup >= timedelta(hours=24):
-                    database_session.execute(
-                        delete(RequestEvent).where(
-                            or_(
-                                (
-                                    RequestEvent.resolution == "minute"
-                                )
-                                & (
-                                    RequestEvent.bucket_start
-                                    < now - timedelta(hours=25)
-                                ),
-                                (
-                                    RequestEvent.resolution == "hour"
-                                )
-                                & (
-                                    RequestEvent.bucket_start
-                                    < now - timedelta(days=8)
-                                ),
-                                (
-                                    RequestEvent.resolution == "day"
-                                )
-                                & (
-                                    RequestEvent.bucket_start
-                                    < now - timedelta(days=366)
-                                ),
+            with app.extensions["apbd_engine"].connect() as connection:
+                connection.exec_driver_sql(f"PRAGMA busy_timeout={STATS_BUSY_TIMEOUT_MS}")
+                connection.commit()
+                try:
+                    with app.extensions["apbd_session_factory"](
+                        bind=connection
+                    ) as database_session, database_session.begin():
+                        for resolution in ("minute", "hour", "day"):
+                            statement = sqlite_insert(RequestEvent).values(
+                                event_type=event_type,
+                                route=route,
+                                resolution=resolution,
+                                bucket_start=_request_bucket_start(now, resolution),
+                                request_count=1,
                             )
-                        )
+                            database_session.execute(
+                                statement.on_conflict_do_update(
+                                    index_elements=[
+                                        RequestEvent.event_type,
+                                        RequestEvent.route,
+                                        RequestEvent.resolution,
+                                        RequestEvent.bucket_start,
+                                    ],
+                                    set_={
+                                        "request_count": RequestEvent.request_count + 1,
+                                    },
+                                )
+                            )
+
+                        # Penanda lokal menghemat query; klaim di DB memastikan hanya satu
+                        # worker yang membersihkan per 24 jam.
+                        last_check = app.extensions["request_event_cleanup_at"]
+                        if (
+                            last_check is None
+                            or now - last_check >= REQUEST_EVENT_CLEANUP_INTERVAL
+                        ):
+                            cleanup_checked = True
+                            claimed = database_session.execute(
+                                update(MaintenanceRun)
+                                .where(
+                                    MaintenanceRun.task == REQUEST_EVENT_CLEANUP_TASK,
+                                    or_(
+                                        MaintenanceRun.last_run_at.is_(None),
+                                        MaintenanceRun.last_run_at
+                                        <= now - REQUEST_EVENT_CLEANUP_INTERVAL,
+                                    ),
+                                )
+                                .values(last_run_at=now)
+                                .execution_options(synchronize_session=False)
+                            ).rowcount == 1
+                        if claimed:
+                            database_session.execute(
+                                delete(RequestEvent).where(
+                                    or_(
+                                        (
+                                            RequestEvent.resolution == "minute"
+                                        )
+                                        & (
+                                            RequestEvent.bucket_start
+                                            < now - timedelta(hours=25)
+                                        ),
+                                        (
+                                            RequestEvent.resolution == "hour"
+                                        )
+                                        & (
+                                            RequestEvent.bucket_start
+                                            < now - timedelta(days=8)
+                                        ),
+                                        (
+                                            RequestEvent.resolution == "day"
+                                        )
+                                        & (
+                                            RequestEvent.bucket_start
+                                            < now - timedelta(days=366)
+                                        ),
+                                    )
+                                )
+                            )
+                            delete_expired_rate_limits(database_session, now)
+                finally:
+                    connection.rollback()
+                    connection.exec_driver_sql(
+                        f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}"
                     )
-                    delete_expired_rate_limits(database_session, now)
-                    cleanup_due = True
-        except SQLAlchemyError:
-            app.logger.exception(
-                "Tidak dapat mencatat request publik untuk route=%s", route
-            )
+                    connection.commit()
+        except SQLAlchemyError as error:
+            # Statistik bersifat best-effort dan tidak boleh menggagalkan respons.
+            # Saat impor besar memegang kunci tulis lebih lama dari busy_timeout,
+            # hitungan dilewati dengan peringatan singkat tanpa traceback.
+            if isinstance(error, OperationalError) and "database is locked" in str(error):
+                app.logger.warning(
+                    "Statistik request dilewati karena database sedang dikunci (route=%s)",
+                    route,
+                )
+            else:
+                app.logger.exception(
+                    "Tidak dapat mencatat request publik untuk route=%s", route
+                )
         else:
-            if cleanup_due:
+            if cleanup_checked:
                 app.extensions["request_event_cleanup_at"] = now
         return response
 
@@ -366,6 +480,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             "APBD_ADMIN_USERNAME dan APBD_ADMIN_PASSWORD harus diatur bersama."
         )
     if admin_username and admin_password:
+        # OR IGNORE: beberapa worker Gunicorn bisa start bersamaan; admin yang sudah
+        # ada (termasuk yang baru dibuat worker lain) tidak diubah.
         with engine.begin() as connection:
             existing_admin = connection.execute(
                 AdminUser.__table__.select().where(
@@ -374,7 +490,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             ).first()
             if existing_admin is None:
                 connection.execute(
-                    AdminUser.__table__.insert(),
+                    AdminUser.__table__.insert().prefix_with("OR IGNORE"),
                     {
                         "username": admin_username,
                         "password_hash": generate_password_hash(admin_password),

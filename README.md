@@ -48,7 +48,7 @@ Urutan saat pertama kali menerapkan:
 2. Dari komputer lain di jaringan, `curl http://<ip-server>:8000/` harus gagal tersambung.
 3. Baru set `APBD_TRUSTED_PROXY=cloudflare` dan restart.
 
-Sebelum setiap deploy, backup database (migrasi berjalan saat aplikasi start):
+Sebelum setiap deploy, backup database (migrasi berjalan saat aplikasi start). Database memakai mode WAL, jadi jangan menyalin file `.sqlite3` mentah saat aplikasi berjalan (berkas `-wal`/`-shm` ikut berisi data). Pakai perintah berikut, aman dijalankan saat aplikasi hidup:
 
 ```bash
 python3 -c "import sqlite3; s=sqlite3.connect('data/ppm_tools.sqlite3'); d=sqlite3.connect('backup-$(date +%F).sqlite3'); s.backup(d)"
@@ -70,4 +70,5 @@ python3 -c "import sqlite3; s=sqlite3.connect('data/ppm_tools.sqlite3'); d=sqlit
 | `APBD_SHORTLINK_LIMIT_GLOBAL_DAY` | Batas shortlink publik semua pengunjung per hari | `100` |
 | `APBD_MAX_UPLOAD_MB` | Batas keras body request (file Excel tetap maks. 5 MB) | `6` |
 | `APBD_CSP_ENFORCE` | `1`: tegakkan CSP (default hanya Report-Only) | mati |
+| `APBD_SQLITE_WAL` | `0`: kembali ke journal mode `DELETE` (default WAL; butuh izin tulis folder `data/` dan disk lokal, bukan NFS/SMB) | `1` |
 | `APBD_PERFORMANCE_LOGGING` | Log durasi & jumlah query endpoint publik utama | mati |

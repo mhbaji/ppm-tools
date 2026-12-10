@@ -383,6 +383,15 @@ class RequestEvent(Base):
     )
 
 
+class MaintenanceRun(Base):
+    """Last run time of periodic jobs, shared by all workers (compare-and-set claim)."""
+
+    __tablename__ = "maintenance_runs"
+
+    task: Mapped[str] = mapped_column(Text, primary_key=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class RateLimitBucket(Base):
     """Fixed-window counters shared by all workers; keys are HMAC hashes, never raw IPs."""
 
