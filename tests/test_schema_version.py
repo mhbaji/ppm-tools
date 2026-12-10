@@ -46,31 +46,52 @@ def test_unversioned_database_runs_legacy_once(tmp_path, monkeypatch):
 
 
 def test_numbered_migration_runs_once_and_rolls_back_on_error(tmp_path, monkeypatch):
-    path = tmp_path / "v6.sqlite3"
+    path = tmp_path / "vnext.sqlite3"
+    next_version = LATEST_SCHEMA_VERSION + 1
     boot(path)
     runs = []
 
     def failing(connection):
-        connection.execute("CREATE INDEX ix_uji_v6 ON years (name)")
+        connection.execute("CREATE INDEX ix_uji_vnext ON years (name)")
         raise RuntimeError("gagal di tengah")
 
     monkeypatch.setattr(
-        schema_migration, "MIGRATIONS", schema_migration.MIGRATIONS + ((6, failing),)
+        schema_migration, "MIGRATIONS", schema_migration.MIGRATIONS + ((next_version, failing),)
     )
     with pytest.raises(RuntimeError):
         boot(path)
     assert get_schema_version(path) == LATEST_SCHEMA_VERSION
-    assert "ix_uji_v6" not in indexes(path, "years")  # rollback utuh
+    assert "ix_uji_vnext" not in indexes(path, "years")  # rollback utuh
 
     def working(connection):
         runs.append(1)
-        connection.execute("CREATE INDEX ix_uji_v6 ON years (name)")
+        connection.execute("CREATE INDEX ix_uji_vnext ON years (name)")
 
     monkeypatch.setattr(
-        schema_migration, "MIGRATIONS", schema_migration.MIGRATIONS[:-1] + ((6, working),)
+        schema_migration, "MIGRATIONS", schema_migration.MIGRATIONS[:-1] + ((next_version, working),)
     )
     boot(path)
     boot(path)
     assert runs == [1]
+    assert get_schema_version(path) == next_version
+    assert "ix_uji_vnext" in indexes(path, "years")
+
+
+def test_v6_removes_legacy_subtagging_leftovers(tmp_path):
+    path = tmp_path / "asli.sqlite3"
+    boot(path)
+    with sqlite3.connect(path) as connection:  # tiru sisa aplikasi lama di DB `_asli_`
+        connection.execute(
+            "CREATE TABLE subtagging_types (id INTEGER PRIMARY KEY, "
+            "tagging_type_id INTEGER NOT NULL, name TEXT NOT NULL)"
+        )
+        connection.execute("ALTER TABLE subactivity_taggings ADD COLUMN subtagging TEXT")
+        connection.execute("UPDATE schema_version SET version = 5")
+    boot(path)
+    with sqlite3.connect(path) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        columns = {row[1] for row in connection.execute('PRAGMA table_info("subactivity_taggings")')}
+    assert "subtagging_types" not in tables
+    if sqlite3.sqlite_version_info >= (3, 35, 0):
+        assert "subtagging" not in columns
     assert get_schema_version(path) == 6
-    assert "ix_uji_v6" in indexes(path, "years")

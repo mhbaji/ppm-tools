@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import tempfile
@@ -896,8 +897,32 @@ def migrate_v5(connection: sqlite3.Connection) -> None:
     )
 
 
+def migrate_v6(connection: sqlite3.Connection) -> None:
+    """Buang sisa fitur subtagging aplikasi lama (tidak pernah dipakai kode ini).
+
+    Hanya ada di DB turunan `_asli_`: tabel `subtagging_types` dan kolom
+    `subactivity_taggings.subtagging`. DB lain tidak terpengaruh.
+    """
+    connection.execute("DROP TABLE IF EXISTS subtagging_types")
+    columns = {
+        row[1]
+        for row in connection.execute('PRAGMA table_info("subactivity_taggings")')
+    }
+    if "subtagging" not in columns:
+        return
+    if sqlite3.sqlite_version_info >= (3, 35, 0):
+        connection.execute("ALTER TABLE subactivity_taggings DROP COLUMN subtagging")
+    else:
+        logging.getLogger(__name__).warning(
+            "SQLite %s belum mendukung DROP COLUMN; kolom lama "
+            "subactivity_taggings.subtagging dibiarkan (tidak dipakai aplikasi).",
+            sqlite3.sqlite_version,
+        )
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
+    (6, migrate_v6),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

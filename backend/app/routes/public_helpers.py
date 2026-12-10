@@ -1,10 +1,8 @@
-"""Query, workbook, and serialization helpers used by public API routes. Contains unregistered legacy tagging export handler."""
+"""Query, workbook, and serialization helpers used by public API routes."""
 
 from collections import defaultdict
-from io import BytesIO
 from typing import Any
 
-from flask import request, send_file
 from openpyxl.cell import WriteOnlyCell
 from openpyxl import Workbook
 from sqlalchemy import and_, func, or_, select, tuple_
@@ -21,16 +19,9 @@ from ..models import (
     OrganizationalUnit,
     SubactivityTagging,
     PerformanceTarget,
-    Year,
 )
-from .excel_helpers import excel_safe, format_export_sheet, safe_sheet_title
-from .common import (
-    APIError,
-    escape_like,
-    get_session,
-    requested_stage_id,
-    requested_year,
-)
+from .excel_helpers import safe_sheet_title
+from .common import escape_like
 
 def _period_label(name: str) -> str:
     """Normalize realization period names for display."""
@@ -317,116 +308,6 @@ def _public_tagging_data(
             }
         )
     return items, summary, periods, len(rows)
-
-# Excel dibuat di browser; handler lama dipertahankan tanpa mendaftarkan endpoint unduhan.
-def export_public_tagging():
-    """Retain the browser-replaced tagging workbook handler without registering a route."""
-    code_value = request.args.get("tagging_code", "")
-    sheet_mode = request.args.get("sheet_mode", "single")
-    if code_value and not code_value.isdecimal():
-        raise APIError(400, "Parameter tagging_code tidak valid.")
-    if sheet_mode not in {"single", "sub_unit"}:
-        raise APIError(400, "Pilihan format sheet Excel tidak valid.")
-    with get_session() as session:
-        year = requested_year(session)
-        year_id = session.scalar(select(Year.id).where(Year.name == year))
-        stage_id = requested_stage_id(session, year)
-        items, summary, periods, _total = _public_tagging_data(
-            session,
-            year_id,
-            stage_id,
-            int(code_value) if code_value else None,
-            request.args.get("q", "").strip(),
-        )
-
-    workbook = Workbook()
-    headers = [
-        "No",
-        "Perangkat Daerah",
-        "Kode Sub Kegiatan",
-        "Sub Kegiatan",
-        "Paket/Kelompok",
-        "Anggaran",
-        "Realisasi Total",
-        *[item["label"] for item in periods],
-    ]
-    detail_rows = [
-        [
-            number,
-            excel_safe(item["perangkat_daerah_name"]),
-            excel_safe(item["sub_kegiatan_code"]),
-            excel_safe(item["sub_kegiatan_name"]),
-            excel_safe(item["paket_kelompok_name"]),
-            item["budget"],
-            item["realization_total"],
-            *[
-                item["realization_by_period"].get(period["name"])
-                for period in periods
-            ],
-        ]
-        for number, item in enumerate(items, start=1)
-    ]
-    summary_rows = [
-        ["Ringkasan Tagging", year],
-        ["Jumlah Sub Unit", summary["sub_unit_count"]],
-        ["Jumlah sub kegiatan", summary["subactivity_count"]],
-        ["Jumlah paket pekerjaan", summary["package_count"]],
-        ["Anggaran", summary["budget"]],
-        ["Realisasi total", summary["realization_total"]],
-        ["Persentase Realisasi Total", summary["realization_percentage"]],
-    ]
-    summary_rows.extend(
-        [
-            period["label"],
-            summary["realization_by_period"].get(period["name"], 0),
-        ]
-        for period in periods
-    )
-    if sheet_mode == "single":
-        worksheet = workbook.active
-        worksheet.title = "Daftar Tagging"
-        for row in summary_rows:
-            worksheet.append([excel_safe(value) for value in row])
-        worksheet.append([])
-        header_row = worksheet.max_row + 1
-        worksheet.append(headers)
-        for row in detail_rows:
-            worksheet.append(row)
-        worksheet["B7"].number_format = '0.00"%"'
-        worksheet.freeze_panes = f"A{header_row + 1}"
-        worksheet.auto_filter.ref = f"A{header_row}:{worksheet.cell(worksheet.max_row, len(headers)).coordinate}"
-        for column in worksheet.columns:
-            width = min(
-                max(len(str(cell.value or "")) for cell in column) + 2,
-                60,
-            )
-            worksheet.column_dimensions[column[0].column_letter].width = max(width, 12)
-    else:
-        summary_sheet = workbook.active
-        summary_sheet.title = "Ringkasan"
-        for row in summary_rows:
-            summary_sheet.append([excel_safe(value) for value in row])
-        summary_sheet["B7"].number_format = '0.00"%"'
-        format_export_sheet(summary_sheet)
-        items_by_unit: dict[str, list[list[Any]]] = defaultdict(list)
-        for row, item in zip(detail_rows, items):
-            items_by_unit[item["sub_unit_name"]].append(row)
-        used_titles = {"ringkasan"}
-        for unit_name, unit_rows in items_by_unit.items():
-            sheet = workbook.create_sheet(safe_sheet_title(unit_name, used_titles))
-            sheet.append(headers)
-            for row in unit_rows:
-                sheet.append(row)
-            format_export_sheet(sheet)
-    output = BytesIO()
-    workbook.save(output)
-    output.seek(0)
-    return send_file(
-        output,
-        as_attachment=True,
-        download_name=f"tagging-{year}.xlsx",
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    )
 
 def finish_budget_comparison_hierarchy(
     nodes: dict[tuple[Any, ...], dict[str, Any]],

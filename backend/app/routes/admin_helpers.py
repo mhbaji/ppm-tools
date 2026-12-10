@@ -1,20 +1,13 @@
-"""Supporting upload, validation, serialization, and legacy admin operations used by admin routes."""
+"""Supporting upload, validation, and serialization helpers used by admin routes."""
 
-from collections import defaultdict
 from datetime import datetime
-from io import BytesIO
 import mimetypes
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from flask import (
-    current_app,
-    request,
-    send_file,
-)
-from sqlalchemy import and_, event, exists, func, or_, select
-from openpyxl import Workbook
+from flask import current_app
+from sqlalchemy import and_, event, func, or_, select
 
 from ..models import (
     BudgetDetail,
@@ -43,14 +36,9 @@ from ..models import (
     Affair,
     DirectoryLink,
 )
-from .excel_helpers import excel_safe, format_export_sheet, safe_sheet_title
 from .common import (
     APIError,
-    admin_required,
     escape_like,
-    get_session,
-    requested_stage_id,
-    requested_year,
 )
 
 ADMIN_UPLOAD_KINDS = {"sub_kegiatan", "tagging_sub_kegiatan"}
@@ -291,165 +279,6 @@ def _year_has_data(database_session, year_id: int) -> bool:
         ) is not None:
             return True
     return False
-
-# Excel dibuat di browser; handler lama dipertahankan tanpa mendaftarkan endpoint unduhan.
-@admin_required
-def export_admin_tagging():
-    """Retain the disabled admin tagging workbook response without registering a route."""
-    search = request.args.get("q", "").strip()
-    tagging_code_value = request.args.get("tagging_code", "")
-    scope = request.args.get("scope", "sub_kegiatan")
-    sheet_mode = request.args.get("sheet_mode", "single")
-    if scope not in {"sub_kegiatan", "paket_kelompok"}:
-        raise APIError(400, "Parameter scope tidak valid.")
-    if sheet_mode not in {"single", "sub_unit"}:
-        raise APIError(400, "Pilihan format sheet Excel tidak valid.")
-    if tagging_code_value and not tagging_code_value.isdecimal():
-        raise APIError(400, "Parameter tagging_code harus berupa ID jenis tagging.")
-
-    with get_session() as database_session:
-        year = requested_year(database_session)
-        year_id = _year_id(database_session, year)
-        stage_id = requested_stage_id(database_session, year)
-        filters = [
-            BudgetDetail.year_id == year_id,
-            BudgetDetail.stage_id == stage_id,
-        ]
-        if search:
-            pattern = f"%{escape_like(search)}%"
-            filters.append(
-                or_(
-                    Subactivity.code.ilike(pattern, escape="\\"),
-                    Subactivity.name.ilike(pattern, escape="\\"),
-                )
-            )
-        statement = (
-            select(
-                OrganizationalUnit.code,
-                OrganizationalUnit.name,
-                Department.name,
-                Subactivity.code,
-                Subactivity.name,
-            )
-            .join(BudgetDetail, BudgetDetail.organizational_unit_id == OrganizationalUnit.id)
-            .join(Subactivity, Subactivity.id == BudgetDetail.subactivity_id)
-            .join(Department, Department.id == BudgetDetail.department_id)
-            .where(*filters)
-        )
-        if scope == "paket_kelompok":
-            statement = (
-                statement.add_columns(PackageGroup.name)
-                .join(
-                    PackageGroup,
-                    PackageGroup.id == BudgetDetail.package_group_id,
-                )
-            )
-        if tagging_code_value:
-            tagging_type = database_session.scalar(
-                select(TaggingType).where(
-                    TaggingType.code == int(tagging_code_value),
-                    TaggingType.year_id == year_id,
-                )
-            )
-            if tagging_type is None:
-                raise APIError(400, "Jenis tagging tidak tersedia untuk tahun tersebut.")
-            tag_filters = [
-                SubactivityTagging.year_id == year_id,
-                SubactivityTagging.tagging_type_id == tagging_type.id,
-                SubactivityTagging.organizational_unit_id == OrganizationalUnit.id,
-                SubactivityTagging.subactivity_id == Subactivity.id,
-            ]
-            if scope == "paket_kelompok":
-                tag_filters.append(
-                    SubactivityTagging.package_group_id == BudgetDetail.package_group_id
-                )
-            else:
-                tag_filters.append(SubactivityTagging.package_group_id.is_(None))
-            statement = statement.where(exists(select(1).where(*tag_filters)))
-
-        statement = statement.distinct().order_by(
-            OrganizationalUnit.name,
-            Subactivity.name,
-            PackageGroup.name if scope == "paket_kelompok" else Subactivity.name,
-        )
-        rows = database_session.execute(statement).all()
-        tagging_rows = database_session.execute(
-            select(
-                SubactivityTagging.organizational_unit_id,
-                OrganizationalUnit.code,
-                Subactivity.code,
-                SubactivityTagging.package_group_id,
-                TaggingType.name,
-            )
-            .join(OrganizationalUnit, OrganizationalUnit.id == SubactivityTagging.organizational_unit_id)
-            .join(Subactivity, Subactivity.id == SubactivityTagging.subactivity_id)
-            .join(TaggingType, TaggingType.id == SubactivityTagging.tagging_type_id)
-            .where(
-                SubactivityTagging.year_id == year_id,
-                SubactivityTagging.package_group_id.is_not(None)
-                if scope == "paket_kelompok"
-                else SubactivityTagging.package_group_id.is_(None),
-            )
-        ).all()
-        tags_by_key: dict[tuple[str, str, int | None], list[str]] = defaultdict(list)
-        for unit_id, unit_code, activity_code, package_id, tagging_name in tagging_rows:
-            tags_by_key[(unit_code, activity_code, package_id)].append(tagging_name)
-
-    workbook = Workbook()
-    headers = (
-        [
-            "No",
-            "Kode Sub Unit",
-            "Perangkat Daerah",
-            "Kode Sub Kegiatan",
-            "Sub Kegiatan",
-            "Paket/Kelompok",
-            "Jenis Tagging",
-        ]
-        if scope == "paket_kelompok"
-        else [
-            "No",
-            "Kode Sub Unit",
-            "Perangkat Daerah",
-            "Kode Sub Kegiatan",
-            "Sub Kegiatan",
-            "Jenis Tagging",
-        ]
-    )
-
-    def append_tagging_rows(worksheet, values: list[Any]) -> None:
-        """Write one tagging result set into an export worksheet."""
-        worksheet.append(headers)
-        for number, row in enumerate(values, start=1):
-            key = (row[0], row[3], row[5] if scope == "paket_kelompok" else None)
-            export_values = [number, row[0], row[1], row[3], row[4]]
-            if scope == "paket_kelompok":
-                export_values.append(row[5])
-            export_values.append(", ".join(sorted(set(tags_by_key.get(key, [])))))
-            worksheet.append([excel_safe(value) for value in export_values])
-        format_export_sheet(worksheet, "C2")
-
-    if sheet_mode == "single":
-        append_tagging_rows(workbook.active, rows)
-        workbook.active.title = "Tagging"
-    else:
-        grouped_rows: dict[tuple[str, str], list[Any]] = defaultdict(list)
-        for row in rows:
-            grouped_rows[(row[0], row[1])].append(row)
-        used_titles: set[str] = set()
-        for index, ((unit_code, unit_name), unit_rows) in enumerate(grouped_rows.items()):
-            worksheet = workbook.active if index == 0 else workbook.create_sheet()
-            worksheet.title = safe_sheet_title(unit_name or unit_code, used_titles)
-            append_tagging_rows(worksheet, unit_rows)
-    output = BytesIO()
-    workbook.save(output)
-    output.seek(0)
-    return send_file(
-        output,
-        as_attachment=True,
-        download_name=f"tagging-{scope}-{year}.xlsx",
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    )
 
 _CATALOG_MODELS = {
     "level-pekerjaan": JobLevel,
