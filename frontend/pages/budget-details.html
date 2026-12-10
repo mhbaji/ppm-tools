@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Rincian program dan anggaran APBD per SKPD, dengan pencarian dan ekspor.">
     <title>Rincian Program · PPM Tools</title>
-    <link rel="stylesheet" href="/css/apbd.css?v=34">
+    <link rel="stylesheet" href="/css/apbd.css?v=35">
     <script src="/js/export-dialog.js?v=1" defer></script>
     <script src="/js/excel-export.js?v=1" defer></script>
     <script src="/js/common.js?v=2" defer></script>
-    <script src="/js/budget-details.js?v=1" defer></script>
+    <script src="/js/budget-details.js?v=2" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -62,57 +62,76 @@
 
       <div id="data-content" hidden>
         <section class="panel data-panel" aria-labelledby="data-title">
-          <div class="data-toolbar">
-            <div>
-              <!-- <p class="eyebrow">DATA ANGGARAN</p> -->
-              <div class="data-title-row">
-                <h2 id="data-title">Hierarki anggaran per SKPD</h2>
-                <button id="toggle-details" class="button button-secondary" type="button" disabled>
-                  Buka semua rincian
-                </button>
-                <label class="hierarchy-level-filter">
-                  Tampilkan hingga
-                  <select id="hierarchy-level-filter" class="select-control compact-select">
-                    <option value="skpd">SKPD</option>
+          <div class="data-toolbar budget-toolbar">
+            <div class="budget-toolbar-head">
+              <h2 id="data-title">Hierarki anggaran per SKPD</h2>
+              <p id="result-count" class="helper-text" role="status">Pilih tahun untuk memuat data.</p>
+            </div>
+
+            <form id="search-form" class="budget-toolbar-group budget-search" role="search"
+              aria-labelledby="budget-search-title">
+              <h3 id="budget-search-title" class="budget-toolbar-title">Cari</h3>
+              <div class="budget-search-row">
+                <label class="field-label budget-search-level">
+                  Tingkat
+                  <select id="search-level" class="select-control">
+                    <option value="skpd" selected>SKPD</option>
                     <option value="program">Program</option>
                     <option value="kegiatan">Kegiatan</option>
                     <option value="sub_kegiatan">Subkegiatan</option>
-                    <option value="kelompok">Paket/Kelompok</option>
+                    <option value="paket_kelompok">Paket/Kelompok</option>
                   </select>
                 </label>
+                <label class="field-label budget-search-keyword">
+                  <span id="search-input-label">Nama atau kode SKPD</span>
+                  <input id="search-input" class="text-control" type="search"
+                    placeholder="Contoh: Dinas Kesehatan atau 1.02" autocomplete="off">
+                </label>
+                <div class="budget-search-buttons">
+                  <button id="search-button" class="button button-primary" type="submit">Cari</button>
+                  <button id="clear-search" class="button button-secondary" type="button" hidden>Hapus</button>
+                </div>
               </div>
-              <p id="result-count" class="helper-text">Pilih tahun untuk memuat data.</p>
-            </div>
-            <form id="search-form" class="search-form" role="search">
-              <label class="visually-hidden" for="search-input">Cari data anggaran</label>
-              <div class="search-controls">
-                <label class="visually-hidden" for="search-level">Cari berdasarkan tingkat</label>
-                <select id="search-level" class="select-control compact-select" aria-label="Cari berdasarkan">
-                  <option value="skpd" selected>SKPD</option>
-                  <option value="program">Program</option>
-                  <option value="kegiatan">Kegiatan</option>
-                  <option value="sub_kegiatan">Subkegiatan</option>
-                  <option value="paket_kelompok">Paket/Kelompok</option>
-                </select>
-                <input id="search-input" class="text-control" type="search"
-                  placeholder="Cari SKPD" autocomplete="off">
-                <button id="search-button" class="button button-primary" type="submit">Cari</button>
-                <button id="clear-search" class="button button-secondary" type="button" hidden>Hapus</button>
-                <button id="export-excel" class="button button-export" type="button" disabled>Excel</button>
-                <button id="export-pdf" class="button button-export" type="button"
-                  title="Buka dialog cetak; pilih Simpan sebagai PDF" disabled>PDF</button>
-              </div>
-              <div class="field-label export-subunit-picker">
-                <span id="export-subunits-label">Subunit untuk unduhan (kosong = semua)</span>
-                <select id="export-subunits" class="select-control" multiple disabled
-                  data-multi-picker="subunit" aria-labelledby="export-subunits-label"></select>
-              </div>
-              <label id="level-search-wrap" class="dashboard-level-search" hidden>
-                <span id="level-search-label" class="field-label">Cari Program</span>
+              <label id="level-search-wrap" class="field-label budget-search-extra" hidden>
+                <span id="level-search-label">Kata kunci tambahan (opsional, dicari di semua kolom)</span>
                 <input id="level-search-input" class="text-control" type="search"
-                  placeholder="Cari nama atau kode" autocomplete="off">
+                  placeholder="Contoh: nama sub kegiatan, rekening, atau sumber dana" autocomplete="off">
               </label>
             </form>
+
+            <div class="budget-toolbar-row">
+              <div class="budget-toolbar-group">
+                <h3 class="budget-toolbar-title">Tampilan</h3>
+                <div class="budget-toolbar-controls">
+                  <label class="field-label">
+                    Tampilkan hingga
+                    <select id="hierarchy-level-filter" class="select-control">
+                      <option value="skpd">SKPD</option>
+                      <option value="program">Program</option>
+                      <option value="kegiatan">Kegiatan</option>
+                      <option value="sub_kegiatan">Subkegiatan</option>
+                      <option value="kelompok">Paket/Kelompok</option>
+                    </select>
+                  </label>
+                  <button id="toggle-details" class="button button-secondary" type="button" disabled>
+                    Buka semua rincian
+                  </button>
+                </div>
+              </div>
+              <div class="budget-toolbar-group budget-export">
+                <h3 class="budget-toolbar-title">Unduh</h3>
+                <div class="budget-toolbar-controls">
+                  <div class="field-label export-subunit-picker">
+                    <span id="export-subunits-label">Subunit (kosong = semua)</span>
+                    <select id="export-subunits" class="select-control" multiple disabled
+                      data-multi-picker="subunit" aria-labelledby="export-subunits-label"></select>
+                  </div>
+                  <button id="export-excel" class="button button-export" type="button" disabled>Excel</button>
+                  <button id="export-pdf" class="button button-export" type="button"
+                    title="Buka dialog cetak; pilih Simpan sebagai PDF" disabled>PDF</button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div id="table-status" class="table-status" role="status" hidden></div>

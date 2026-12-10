@@ -10,8 +10,8 @@ const elements = {
   searchForm: document.querySelector("#search-form"),
   searchLevel: document.querySelector("#search-level"),
   searchInput: document.querySelector("#search-input"),
+  searchInputLabel: document.querySelector("#search-input-label"),
   levelSearchWrap: document.querySelector("#level-search-wrap"),
-  levelSearchLabel: document.querySelector("#level-search-label"),
   levelSearchInput: document.querySelector("#level-search-input"),
   searchButton: document.querySelector("#search-button"),
   clearSearch: document.querySelector("#clear-search"),
@@ -619,14 +619,12 @@ elements.exportPdf.addEventListener("click", exportPdf);
 elements.searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   state.searchLevel = elements.searchLevel.value;
-  const searchValue = elements.searchInput.value.trim();
-  if (state.searchLevel === "skpd") {
-    state.search = "";
-    state.levelSearch = searchValue;
-  } else {
-    state.search = searchValue;
-    state.levelSearch = elements.levelSearchInput.value.trim();
-  }
+  // Kotak utama selalu mencari nama/kode pada tingkat terpilih (level_q);
+  // kata kunci tambahan (q, semua kolom) hanya untuk tingkat di bawah SKPD.
+  state.levelSearch = elements.searchInput.value.trim();
+  state.search = state.searchLevel === "skpd"
+    ? ""
+    : elements.levelSearchInput.value.trim();
   state.page = 0;
   void loadData();
 });
@@ -641,20 +639,13 @@ elements.clearSearch.addEventListener("click", () => {
 });
 
 elements.searchLevel.addEventListener("change", () => {
-  const selected = elements.searchLevel.selectedOptions[0];
-  const isSkpd = elements.searchLevel.value === "skpd";
-  elements.levelSearchWrap.hidden = isSkpd;
-  elements.levelSearchLabel.textContent = `Cari ${selected.textContent}`;
-  elements.searchInput.placeholder = isSkpd
-    ? "Cari SKPD"
-    : "Pencarian umum (opsional)";
-  elements.searchInput.value = "";
-  elements.levelSearchInput.value = "";
-  state.search = "";
-  state.levelSearch = "";
-  state.searchLevel = elements.searchLevel.value;
-  state.page = 0;
-  void loadData();
+  // Hanya menyesuaikan label; pencarian diterapkan saat tombol Cari ditekan.
+  const levelName = elements.searchLevel.selectedOptions[0].textContent;
+  elements.searchInputLabel.textContent = `Nama atau kode ${levelName}`;
+  elements.searchInput.placeholder = elements.searchLevel.value === "skpd"
+    ? "Contoh: Dinas Kesehatan atau 1.02"
+    : `Ketik nama atau kode ${levelName.toLowerCase()}`;
+  elements.levelSearchWrap.hidden = elements.searchLevel.value === "skpd";
 });
 
 elements.pageSize.addEventListener("change", () => {

@@ -860,6 +860,52 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 }
 .realization-subunit-filter { width: min(360px, 100%); }
 .realization-subunit-filter .helper-text { margin-top: 6px; }
+/* Toolbar Rincian Program: kelompok Cari / Tampilan / Unduh. */
+.budget-toolbar {
+  display: grid;
+  align-items: stretch;
+  justify-content: stretch;
+  gap: 14px;
+}
+.budget-toolbar-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.budget-toolbar-head h2 { margin: 0; }
+.budget-toolbar-head .helper-text { margin: 0; }
+.budget-toolbar-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafcff;
+}
+.budget-toolbar-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.budget-search-row,
+.budget-toolbar-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.budget-toolbar .field-label { display: grid; gap: 6px; margin: 0; }
+.budget-search-level { flex: 0 0 180px; }
+.budget-search-keyword { flex: 1 1 320px; }
+.budget-search-buttons { display: flex; gap: 8px; }
+.budget-search-extra { max-width: 640px; }
+.budget-toolbar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 14px;
+}
+.budget-toolbar-controls > .field-label { flex: 0 1 220px; }
+.budget-export .export-subunit-picker { flex: 1 1 260px; width: auto; margin-top: 0; }
+@media (max-width: 860px) {
+  .budget-toolbar-row { grid-template-columns: minmax(0, 1fr); }
+  .budget-search-level, .budget-search-keyword { flex-basis: 100%; }
+}
+
 /* Tujuh tombol navigasi publik muat satu baris pada 1280 px. */
 .public-navigation { gap: 8px; }
 

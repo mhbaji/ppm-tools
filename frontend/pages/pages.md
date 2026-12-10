@@ -14,6 +14,7 @@
 
 ## Publik / Rincian Program (`/rincian-program`, `budget-details.html` + `budget-details.js`)
 - [x] Tabel hierarki SKPD → Program → Kegiatan → Sub Kegiatan → Paket/Kelompok dengan buka/tutup, filter tingkat tampilan, pencarian per tingkat, dan pagination.
+- [x] Toolbar dikelompokkan **Cari** (tingkat → nama/kode pada tingkat itu → Cari/Hapus; kata kunci tambahan opsional untuk semua kolom hanya di bawah tingkat SKPD), **Tampilan** (tampilkan hingga, buka semua rincian), dan **Unduh** (subunit, Excel, PDF). Kotak utama selalu dikirim sebagai `level_q`, kata kunci tambahan sebagai `q`; mengganti tingkat hanya mengubah label, pencarian diterapkan saat Cari ditekan.
 - [x] Pemilih multi-subunit khusus unduhan; tanpa pilihan, semua subunit diekspor (Excel server, PDF cetak browser).
 - [x] Membatasi tingkat rincian publik hingga Paket/Kelompok dan menyembunyikan baris rekening.
 
