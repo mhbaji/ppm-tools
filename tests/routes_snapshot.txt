@@ -19,7 +19,17 @@
 /api/admin/catalog/<catalog> POST admin_api.create_admin_catalog_item
 /api/admin/catalog/<catalog>/<int:item_id> DELETE admin_api.delete_admin_catalog_item
 /api/admin/catalog/<catalog>/<int:item_id> PATCH admin_api.update_admin_catalog_item
+/api/admin/development-indicators GET admin_api.list_development_indicators
+/api/admin/development-indicators POST admin_api.create_development_indicator
+/api/admin/development-indicators/<int:item_id> DELETE admin_api.delete_development_indicator
+/api/admin/development-indicators/<int:item_id> GET admin_api.get_development_indicator
+/api/admin/development-indicators/<int:item_id> PUT admin_api.update_development_indicator
+/api/admin/development-indicators/<int:item_id>/values PUT admin_api.update_development_indicator_values
 /api/admin/edit-policy GET admin_api.get_admin_edit_policy
+/api/admin/indicator-tagging-types GET admin_api.list_indicator_tagging_types
+/api/admin/indicator-tagging-types POST admin_api.create_indicator_tagging_type
+/api/admin/indicator-tagging-types/<int:item_id> DELETE admin_api.delete_indicator_tagging_type
+/api/admin/indicator-tagging-types/<int:item_id> PUT admin_api.update_indicator_tagging_type
 /api/admin/link-categories GET admin_api.get_admin_link_categories
 /api/admin/link-categories POST admin_api.create_admin_link_category
 /api/admin/link-categories/<int:category_id> DELETE admin_api.delete_admin_link_category
