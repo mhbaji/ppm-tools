@@ -84,19 +84,8 @@ function setTableStatus(message, isError = false) {
   elements.tableScroll.hidden = Boolean(message);
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!response.ok) {
-    let detail = `Permintaan gagal (${response.status}).`;
-    try {
-      const body = await response.json();
-      if (body.error) detail = body.error;
-    } catch {
-      // Keep the HTTP status as the actionable error if the response is not JSON.
-    }
-    throw new Error(detail);
-  }
-  return response.json();
+function fetchJson(url, options = {}) {
+  return window.PPM.fetchJson(url, options);
 }
 
 function formatNumber(value) {

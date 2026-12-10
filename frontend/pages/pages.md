@@ -4,6 +4,7 @@
 - Semua dokumen HTML disimpan di `frontend/pages/`; aset CSS dan JavaScript tetap di `frontend/css/` dan `frontend/js/`.
 - Nama berkas halaman dan skrip menggunakan bahasa Inggris. URL publik/admin yang sudah dipakai klien tetap dipertahankan untuk kompatibilitas.
 - Layout menyesuaikan layar kecil mulai lebar 320 px; tabel panjang menggunakan area gulir horizontal.
+- `frontend/js/common.js` memuat helper bersama di `window.PPM` (saat ini `fetchJson`: header Accept/JSON, CSRF untuk non-GET, opsi arahkan ke `/login` saat 401, error membawa `.status`). Setiap halaman yang skripnya memakai `window.PPM` memuat `common.js?v=N` **sebelum** skrip halaman; tes `test_frontend_common.py` menjaga urutan ini.
 
 ## Admin / Dashboard
 - [x] Menampilkan jumlah sub kegiatan, jumlah jenis tagging, dan daftar jenis tagging.

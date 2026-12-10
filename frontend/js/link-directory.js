@@ -136,16 +136,8 @@ function renderSummary(summary) {
   elements.summaryPanel.hidden = false;
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
-  let result = {};
-  try {
-    result = await response.json();
-  } catch {
-    if (response.ok) throw new Error("Respons server tidak valid.");
-  }
-  if (!response.ok) throw new Error(result.error || `Permintaan gagal (${response.status}).`);
-  return result;
+function fetchJson(url, options = {}) {
+  return window.PPM.fetchJson(url, options);
 }
 
 function cardLink(link, options = {}) {

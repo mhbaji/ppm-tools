@@ -41,29 +41,12 @@ const state = {
 };
 let reloadUploadedFiles = async () => {};
 
-async function fetchJson(url, options = {}) {
-  const headers = {
-    Accept: "application/json",
-    ...(options.body && !(options.body instanceof FormData)
-      ? { "Content-Type": "application/json" }
-      : {}),
-    ...(options.headers || {}),
-  };
-  if (options.method && options.method !== "GET") {
-    headers["X-CSRF-Token"] = state.csrfToken;
-  }
-  const response = await fetch(url, { ...options, headers });
-  let body = {};
-  try {
-    body = await response.json();
-  } catch {
-    if (response.ok) throw new Error("Respons server tidak valid.");
-  }
-  if (!response.ok) {
-    if (response.status === 401) window.location.replace("/login");
-    throw new Error(body.error || `Permintaan gagal (${response.status}).`);
-  }
-  return body;
+function fetchJson(url, options = {}) {
+  return window.PPM.fetchJson(url, {
+    ...options,
+    csrfToken: state.csrfToken,
+    loginRedirect: true,
+  });
 }
 
 function setStatus(message, kind = "") {

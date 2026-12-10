@@ -10,23 +10,8 @@ function showStatus(message, isError = false) {
   statusMessage.classList.toggle("is-error", isError);
 }
 
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  let body = {};
-  try {
-    body = await response.json();
-  } catch {
-    if (response.ok) throw new Error("Respons server tidak valid.");
-  }
-  if (!response.ok) throw new Error(body.error || `Permintaan gagal (${response.status}).`);
-  return body;
+function fetchJson(url, options = {}) {
+  return window.PPM.fetchJson(url, options);
 }
 
 form.addEventListener("submit", async (event) => {

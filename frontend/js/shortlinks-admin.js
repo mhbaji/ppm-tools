@@ -43,26 +43,12 @@ const state = {
   editingId: null,
 };
 
-async function fetchJson(url, options = {}) {
-  const headers = { Accept: "application/json", ...(options.headers || {}) };
-  if (options.body) headers["Content-Type"] = "application/json";
-  if (options.method && options.method !== "GET") {
-    headers["X-CSRF-Token"] = state.csrfToken;
-  }
-  const response = await fetch(url, { ...options, headers });
-  let result = {};
-  try {
-    result = await response.json();
-  } catch {
-    if (response.ok) throw new Error("Respons server tidak valid.");
-  }
-  if (!response.ok) {
-    if (response.status === 401) window.location.replace("/login");
-    const error = new Error(result.error || `Permintaan gagal (${response.status}).`);
-    error.status = response.status;
-    throw error;
-  }
-  return result;
+function fetchJson(url, options = {}) {
+  return window.PPM.fetchJson(url, {
+    ...options,
+    csrfToken: state.csrfToken,
+    loginRedirect: true,
+  });
 }
 
 function formatNumber(value) {

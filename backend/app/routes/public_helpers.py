@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from io import BytesIO
-import re
 from typing import Any
 
 from flask import jsonify, request, send_file
@@ -29,6 +28,7 @@ from ..models import (
     PerformanceTarget,
     Year,
 )
+from .excel_helpers import excel_safe, format_export_sheet, safe_sheet_title
 from .common import (
     APIError,
     escape_like,
@@ -324,35 +324,6 @@ def _public_tagging_data(
         )
     return items, summary, periods, len(rows)
 
-def _excel_safe(value):
-    """Prevent spreadsheet cells from interpreting untrusted text as formulas."""
-    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
-        return f"'{value}"
-    return value
-
-def _safe_sheet_title(value: str, used: set[str]) -> str:
-    """Create a unique Excel worksheet title within Excel naming limits."""
-    base = re.sub(r"[\\/*?:\[\]]", "_", value).strip("'")[:31] or "Sub Unit"
-    title = base
-    suffix = 2
-    while title.casefold() in used:
-        ending = f" ({suffix})"
-        title = f"{base[:31 - len(ending)]}{ending}"
-        suffix += 1
-    used.add(title.casefold())
-    return title
-
-def _format_export_sheet(worksheet, freeze_panes: str = "A2") -> None:
-    """Apply consistent sizing and filters to an exported worksheet."""
-    worksheet.freeze_panes = freeze_panes
-    worksheet.auto_filter.ref = worksheet.dimensions
-    for column in worksheet.columns:
-        width = min(
-            max(max(len(str(cell.value or "")) for cell in column) + 2, 12),
-            60,
-        )
-        worksheet.column_dimensions[column[0].column_letter].width = width
-
 # Excel dibuat di browser; handler lama dipertahankan tanpa mendaftarkan endpoint unduhan.
 def export_public_tagging():
     """Retain the browser-replaced tagging workbook handler without registering a route."""
@@ -388,10 +359,10 @@ def export_public_tagging():
     detail_rows = [
         [
             number,
-            _excel_safe(item["perangkat_daerah_name"]),
-            _excel_safe(item["sub_kegiatan_code"]),
-            _excel_safe(item["sub_kegiatan_name"]),
-            _excel_safe(item["paket_kelompok_name"]),
+            excel_safe(item["perangkat_daerah_name"]),
+            excel_safe(item["sub_kegiatan_code"]),
+            excel_safe(item["sub_kegiatan_name"]),
+            excel_safe(item["paket_kelompok_name"]),
             item["budget"],
             item["realization_total"],
             *[
@@ -421,7 +392,7 @@ def export_public_tagging():
         worksheet = workbook.active
         worksheet.title = "Daftar Tagging"
         for row in summary_rows:
-            worksheet.append([_excel_safe(value) for value in row])
+            worksheet.append([excel_safe(value) for value in row])
         worksheet.append([])
         header_row = worksheet.max_row + 1
         worksheet.append(headers)
@@ -440,19 +411,19 @@ def export_public_tagging():
         summary_sheet = workbook.active
         summary_sheet.title = "Ringkasan"
         for row in summary_rows:
-            summary_sheet.append([_excel_safe(value) for value in row])
+            summary_sheet.append([excel_safe(value) for value in row])
         summary_sheet["B7"].number_format = '0.00"%"'
-        _format_export_sheet(summary_sheet)
+        format_export_sheet(summary_sheet)
         items_by_unit: dict[str, list[list[Any]]] = defaultdict(list)
         for row, item in zip(detail_rows, items):
             items_by_unit[item["sub_unit_name"]].append(row)
         used_titles = {"ringkasan"}
         for unit_name, unit_rows in items_by_unit.items():
-            sheet = workbook.create_sheet(_safe_sheet_title(unit_name, used_titles))
+            sheet = workbook.create_sheet(safe_sheet_title(unit_name, used_titles))
             sheet.append(headers)
             for row in unit_rows:
                 sheet.append(row)
-            _format_export_sheet(sheet)
+            format_export_sheet(sheet)
     output = BytesIO()
     workbook.save(output)
     output.seek(0)
@@ -734,7 +705,7 @@ def get_dynamic_budget():
         headers = [
             "Kode",
             "SKPD / Program / Kegiatan / Subkegiatan / Paket / Kelompok / Rekening",
-            *[_excel_safe(stage.name) for stage in stages],
+            *[excel_safe(stage.name) for stage in stages],
             "Sumber Dana",
         ]
         level_indent = {
@@ -751,15 +722,15 @@ def get_dynamic_budget():
             for item in values:
                 worksheet.append(
                     [
-                    _excel_safe(item["code"]),
-                    _excel_safe(
+                    excel_safe(item["code"]),
+                    excel_safe(
                         f"{' ' * level_indent.get(item['level'], 0)}{item['name']}"
                     ),
                     *[item["amounts"].get(stage.id, 0) for stage in stages],
-                    _excel_safe(item["source"]),
+                    excel_safe(item["source"]),
                     ]
                 )
-            _format_export_sheet(worksheet, "C2")
+            format_export_sheet(worksheet, "C2")
 
         if sheet_mode == "single":
             worksheet = workbook.active
@@ -772,7 +743,7 @@ def get_dynamic_budget():
             used_titles: set[str] = set()
             for index, (unit_name, unit_rows) in enumerate(grouped_rows.items()):
                 worksheet = workbook.active if index == 0 else workbook.create_sheet()
-                worksheet.title = _safe_sheet_title(unit_name, used_titles)
+                worksheet.title = safe_sheet_title(unit_name, used_titles)
                 append_budget_rows(worksheet, unit_rows)
         output = BytesIO()
         workbook.save(output)
@@ -844,7 +815,7 @@ def create_budget_export_sheet(
 ):
     """Create a formatted budget-export worksheet with a safe title."""
     worksheet = workbook.create_sheet(
-        title=_safe_sheet_title(title, used_titles)
+        title=safe_sheet_title(title, used_titles)
     )
     worksheet.freeze_panes = "A2"
     for column, width in {"A": 18, "B": 72, "C": 20, "D": 28}.items():

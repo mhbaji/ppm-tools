@@ -12,23 +12,12 @@ const elements = {
 
 const state = { csrfToken: "", year: null, stageId: null, requestId: 0 };
 
-async function fetchJson(url, options = {}) {
-  const headers = { Accept: "application/json", ...(options.headers || {}) };
-  if (options.method && options.method !== "GET") {
-    headers["X-CSRF-Token"] = state.csrfToken;
-  }
-  const response = await fetch(url, { ...options, headers });
-  let result = {};
-  try {
-    result = await response.json();
-  } catch {
-    if (response.ok) throw new Error("Respons server tidak valid.");
-  }
-  if (!response.ok) {
-    if (response.status === 401) window.location.replace("/login");
-    throw new Error(result.error || `Permintaan gagal (${response.status}).`);
-  }
-  return result;
+function fetchJson(url, options = {}) {
+  return window.PPM.fetchJson(url, {
+    ...options,
+    csrfToken: state.csrfToken,
+    loginRedirect: true,
+  });
 }
 
 function setStatus(message, isError = false) {

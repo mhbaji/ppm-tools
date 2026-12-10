@@ -15,18 +15,8 @@ const elements = {
 let formToken = "";
 let formTimer;
 
-async function fetchJson(url, options = {}) {
-  const headers = { Accept: "application/json", ...(options.headers || {}) };
-  if (options.body) headers["Content-Type"] = "application/json";
-  const response = await fetch(url, { ...options, headers });
-  let result = {};
-  try {
-    result = await response.json();
-  } catch {
-    if (response.ok) throw new Error("Respons server tidak valid.");
-  }
-  if (!response.ok) throw new Error(result.error || `Permintaan gagal (${response.status}).`);
-  return result;
+function fetchJson(url, options = {}) {
+  return window.PPM.fetchJson(url, options);
 }
 
 async function prepareForm() {

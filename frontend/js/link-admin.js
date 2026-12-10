@@ -71,23 +71,8 @@ function filteredLinks() {
   });
 }
 
-async function requestJson(url, options = {}) {
-  const headers = { Accept: "application/json", ...options.headers };
-  if (options.body) headers["Content-Type"] = "application/json";
-  if (options.method && options.method !== "GET") headers["X-CSRF-Token"] = state.csrfToken;
-  const response = await fetch(url, { ...options, headers });
-  let result = {};
-  try {
-    result = await response.json();
-  } catch {
-    if (response.ok) throw new Error("Respons server tidak valid.");
-  }
-  if (!response.ok) {
-    const error = new Error(result.error || `Permintaan gagal (${response.status}).`);
-    error.status = response.status;
-    throw error;
-  }
-  return result;
+function requestJson(url, options = {}) {
+  return window.PPM.fetchJson(url, { ...options, csrfToken: state.csrfToken });
 }
 
 function showStatus(message, isError = false) {

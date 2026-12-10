@@ -1,7 +1,7 @@
 """Public API route handlers for budget, tagging, and comparison data."""
 
+from .excel_helpers import excel_safe
 from .public_helpers import (
-    _excel_safe,
     _latest_realization,
     _period_label,
     _public_tagging_data,
@@ -1116,7 +1116,7 @@ def get_public_realization():
             workbook = Workbook(write_only=True)
             worksheet = workbook.create_sheet("Realisasi")
             worksheet.append(["Tahun", year])
-            worksheet.append(["Periode", _excel_safe(period.name)])
+            worksheet.append(["Periode", excel_safe(period.name)])
             worksheet.append(
                 ["Total realisasi sub kegiatan", float(summary_row[1] or 0)]
             )
@@ -1162,13 +1162,13 @@ def get_public_realization():
                     )
                 worksheet.append(
                     [
-                        _excel_safe(item["subunit_code"]),
-                        _excel_safe(item["subunit_name"]),
-                        _excel_safe(item["level"]),
-                        _excel_safe(item["work_code"]),
-                        _excel_safe(item["work_name"]),
-                        _excel_safe(item["indicator"]),
-                        _excel_safe(item["unit"]),
+                        excel_safe(item["subunit_code"]),
+                        excel_safe(item["subunit_name"]),
+                        excel_safe(item["level"]),
+                        excel_safe(item["work_code"]),
+                        excel_safe(item["work_name"]),
+                        excel_safe(item["indicator"]),
+                        excel_safe(item["unit"]),
                         item["target"],
                         item["achievement"],
                         item["achievement_percentage"],
@@ -2048,12 +2048,12 @@ def get_budget():
                     )
                     worksheets[root_code] = worksheet
             worksheet.append([
-                _excel_safe(item["code"]),
-                _excel_safe(
+                excel_safe(item["code"]),
+                excel_safe(
                     f"{' ' * indentation.get(item['level'], 0)}{item['name'].strip()}"
                 ),
                 item["pagu"],
-                _excel_safe(item["sumber_dana"]),
+                excel_safe(item["sumber_dana"]),
             ])
         if not worksheets:
             create_budget_export_sheet(

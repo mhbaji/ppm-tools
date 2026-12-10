@@ -5,7 +5,6 @@ from datetime import datetime
 from io import BytesIO
 import mimetypes
 from pathlib import Path
-import re
 from typing import Any
 from uuid import uuid4
 
@@ -44,6 +43,7 @@ from ..models import (
     Affair,
     DirectoryLink,
 )
+from .excel_helpers import excel_safe, format_export_sheet, safe_sheet_title
 from .common import (
     APIError,
     admin_required,
@@ -264,35 +264,6 @@ def _serialize_realization_rows(rows):
         for row in rows
     ]
 
-def _excel_safe(value):
-    """Prevent spreadsheet cells from interpreting untrusted text as formulas."""
-    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
-        return f"'{value}"
-    return value
-
-def _safe_sheet_title(value: str, used: set[str]) -> str:
-    """Create a unique Excel worksheet title within Excel naming limits."""
-    base = re.sub(r"[\\/*?:\[\]]", "_", value).strip("'")[:31] or "Sub Unit"
-    title = base
-    suffix = 2
-    while title.casefold() in used:
-        ending = f" ({suffix})"
-        title = f"{base[:31 - len(ending)]}{ending}"
-        suffix += 1
-    used.add(title.casefold())
-    return title
-
-def _format_export_sheet(worksheet) -> None:
-    """Apply consistent sizing and filters to an exported worksheet."""
-    worksheet.freeze_panes = "C2"
-    worksheet.auto_filter.ref = worksheet.dimensions
-    for column in worksheet.columns:
-        width = min(
-            max(max(len(str(cell.value or "")) for cell in column) + 2, 12),
-            60,
-        )
-        worksheet.column_dimensions[column[0].column_letter].width = width
-
 def _year_has_data(database_session, year_id: int) -> bool:
     """Check whether a year is referenced by existing application data."""
     for model in (
@@ -455,8 +426,8 @@ def export_admin_tagging():
             if scope == "paket_kelompok":
                 export_values.append(row[5])
             export_values.append(", ".join(sorted(set(tags_by_key.get(key, [])))))
-            worksheet.append([_excel_safe(value) for value in export_values])
-        _format_export_sheet(worksheet)
+            worksheet.append([excel_safe(value) for value in export_values])
+        format_export_sheet(worksheet, "C2")
 
     if sheet_mode == "single":
         append_tagging_rows(workbook.active, rows)
@@ -468,7 +439,7 @@ def export_admin_tagging():
         used_titles: set[str] = set()
         for index, ((unit_code, unit_name), unit_rows) in enumerate(grouped_rows.items()):
             worksheet = workbook.active if index == 0 else workbook.create_sheet()
-            worksheet.title = _safe_sheet_title(unit_name or unit_code, used_titles)
+            worksheet.title = safe_sheet_title(unit_name or unit_code, used_titles)
             append_tagging_rows(worksheet, unit_rows)
     output = BytesIO()
     workbook.save(output)
