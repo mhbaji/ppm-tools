@@ -64,6 +64,14 @@
 - [x] Menolak nama jenis tagging duplikat pada tahun yang sama.
 - [x] Menampilkan kode, nama, tahun, serta aksi edit dan hapus.
 
+## Admin / Indikator Pembangunan (`/admin/indikator-pembangunan`, `development-indicators.html` + `development-indicators.js`)
+
+- Satu halaman, tiga bagian lewat select "Pilih bagian" (diingat di hash URL `#values`, `#indicators`, `#types`). Bila belum ada dokumen, halaman langsung membuka bagian Jenis tagging.
+- **Jenis tagging (dokumen):** form kategori/kode/nama/tahun/PD/acuan/keterangan + tabel dengan jumlah indikator. RKPD: tahun akhir terkunci sama dengan tahun awal, dan acuan otomatis dipilih ke RPJMD yang mencakup tahunnya. Renstra: PD wajib. Renja tidak ada di pilihan.
+- **Indikator:** filter cari/dokumen/tingkat/PD, 50 per halaman. Form tambah/edit muncul di atas daftar: kode, nama, satuan (katalog satuan), tingkat (program → pilihan program tampil), polaritas, PD, sumber data, definisi, dan daftar dokumen bercentang dengan kelompok + urutan. Melepas centang dokumen saat edit meminta konfirmasi karena target dokumen itu ikut terhapus.
+- **Target dan capaian:** pilih dokumen → baris = indikator (urut `sort_order`, lalu kode), kolom = baseline (capaian tahun sebelum dokumen) + tiap tahun dokumen (kotak atas target, bawah capaian), simpan per baris. Target kosong menampilkan nilai dokumen acuan secara samar (placeholder). Capaian satu angka per tahun untuk semua dokumen. Isian angka memakai koma desimal tanpa pemisah ribuan; isian berhuruf disimpan sebagai teks (miring); isian yang hanya angka/titik/koma tapi tidak sah (mis. `1.234,5`) ditandai merah dan tidak dikirim. Tabel digulir ke samping dengan kolom indikator tetap (sticky).
+- Menu "Indikator Pembangunan" ada di sidebar semua halaman admin (setelah Tagging Sub Kegiatan). `admin.css?v=31`.
+
 ## Admin / Tagging Sub Kegiatan
 - [x] Menyediakan unggah Excel, pilihan tahun, dan jenis tagging.
 - [x] Menampilkan pilihan semua jenis tagging dan menyaring daftar berdasarkan pilihan.

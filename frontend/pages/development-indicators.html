@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Pengelolaan indikator pembangunan daerah oleh administrator.">
+    <title>Indikator Pembangunan | PPM Tools</title>
+    <link rel="stylesheet" href="/css/apbd.css?v=35">
+    <link rel="stylesheet" href="/css/admin.css?v=31">
+    <script src="/js/common.js?v=2" defer></script>
+    <script src="/js/development-indicators.js?v=1" defer></script>
+  </head>
+  <body class="admin-page indicator-admin-page">
+    <aside class="admin-sidebar">
+      <a class="brand" href="/" aria-label="PPM Tools">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span><strong>PPM Tools</strong><small>Panel admin</small></span>
+      </a>
+      <nav class="admin-navigation" aria-label="Navigasi admin">
+        <a href="/admin/dashboard">Dashboard</a>
+        <a href="/admin/statistics">Statistik Web dan API</a>
+        <a href="/admin/tautan">Tautan dan Pendekin</a>
+        <a href="/admin/sub-kegiatan">Sub Kegiatan</a>
+        <a href="/admin/realisasi">Realisasi Anggaran dan Kinerja</a>
+        <a href="/admin/tagging-sub-kegiatan">Tagging Sub Kegiatan</a>
+        <a href="/admin/indikator-pembangunan" aria-current="page">Indikator Pembangunan</a>
+        <a href="/admin/tahapan">Jenis Tagging dan Tahapan</a>
+        <a href="/admin/perangkat-daerah">Perangkat Daerah</a>
+        <a href="/admin/level-pekerjaan">Level Pekerjaan</a>
+        <a href="/admin/referensi">Indikator dan Satuan</a>
+      </nav>
+      <button id="logout-button" class="button button-secondary logout-button" type="button">
+        Keluar
+      </button>
+    </aside>
+    <main class="admin-main">
+      <header class="admin-heading">
+        <div>
+          <p class="eyebrow">PERENCANAAN</p>
+          <h1>Indikator Pembangunan</h1>
+          <p id="admin-identity" class="helper-text"></p>
+        </div>
+      </header>
+
+      <div class="link-hub-mode">
+        <label class="field-label" for="indicator-mode">Pilih bagian</label>
+        <select id="indicator-mode" class="select-control">
+          <option value="values">Target dan capaian</option>
+          <option value="indicators">Indikator</option>
+          <option value="types">Jenis tagging (dokumen)</option>
+        </select>
+      </div>
+      <p id="indicator-page-status" class="form-status" role="status" aria-live="polite">Memuat data...</p>
+
+      <!-- Target dan capaian -->
+      <section id="values-section" class="panel indicator-panel" aria-labelledby="values-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="values-title">Target dan capaian</h2>
+            <p class="helper-text">Pilih dokumen, isi target tiap tahun dan capaian, lalu simpan per baris. Capaian berlaku untuk semua dokumen (satu angka per tahun). Target kosong mengikuti dokumen acuan; nilai acuan tampil samar di kotak isian.</p>
+          </div>
+        </div>
+        <div class="indicator-toolbar">
+          <div>
+            <label class="field-label" for="values-type">Dokumen</label>
+            <select id="values-type" class="select-control"></select>
+          </div>
+          <div>
+            <label class="field-label" for="values-search">Cari indikator</label>
+            <input id="values-search" class="text-control" type="search" placeholder="Kode atau nama" autocomplete="off">
+          </div>
+        </div>
+        <p id="values-note" class="helper-text indicator-note"></p>
+        <div class="indicator-table-wrap">
+          <table class="indicator-table indicator-values-table">
+            <thead id="values-head"></thead>
+            <tbody id="values-body">
+              <tr><td class="indicator-empty">Pilih dokumen terlebih dahulu.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Indikator -->
+      <section id="indicators-section" class="panel indicator-panel" aria-labelledby="indicators-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="indicators-title">Indikator</h2>
+            <p class="helper-text">Satu indikator bisa masuk beberapa dokumen. Centang dokumen di form dan isi kelompoknya (mis. "Misi 1 / Sasaran 1.2").</p>
+          </div>
+          <button id="indicator-new" class="button button-primary" type="button">Tambah indikator</button>
+        </div>
+
+        <form id="indicator-form" class="indicator-form" hidden>
+          <h3 id="indicator-form-title">Tambah indikator</h3>
+          <div class="indicator-form-grid">
+            <div>
+              <label class="field-label" for="indicator-code">Kode</label>
+              <input id="indicator-code" class="text-control" maxlength="50" required autocomplete="off">
+            </div>
+            <div class="indicator-span-2">
+              <label class="field-label" for="indicator-name">Nama indikator</label>
+              <input id="indicator-name" class="text-control" maxlength="500" required autocomplete="off">
+            </div>
+            <div>
+              <label class="field-label" for="indicator-unit">Satuan</label>
+              <select id="indicator-unit" class="select-control" required></select>
+            </div>
+            <div>
+              <label class="field-label" for="indicator-level">Tingkat</label>
+              <select id="indicator-level" class="select-control" required>
+                <option value="daerah">Daerah</option>
+                <option value="perangkat_daerah">Perangkat daerah</option>
+                <option value="program">Program</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="indicator-polarity">Polaritas</label>
+              <select id="indicator-polarity" class="select-control">
+                <option value="positif">Positif (naik = baik)</option>
+                <option value="negatif">Negatif (turun = baik)</option>
+              </select>
+            </div>
+            <div class="indicator-span-2">
+              <label class="field-label" for="indicator-department">Perangkat daerah <span id="indicator-department-hint" class="field-hint">(opsional)</span></label>
+              <select id="indicator-department" class="select-control"></select>
+            </div>
+            <div class="indicator-span-2" id="indicator-program-field">
+              <label class="field-label" for="indicator-program">Program</label>
+              <select id="indicator-program" class="select-control"></select>
+            </div>
+            <div class="indicator-span-2">
+              <label class="field-label" for="indicator-source">Sumber data</label>
+              <input id="indicator-source" class="text-control" maxlength="500" autocomplete="off" placeholder="mis. BPS, Dinas Kesehatan">
+            </div>
+            <div class="indicator-span-full">
+              <label class="field-label" for="indicator-definition">Definisi operasional / rumus</label>
+              <textarea id="indicator-definition" class="text-control indicator-textarea" maxlength="5000" rows="2"></textarea>
+            </div>
+          </div>
+          <fieldset class="indicator-tagging-fieldset">
+            <legend class="field-label">Masuk dokumen</legend>
+            <div id="indicator-taggings" class="indicator-tagging-list"></div>
+          </fieldset>
+          <div class="indicator-form-actions">
+            <button id="indicator-submit" class="button button-primary" type="submit">Simpan indikator</button>
+            <button id="indicator-cancel" class="button button-secondary" type="button">Batal</button>
+          </div>
+        </form>
+
+        <div class="indicator-toolbar">
+          <div>
+            <label class="field-label" for="indicator-filter-q">Cari</label>
+            <input id="indicator-filter-q" class="text-control" type="search" placeholder="Kode atau nama" autocomplete="off">
+          </div>
+          <div>
+            <label class="field-label" for="indicator-filter-type">Dokumen</label>
+            <select id="indicator-filter-type" class="select-control"></select>
+          </div>
+          <div>
+            <label class="field-label" for="indicator-filter-level">Tingkat</label>
+            <select id="indicator-filter-level" class="select-control">
+              <option value="">Semua tingkat</option>
+              <option value="daerah">Daerah</option>
+              <option value="perangkat_daerah">Perangkat daerah</option>
+              <option value="program">Program</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="indicator-filter-department">Perangkat daerah</label>
+            <select id="indicator-filter-department" class="select-control"></select>
+          </div>
+        </div>
+        <div class="indicator-table-wrap">
+          <table class="indicator-table">
+            <thead>
+              <tr>
+                <th scope="col" class="indicator-code-column">Kode</th>
+                <th scope="col">Nama indikator</th>
+                <th scope="col">Satuan</th>
+                <th scope="col">Tingkat</th>
+                <th scope="col">Dokumen</th>
+                <th scope="col" class="indicator-action-column">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="indicator-body">
+              <tr><td class="indicator-empty" colspan="6">Memuat data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="indicator-pager">
+          <button id="indicator-prev" class="button button-secondary" type="button" disabled>Sebelumnya</button>
+          <span id="indicator-page-info" class="helper-text"></span>
+          <button id="indicator-next" class="button button-secondary" type="button" disabled>Berikutnya</button>
+        </div>
+      </section>
+
+      <!-- Jenis tagging -->
+      <section id="types-section" class="panel indicator-panel" aria-labelledby="types-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="types-title">Jenis tagging (dokumen)</h2>
+            <p class="helper-text">Dokumen perencanaan (RPJPD, RPJMD, RKPD, Renstra) atau tagging tematik. Renja tidak dibuat di sini; datanya dibaca dari target/capaian kinerja di Realisasi. RKPD berlaku satu tahun dan sebaiknya mengacu ke RPJMD.</p>
+          </div>
+        </div>
+        <form id="type-form" class="indicator-form">
+          <div class="indicator-form-grid">
+            <div>
+              <label class="field-label" for="type-category">Kategori</label>
+              <select id="type-category" class="select-control" required>
+                <option value="rpjpd">RPJPD</option>
+                <option value="rpjmd">RPJMD</option>
+                <option value="rkpd">RKPD</option>
+                <option value="renstra">Renstra</option>
+                <option value="tematik">Tematik</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="type-code">Kode</label>
+              <input id="type-code" class="text-control" maxlength="50" required autocomplete="off" placeholder="mis. RPJMD-2025">
+            </div>
+            <div class="indicator-span-2">
+              <label class="field-label" for="type-name">Nama</label>
+              <input id="type-name" class="text-control" maxlength="500" required autocomplete="off">
+            </div>
+            <div>
+              <label class="field-label" for="type-year-start">Tahun awal</label>
+              <input id="type-year-start" class="text-control" type="number" min="1900" max="2200" required>
+            </div>
+            <div>
+              <label class="field-label" for="type-year-end">Tahun akhir</label>
+              <input id="type-year-end" class="text-control" type="number" min="1900" max="2200" required>
+            </div>
+            <div class="indicator-span-2">
+              <label class="field-label" for="type-department">Perangkat daerah <span id="type-department-hint" class="field-hint">(opsional)</span></label>
+              <select id="type-department" class="select-control"></select>
+            </div>
+            <div class="indicator-span-2">
+              <label class="field-label" for="type-reference">Dokumen acuan target</label>
+              <select id="type-reference" class="select-control"></select>
+            </div>
+            <div class="indicator-span-2">
+              <label class="field-label" for="type-description">Keterangan</label>
+              <input id="type-description" class="text-control" maxlength="5000" autocomplete="off">
+            </div>
+          </div>
+          <div class="indicator-form-actions">
+            <button id="type-submit" class="button button-primary" type="submit">Tambah dokumen</button>
+            <button id="type-cancel" class="button button-secondary" type="button" hidden>Batal edit</button>
+          </div>
+        </form>
+        <div class="indicator-table-wrap">
+          <table class="indicator-table">
+            <thead>
+              <tr>
+                <th scope="col" class="indicator-code-column">Kode</th>
+                <th scope="col">Nama</th>
+                <th scope="col">Kategori</th>
+                <th scope="col">Tahun</th>
+                <th scope="col">Acuan</th>
+                <th scope="col">Indikator</th>
+                <th scope="col" class="indicator-action-column">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="type-body">
+              <tr><td class="indicator-empty" colspan="7">Memuat data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

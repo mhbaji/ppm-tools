@@ -3,6 +3,7 @@
 /admin GET pages.admin_page
 /admin/dashboard GET pages.admin_dashboard_page
 /admin/indikator GET pages.admin_master_catalog_page
+/admin/indikator-pembangunan GET pages.admin_development_indicator_page
 /admin/level-pekerjaan GET pages.admin_master_catalog_page
 /admin/perangkat-daerah GET pages.admin_department_page
 /admin/realisasi GET pages.admin_realization_page
@@ -25,6 +26,7 @@
 /api/admin/development-indicators/<int:item_id> GET admin_api.get_development_indicator
 /api/admin/development-indicators/<int:item_id> PUT admin_api.update_development_indicator
 /api/admin/development-indicators/<int:item_id>/values PUT admin_api.update_development_indicator_values
+/api/admin/development-indicators/options GET admin_api.development_indicator_options
 /api/admin/edit-policy GET admin_api.get_admin_edit_policy
 /api/admin/indicator-tagging-types GET admin_api.list_indicator_tagging_types
 /api/admin/indicator-tagging-types POST admin_api.create_indicator_tagging_type

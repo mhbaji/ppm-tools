@@ -18,6 +18,7 @@ from ...models import (
     IndicatorTarget,
     Program,
     Unit,
+    Year,
 )
 from ..admin_helpers import _valid_year
 from ..common import APIError, admin_required, escape_like, get_session
@@ -475,6 +476,45 @@ def _load_indicator(database_session, item_id: int) -> DevelopmentIndicator:
     return item
 
 
+def _latest_master_names(database_session, model) -> list[dict]:
+    """Kode master unik lintas tahun, memakai nama dari tahun terbaru."""
+    rows = database_session.execute(
+        select(model.code, model.name)
+        .join(Year, Year.id == model.year_id)
+        .order_by(model.code, Year.name.desc())
+    ).all()
+    result = {}
+    for code, name in rows:
+        result.setdefault(code, name)
+    return [{"code": code, "name": name} for code, name in result.items()]
+
+
+@admin_blueprint.get("/admin/development-indicators/options")
+@admin_required
+def development_indicator_options():
+    """Pilihan form indikator: satuan, perangkat daerah, program, dan jenis tagging."""
+    with get_session() as database_session:
+        units = database_session.execute(
+            select(Unit.id, Unit.name).order_by(func.lower(Unit.name), Unit.id)
+        ).all()
+        tagging_types = database_session.scalars(
+            select(IndicatorTaggingType).order_by(
+                IndicatorTaggingType.year_start.desc(), IndicatorTaggingType.code
+            )
+        ).all()
+        return jsonify(
+            {
+                "units": [{"id": unit_id, "name": name} for unit_id, name in units],
+                "departments": _latest_master_names(database_session, Department),
+                "programs": _latest_master_names(database_session, Program),
+                "tagging_types": [_tagging_type_json(item) for item in tagging_types],
+                "categories": list(INDICATOR_TAGGING_CATEGORIES),
+                "levels": list(INDICATOR_LEVELS),
+                "polarities": list(INDICATOR_POLARITIES),
+            }
+        )
+
+
 @admin_blueprint.get("/admin/development-indicators")
 @admin_required
 def list_development_indicators():
@@ -483,6 +523,7 @@ def list_development_indicators():
     level = request.args.get("level", "").strip()
     department_code = request.args.get("department_code", "").strip()
     search = request.args.get("q", "").strip()
+    detail = request.args.get("detail") == "1"
     limit = min(max(request.args.get("limit", 100, type=int) or 100, 1), 500)
     offset = max(request.args.get("offset", 0, type=int) or 0, 0)
 
@@ -506,22 +547,27 @@ def list_development_indicators():
             )
         )
 
+    options = [
+        selectinload(DevelopmentIndicator.unit),
+        selectinload(DevelopmentIndicator.taggings).selectinload(IndicatorTagging.tagging_type),
+    ]
+    if detail:
+        options += [
+            selectinload(DevelopmentIndicator.targets),
+            selectinload(DevelopmentIndicator.achievements),
+        ]
+
     with get_session() as database_session:
         total = database_session.scalar(select(func.count()).select_from(query.subquery()))
         items = database_session.scalars(
-            query.options(
-                selectinload(DevelopmentIndicator.unit),
-                selectinload(DevelopmentIndicator.taggings).selectinload(
-                    IndicatorTagging.tagging_type
-                ),
-            )
+            query.options(*options)
             .order_by(DevelopmentIndicator.code)
             .limit(limit)
             .offset(offset)
         ).all()
         return jsonify(
             {
-                "items": [_indicator_json(item) for item in items],
+                "items": [_indicator_json(item, detail=detail) for item in items],
                 "total": total,
                 "limit": limit,
                 "offset": offset,

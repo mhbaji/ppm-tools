@@ -296,3 +296,30 @@ def test_values_validation(admin, unit_id, payload, message):
     response = admin.put(f"{INDICATORS_URL}/{indicator_id}/values", json=payload)
     assert response.status_code == 400
     assert message in response.get_json()["error"]
+
+
+# --- pilihan form dan daftar dengan nilai ----------------------------------
+
+
+def test_options_and_list_detail(admin, unit_id):
+    type_id = make_type(admin).get_json()["id"]
+    indicator_id = make_indicator(
+        admin, unit_id, taggings=[{"tagging_type_id": type_id}]
+    ).get_json()["id"]
+    admin.put(f"{INDICATORS_URL}/{indicator_id}/values", json={
+        "targets": [{"tagging_type_id": type_id, "year": 2026, "value": 5}],
+        "achievements": [{"year": 2024, "value": 4}],
+    })
+
+    options = admin.get(f"{INDICATORS_URL}/options").get_json()
+    assert {"id": unit_id, "name": "Persen Indikator"} in options["units"]
+    assert [row["code"] for row in options["departments"]] == [DEPARTMENT]
+    assert PROGRAM in [row["code"] for row in options["programs"]]
+    assert [row["code"] for row in options["tagging_types"]] == ["RPJMD-2025"]
+
+    plain = admin.get(INDICATORS_URL).get_json()["items"][0]
+    assert "targets" not in plain
+    detailed = admin.get(f"{INDICATORS_URL}?detail=1&tagging_type_id={type_id}").get_json()
+    item = detailed["items"][0]
+    assert item["targets"][0]["value"] == 5
+    assert item["achievements"][0]["year"] == 2024

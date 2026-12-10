@@ -9,7 +9,8 @@ from conftest import create_app
 
 PAGES_DIR = Path(__file__).resolve().parent.parent / "frontend" / "pages"
 PAGE_URLS = ["/", "/rincian-program", "/tagging", "/realisasi", "/tautan", "/perbandingan-anggaran", "/login",
-             "/admin/dashboard", "/admin/tagging-sub-kegiatan", "/admin/sub-kegiatan"]
+             "/admin/dashboard", "/admin/tagging-sub-kegiatan", "/admin/sub-kegiatan",
+             "/admin/indikator-pembangunan"]
 
 
 @pytest.mark.parametrize("url", ["/", "/api/years", "/css/apbd.css?v=1", "/tidak-ada", "/api/tidak-ada"])

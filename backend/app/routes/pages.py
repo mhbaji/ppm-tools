@@ -126,6 +126,11 @@ def pages_blueprint(frontend_dir: Path) -> Blueprint:
         """Serve combined link and shortlink management for administrators."""
         return send_from_directory(pages_dir, "shortlinks-admin.html")
 
+    @blueprint.get("/admin/indikator-pembangunan")
+    def admin_development_indicator_page():
+        """Serve development-indicator management (documents, indicators, values)."""
+        return send_from_directory(pages_dir, "development-indicators.html")
+
     @blueprint.get("/admin/perangkat-daerah")
     def admin_department_page():
         """Serve the department management page."""
