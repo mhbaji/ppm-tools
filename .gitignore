@@ -1,6 +1,5 @@
 /.venv/
 /test/
-tests/
 /data/
 __pycache__/
 
@@ -11,3 +10,6 @@ __pycache__/
 *sqlite3
 *.md
 !README.md
+!backend/app/routes/routes.md
+!frontend/pages/pages.md
+.style/
