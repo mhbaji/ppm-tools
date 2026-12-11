@@ -181,17 +181,8 @@ async function initialize() {
   } else {
     elements.singlePanel.hidden = true;
     elements.combinedGrid.hidden = false;
-    elements.title.textContent = "Indikator dan Satuan";
-    document.title = "Indikator dan Satuan | PPM Tools";
-  }
-  for (const link of document.querySelectorAll(".admin-navigation a")) {
-    const href = link.getAttribute("href");
-    if (
-      (singlePage && href === "/admin/level-pekerjaan")
-      || (!singlePage && href === "/admin/referensi")
-    ) {
-      link.setAttribute("aria-current", "page");
-    }
+    elements.title.textContent = "Indikator Kinerja dan Satuan";
+    document.title = "Indikator Kinerja dan Satuan | PPM Tools";
   }
   try {
     const auth = await fetchJson("/api/auth/session");

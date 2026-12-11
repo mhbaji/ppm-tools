@@ -207,7 +207,7 @@ async function loadOptions() {
     "Pilih program",
   );
   if (state.units.length === 0) {
-    setStatus("Katalog satuan masih kosong. Tambahkan satuan di menu Indikator dan Satuan.", "error");
+    setStatus("Katalog satuan masih kosong. Tambahkan satuan di menu Pengaturan → Indikator Kinerja dan Satuan.", "error");
   }
 }
 

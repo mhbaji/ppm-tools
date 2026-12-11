@@ -8,6 +8,14 @@
 
 - **Pemilih multi** (`PPM.enhanceMultiSelect`): `<select multiple data-multi-picker="subunit" aria-labelledby="…">` otomatis diganti tombol ringkas + panel (cari, Pilih semua/Kosongkan, penghitung) + chip terpilih. `<select>` asli tetap jadi sumber nilai (disembunyikan): skrip halaman mengisi opsi dan membaca `selectedOptions` seperti biasa; pilihan pengguna memicu event `change`. Dipakai di Rincian Program, Tagging, dan Realisasi.
 
+## Navigasi, warna, dan versi aset (tahap P-A)
+- **Menu terpusat.** Halaman tidak lagi menulis menu sendiri. Penanda `<!-- partial:public-header -->`, `<!-- partial:stunting-nav -->`, dan `<!-- partial:admin-sidebar -->` diganti server dengan HTML dari `backend/app/navigation.py` (`PUBLIC_MENU`, `ADMIN_MENU`, `STUNTING_MENU`). Halaman aktif ditandai `aria-current="page"` berdasarkan path (termasuk path alias lewat `also`, mis. `/shortlink` → Tautan, `/admin/tagging-types` → Tahapan dan Jenis Tagging). Menu baru cukup ditambah di `navigation.py`; `tests/test_navigation.py` memastikan setiap halaman memakai penanda dan tepat satu tautan aktif.
+- **Menu publik**: Beranda · Anggaran ▾ (Rincian Program, Tagging, Perbandingan Anggaran) · Kinerja ▾ (Realisasi dan Capaian, Indikator Pembangunan) · Tematik ▾ (Stunting) · Tautan · Admin. Dropdown dibuka dengan klik/Enter, ditutup dengan Esc atau klik di luar (`js/nav.js`, disisipkan otomatis ke `<head>` halaman yang memakai penanda). Tanpa JavaScript grup tetap terbuka saat hover/fokus. Di ≤ 900 px menu dilipat ke tombol **Menu** dan grup tampil sebagai daftar berjudul.
+- **Sub-situs** (Stunting) memakai header utama yang sama ditambah bar sub-situs (`.subsite-bar`) berisi Dashboard · Statistik · Anggaran · Data Dukung.
+- **Menu admin** dikelompokkan: Ringkasan (Dashboard, Statistik Pengunjung) · Anggaran (Sub Kegiatan, Tagging Sub Kegiatan, Realisasi Anggaran dan Kinerja) · Perencanaan (Indikator Pembangunan) · Data Tematik (Stunting) · Pengaturan (Tahapan dan Jenis Tagging, Perangkat Daerah, Level Pekerjaan, Indikator Kinerja dan Satuan, Tautan dan Pendekin). "Statistik Web dan API" berganti nama jadi "Statistik Pengunjung"; "Indikator dan Satuan" jadi "Indikator Kinerja dan Satuan" agar tidak tertukar dengan Indikator Pembangunan.
+- **Token warna.** Semua warna CSS adalah variabel di `frontend/css/tokens.css` (dimuat paling awal di setiap halaman). Nama semantik (`--ink`, `--muted`, `--line`, `--surface`, `--blue`, `--blue-dark`, `--soft-blue`, `--shadow-menu`) lalu token palet `--<peran>-<keluarga>-<kecerahan>`: peran `fg` (teks/ikon), `bg` (latar), `line` (garis/bayangan). Jangan menulis kode warna langsung di `apbd.css`/`admin.css`/`stunting.css`; tambahkan token. Nilai token pada tahap ini sama persis dengan warna lama (dibandingkan piksel per halaman di 1280 dan 375 px).
+- **Versi aset otomatis.** Tulis `<link href="/css/x.css">` / `<script src="/js/x.js">` tanpa `?v=`; server menambah `?v=<10 karakter hash isi file>` saat menyajikan halaman (dibaca ulang hanya bila file berubah). Aset ber-`v` di-cache setahun (`immutable`); halaman HTML dikirim `Cache-Control: no-cache` + ETag (304 bila tidak berubah). Angka `?v=N` di catatan lama di bawah ini tidak berlaku lagi.
+
 ## Publik / Dashboard (`/`, `index.html` + `apbd.js`)
 - [x] Menampilkan Ringkasan Umum dan Ringkasan Tagging per tahun dan tahapan, dengan tahun saat ini dipilih jika tersedia.
 - [x] Tabel rincian anggaran dipindah ke halaman Rincian Program (dev1, keputusan D1).
@@ -32,7 +40,7 @@
 - [x] Mode tahun: indikator per kelompok dengan target (tanda bila mengacu dokumen lain), capaian, % capaian, dan status berwarna + teks (skala Permendagri 86/2017). Mode "Semua tahun (series)": baseline, target/capaian tiap tahun, sparkline tren, status terakhir.
 - [x] Kartu ringkasan: jumlah, baik (≥ 76%), perlu perhatian, belum dapat dinilai.
 - [x] Pencarian, dialog detail (grafik SVG target vs capaian per dokumen + tabel), ekspor Excel dan PDF (jendela cetak). Status filter disimpan di URL (`?tagging=&tahun=&unit=&q=`).
-- [x] Tautan "Indikator" di navigasi semua halaman publik (setelah Realisasi); di ≥ 621 px tombol navigasi dirapatkan agar 8 tombol tetap satu baris di 1280 px. `public-indicators.js?v=1`.
+- [x] Masuk menu publik grup **Kinerja → Indikator Pembangunan**.
 
 ## Publik / Tautan
 - [x] `/tautan` dan `/shortlink` menyajikan halaman gabungan **Tautan dan Pendekin** dengan dropdown mode; URL lama memilih mode awal yang sesuai.
@@ -80,7 +88,7 @@
 - **Indikator:** filter cari/dokumen/tingkat/PD, 50 per halaman. Form tambah/edit muncul di atas daftar: kode, nama, satuan (katalog satuan), tingkat (program → pilihan program tampil), polaritas, PD, sumber data, definisi, dan daftar dokumen bercentang dengan kelompok + urutan. Melepas centang dokumen saat edit meminta konfirmasi karena target dokumen itu ikut terhapus.
 - **Target dan capaian:** pilih dokumen → baris = indikator (urut `sort_order`, lalu kode), kolom = baseline (capaian tahun sebelum dokumen) + tiap tahun dokumen (kotak atas target, bawah capaian), simpan per baris. Target kosong menampilkan nilai dokumen acuan secara samar (placeholder). Capaian satu angka per tahun untuk semua dokumen. Isian angka memakai koma desimal tanpa pemisah ribuan; isian berhuruf disimpan sebagai teks (miring); isian yang hanya angka/titik/koma tapi tidak sah (mis. `1.234,5`) ditandai merah dan tidak dikirim. Tabel digulir ke samping dengan kolom indikator tetap (sticky).
 - **Impor Excel:** pilih dokumen → unduh template kosong/terisi → unggah → **Periksa** (dry-run, menampilkan ringkasan atau daftar galat per baris) → **Terapkan** (aktif hanya setelah pemeriksaan lolos untuk file yang sama; mengganti file mengunci lagi). Setelah diterapkan, daftar indikator, dokumen, dan tabel nilai dimuat ulang; riwayat 10 unggahan terakhir bisa diunduh.
-- Menu "Indikator Pembangunan" ada di sidebar semua halaman admin (setelah Tagging Sub Kegiatan). `admin.css?v=32`, `development-indicators.js?v=2`.
+- Menu "Indikator Pembangunan" ada di grup Perencanaan sidebar admin.
 
 ## Admin / Tagging Sub Kegiatan
 - [x] Menyediakan unggah Excel, pilihan tahun, dan jenis tagging.

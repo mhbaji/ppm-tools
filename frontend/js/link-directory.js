@@ -44,7 +44,7 @@ const state = {
 elements.mode.value = isShortlinkMode ? "/shortlink" : "/tautan";
 elements.directoryContent.hidden = isShortlinkMode;
 elements.shortlinkContent.hidden = !isShortlinkMode;
-document.querySelector("[data-link-hub]").setAttribute("aria-current", "page");
+document.querySelector("[data-link-hub]")?.setAttribute("aria-current", "page");
 elements.search.value = state.search;
 elements.searchClear.hidden = !state.search;
 
