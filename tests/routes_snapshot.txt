@@ -76,6 +76,7 @@
 /api/admin/stunting/regions GET admin_api.get_stunting_regions
 /api/admin/stunting/regions/<int:region_id> PUT admin_api.update_stunting_region
 /api/admin/stunting/regions/<int:region_id>/aliases POST admin_api.add_stunting_region_alias
+/api/admin/stunting/regions/sync POST admin_api.sync_stunting_regions
 /api/admin/stunting/reports/<int:report_id> DELETE admin_api.delete_stunting_report
 /api/admin/stunting/reports/<int:report_id>/clear-values POST admin_api.clear_stunting_report_values
 /api/admin/sub-kegiatan/import POST admin_api.import_admin_subactivities

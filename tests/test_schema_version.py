@@ -94,4 +94,20 @@ def test_v6_removes_legacy_subtagging_leftovers(tmp_path):
     assert "subtagging_types" not in tables
     if sqlite3.sqlite_version_info >= (3, 35, 0):
         assert "subtagging" not in columns
-    assert get_schema_version(path) == 6
+    assert get_schema_version(path) == LATEST_SCHEMA_VERSION
+
+
+def test_v7_adds_stunting_region_unit_code(tmp_path):
+    """DB yang tabel stunting-nya dibuat sebelum v7 mendapat kolom unit_code; data lama tetap."""
+    path = tmp_path / "v6.sqlite3"
+    boot(path)
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE stunting_regions DROP COLUMN unit_code")
+        connection.execute("UPDATE schema_version SET version = 6")
+        count = connection.execute("SELECT count(*) FROM stunting_regions").fetchone()[0]
+    boot(path)
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute('PRAGMA table_info("stunting_regions")')}
+        assert connection.execute("SELECT count(*) FROM stunting_regions").fetchone()[0] == count == 31
+    assert "unit_code" in columns
+    assert get_schema_version(path) == LATEST_SCHEMA_VERSION

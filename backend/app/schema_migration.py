@@ -920,9 +920,24 @@ def migrate_v6(connection: sqlite3.Connection) -> None:
         )
 
 
+def migrate_v7(connection: sqlite3.Connection) -> None:
+    """Kolom `stunting_regions.unit_code` (padanan sub unit Perangkat Daerah).
+
+    DB yang belum punya tabel stunting dilewati; `create_all` membuatnya lengkap.
+    """
+    if not connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stunting_regions'"
+    ).fetchone():
+        return
+    columns = {row[1] for row in connection.execute('PRAGMA table_info("stunting_regions")')}
+    if "unit_code" not in columns:
+        connection.execute("ALTER TABLE stunting_regions ADD COLUMN unit_code TEXT")
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
     (6, migrate_v6),
+    (7, migrate_v7),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

@@ -7,10 +7,10 @@
     <title>Data Stunting | PPM Tools</title>
     <link rel="stylesheet" href="/css/apbd.css?v=38">
     <link rel="stylesheet" href="/css/admin.css?v=32">
-    <link rel="stylesheet" href="/css/stunting.css?v=4">
+    <link rel="stylesheet" href="/css/stunting.css?v=5">
     <script src="/js/common.js?v=2" defer></script>
     <script src="/js/stunting-common.js?v=2" defer></script>
-    <script src="/js/stunting-admin.js?v=2" defer></script>
+    <script src="/js/stunting-admin.js?v=3" defer></script>
   </head>
   <body class="admin-page stunting-admin-page">
     <aside class="admin-sidebar">
@@ -145,9 +145,14 @@
 
       <section id="section-regions" class="panel" aria-labelledby="regions-title" hidden>
         <h2 id="regions-title">Wilayah dan alias</h2>
-        <p class="helper-text">27 kelurahan dalam 4 kecamatan. Alias dipakai untuk mencocokkan nama di file (huruf besar/kecil, awalan "Kel."/"Desa" dan tanda baca diabaikan). Bila Periksa menyebut kelurahan tidak dikenal, tambahkan namanya sebagai alias di sini.</p>
+        <p class="helper-text">Kelurahan dan kecamatan dihubungkan ke sub unit Perangkat Daerah (Kecamatan …/Kelurahan …) supaya nama dan induknya mengikuti data resmi. Alias dipakai untuk mencocokkan nama di file (huruf besar/kecil, awalan "Kel."/"Desa" dan tanda baca diabaikan). Bila Periksa menyebut kelurahan tidak dikenal, tambahkan namanya sebagai alias di sini.</p>
+        <div class="stunting-sync stunting-stack">
+          <p id="regions-sync-status" class="helper-text"></p>
+          <button id="regions-sync" class="button button-secondary" type="button">Cocokkan dengan Perangkat Daerah</button>
+        </div>
+        <div id="regions-sync-report" class="stunting-report" role="status" aria-live="polite" hidden></div>
         <div class="stunting-table-scroll stunting-stack"><table class="stunting-table">
-          <thead><tr><th>Kelurahan</th><th>Kecamatan</th><th>Puskesmas</th><th>Alias</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Kelurahan</th><th>Kecamatan</th><th>Sub unit Perangkat Daerah</th><th>Puskesmas</th><th>Alias</th><th>Aksi</th></tr></thead>
           <tbody id="regions-body"></tbody>
         </table></div>
       </section>

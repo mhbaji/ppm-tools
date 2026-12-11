@@ -433,6 +433,11 @@ async function loadRegions() {
   try {
     const data = await fetchJson("/api/admin/stunting/regions");
     state.villages = data.villages;
+    const all = [...data.districts, ...data.villages];
+    const linked = all.filter((item) => item.unit_code).length;
+    $("#regions-sync-status").textContent = linked === all.length
+      ? `Semua ${all.length} wilayah (${data.districts.length} kecamatan, ${data.villages.length} kelurahan) terhubung ke Perangkat Daerah.`
+      : `${all.length - linked} dari ${all.length} wilayah belum terhubung ke Perangkat Daerah. Klik Cocokkan untuk melihat usulan perubahan.`;
     const districts = new Map(data.districts.map((item) => [item.id, item.name]));
     $("#regions-body").replaceChildren(...data.villages.map((village) => {
       const row = S.el("tr");
@@ -496,11 +501,68 @@ async function loadRegions() {
       nameCell.append(name);
       const healthCell = S.el("td");
       healthCell.append(healthCenter);
-      row.append(nameCell, S.el("td", "", districts.get(village.parent_id) || "–"), healthCell, aliasCell, save);
+      const unitCell = S.el("td");
+      unitCell.append(village.unit_code
+        ? S.el("span", "stunting-check is-ok", `✓ ${village.unit_code}`)
+        : S.el("span", "stunting-check", "belum terhubung"));
+      row.append(nameCell, S.el("td", "", districts.get(village.parent_id) || "–"), unitCell, healthCell, aliasCell, save);
       return row;
     }));
   } catch (error) {
     setStatus(error.message, "error");
+  }
+}
+
+async function syncRegions(apply) {
+  const box = $("#regions-sync-report");
+  const button = $("#regions-sync");
+  button.disabled = true;
+  try {
+    const data = await fetchJson("/api/admin/stunting/regions/sync", { method: "POST", body: JSON.stringify({ dry_run: !apply }) });
+    const pending = data.changes.length + data.created.length;
+    box.hidden = false;
+    box.className = `stunting-report ${data.missing.length ? "is-error" : "is-success"}`;
+    const title = apply
+      ? `Selesai: ${data.changes.length} perubahan dan ${data.created.length} kelurahan baru diterapkan dari Perangkat Daerah ${data.year}.`
+      : pending
+        ? `Usulan dari Perangkat Daerah ${data.year}: ${data.changes.length} perubahan, ${data.created.length} kelurahan baru. Belum ada yang diubah.`
+        : `Master wilayah sudah sama dengan Perangkat Daerah ${data.year}.`;
+    const nodes = [S.el("strong", "", title)];
+    if (data.changes.length) {
+      // Pengisian kode sub unit pertama kali diringkas; perubahan nama/kecamatan/kode ditampilkan satu per satu.
+      const firstLinks = data.changes.filter((item) => item.field === "kode sub unit" && item.old == null);
+      const others = data.changes.filter((item) => !firstLinks.includes(item));
+      const list = S.el("ul");
+      if (firstLinks.length) {
+        list.append(S.el("li", "", `${firstLinks.length} wilayah ${apply ? "dihubungkan" : "akan dihubungkan"} ke kode sub unit Perangkat Daerah.`));
+      }
+      for (const item of others) {
+        list.append(S.el("li", "", `${item.region}: ${item.field} ${item.old ?? "(kosong)"} → ${item.new}`));
+      }
+      nodes.push(list);
+    }
+    if (data.created.length) {
+      const list = S.el("ul");
+      for (const item of data.created) list.append(S.el("li", "", `Kelurahan baru: ${item.name} (${item.unit}${item.district ? `, Kec. ${item.district}` : ""})`));
+      nodes.push(list);
+    }
+    if (data.missing.length) {
+      const list = S.el("ul");
+      for (const item of data.missing) list.append(S.el("li", "is-warning", `${item.unit}: ${item.reason}`));
+      nodes.push(list);
+    }
+    if (!apply && pending) {
+      const confirm = S.el("button", "button button-primary", "Terapkan");
+      confirm.type = "button";
+      confirm.addEventListener("click", () => void syncRegions(true));
+      nodes.push(confirm);
+    }
+    box.replaceChildren(...nodes);
+    if (apply) await loadRegions();
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -593,6 +655,7 @@ $("#document-form").addEventListener("submit", (event) => {
   body.append("is_public", $("#document-public").checked ? "1" : "0");
   void sendFile($("#document-form"), body, "dokumen");
 });
+$("#regions-sync").addEventListener("click", () => void syncRegions(false));
 $("#files-role").addEventListener("change", () => { state.fileOffset = 0; void loadFiles(); });
 $("#files-current").addEventListener("change", () => { state.fileOffset = 0; void loadFiles(); });
 let searchTimer = 0;

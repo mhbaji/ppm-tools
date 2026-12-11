@@ -506,3 +506,40 @@ def test_dashboard_budget_empty_when_nothing_tagged(client, app):
     assert client.get("/api/stunting/summary").get_json()["budget"] is None
     assert client.get("/api/stunting/budget").get_json()["series"] == []
 
+
+def test_sync_regions_with_departments(client, admin_headers, app):
+    response = client.post("/api/admin/stunting/regions/sync", json={}, headers=admin_headers)
+    assert response.status_code == 404  # belum ada sub unit kecamatan
+    with app.extensions["apbd_session_factory"].begin() as session:
+        year = Year(name=2026)
+        session.add(year)
+        session.flush()
+        session.add_all([
+            OrganizationalUnit(code="7.01.0.00.0.00.01.0000", name="Kecamatan Tegal Timur", year_id=year.id),
+            OrganizationalUnit(code="7.01.0.00.0.00.01.0001", name="Kelurahan Kejambon", year_id=year.id),
+            OrganizationalUnit(code="7.01.0.00.0.00.04.0000", name="Kecamatan Margadana", year_id=year.id),
+            # sengaja ditaruh di Margadana: master harus ikut Perangkat Daerah
+            OrganizationalUnit(code="7.01.0.00.0.00.04.0008", name="Kelurahan Pesurungan Kidul", year_id=year.id),
+            OrganizationalUnit(code="7.01.0.00.0.00.04.0009", name="Kelurahan Sidakaton Baru", year_id=year.id),
+            OrganizationalUnit(code="1.02.0.00.0.00.01.0000", name="Dinas Kesehatan", year_id=year.id),
+        ])
+    preview = client.post("/api/admin/stunting/regions/sync", json={}, headers=admin_headers).get_json()
+    assert preview["year"] == 2026 and preview["applied"] is False
+    assert {"region": "Pesurungan Kidul", "field": "kecamatan", "old": "Tegal Barat", "new": "Margadana"} in preview["changes"]
+    assert [item["name"] for item in preview["created"]] == ["Sidakaton Baru"]
+    assert any(item["unit"] == "Slerok" for item in preview["missing"])
+    regions = client.get("/api/admin/stunting/regions").get_json()
+    assert all(item["unit_code"] is None for item in regions["villages"])
+
+    applied = client.post("/api/admin/stunting/regions/sync", json={"dry_run": False}, headers=admin_headers).get_json()
+    assert applied["applied"] is True
+    regions = client.get("/api/admin/stunting/regions").get_json()
+    by_name = {item["name"]: item for item in regions["villages"]}
+    margadana = next(item for item in regions["districts"] if item["name"] == "Margadana")
+    assert by_name["Kejambon"]["unit_code"] == "7.01.0.00.0.00.01.0001"
+    assert by_name["Pesurungan Kidul"]["parent_id"] == margadana["id"]
+    assert by_name["Sidakaton Baru"]["parent_id"] == margadana["id"]
+    assert by_name["Sidakaton Baru"]["aliases"][0]["alias"] == "SIDAKATONBARU"
+    again = client.post("/api/admin/stunting/regions/sync", json={}, headers=admin_headers).get_json()
+    assert again["changes"] == [] and again["created"] == []
+

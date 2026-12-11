@@ -233,3 +233,6 @@
 @media (max-width: 620px) {
   .stunting-table tbody th.sticky-col { min-width: 150px; font-size: 12px; }
 }
+.stunting-sync { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.stunting-sync .helper-text { margin: 0; }
+.stunting-report .button { margin-top: 10px; }

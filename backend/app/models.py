@@ -811,6 +811,8 @@ class StuntingRegion(Base):
     )
     # Puskesmas yang melayani kelurahan (hanya untuk level village).
     health_center: Mapped[str | None] = mapped_column(Text)
+    # Kode sub unit Perangkat Daerah padanannya (mis. 7.01.0.00.0.00.01.0001), diisi lewat sinkronisasi.
+    unit_code: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
