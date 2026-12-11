@@ -46,6 +46,7 @@ PUBLIC_MENU: tuple[Link | Group, ...] = (
     )),
     Group("Tematik", "tematik", (
         Link("Stunting", "/stunting", also=("/stunting/",)),
+        Link("Kemiskinan", "/kemiskinan", also=("/kemiskinan/",)),
     )),
     Link("Tautan", "/tautan", 'data-link-hub', also=("/shortlink", "/t/", "/tautan/")),
 )
@@ -82,6 +83,14 @@ STUNTING_MENU: tuple[Link, ...] = (
     Link("Statistik", "/stunting/statistik"),
     Link("Anggaran", "/stunting/anggaran"),
     Link("Data Dukung", "/stunting/data-dukung"),
+)
+
+
+POVERTY_MENU: tuple[Link, ...] = (
+    Link("Dashboard", "/kemiskinan"),
+    Link("Statistik", "/kemiskinan/statistik"),
+    Link("Anggaran", "/kemiskinan/anggaran"),
+    Link("Data Dukung", "/kemiskinan/data-dukung"),
 )
 
 
@@ -155,6 +164,21 @@ def stunting_nav(path: str) -> str:
     )
 
 
+def poverty_nav(path: str) -> str:
+    links = "".join(
+        _link_html(link, path, "button button-secondary") for link in POVERTY_MENU
+    )
+    return (
+        '<div class="subsite-bar stunting-header">'
+        '<a class="subsite-title" href="/kemiskinan">'
+        '<span class="brand-mark" aria-hidden="true">K</span>'
+        "<span><strong>Kemiskinan Kota Tegal</strong>"
+        "<small>Data penanggulangan kemiskinan</small></span></a>"
+        '<nav class="stunting-navigation" aria-label="Navigasi kemiskinan">'
+        f"{links}</nav></div>"
+    )
+
+
 def admin_sidebar(path: str) -> str:
     groups = []
     for group in ADMIN_MENU:
@@ -180,6 +204,7 @@ def admin_sidebar(path: str) -> str:
 PARTIALS = {
     "public-header": public_header,
     "stunting-nav": stunting_nav,
+    "poverty-nav": poverty_nav,
     "admin-sidebar": admin_sidebar,
 }
 

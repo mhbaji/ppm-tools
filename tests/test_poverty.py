@@ -89,3 +89,25 @@ def test_public_budget_and_files_are_poverty_only(client, admin_headers, app):
     stunting_file = client.get("/api/stunting/files").get_json()["groups"][2]["items"][0]
     assert client.get(f"/api/kemiskinan/files/{stunting_file['id']}/download").status_code == 404
     assert client.get("/api/kemiskinan/options").get_json()["quarterly"]["ready"] is False
+
+
+def test_poverty_site_pages_and_redirect(client):
+    for path, marker in [
+        ("/kemiskinan", "poverty-dashboard.js"),
+        ("/kemiskinan/statistik", "poverty-statistics.js"),
+        ("/kemiskinan/anggaran", "stunting-budget.js"),
+        ("/kemiskinan/data-dukung", "stunting-files.js"),
+    ]:
+        html = client.get(path).get_data(as_text=True)
+        assert marker in html and 'data-module="poverty"' in html
+        assert "Kemiskinan Kota Tegal" in html and "partial:" not in html
+        # Sub-menu kemiskinan menandai tepat satu halaman; menu publik menandai Tematik.
+        sub = html.split('aria-label="Navigasi kemiskinan"')[1].split("</nav>")[0]
+        assert sub.count('aria-current="page"') == 1
+    for old, new in [("/poverty", "/kemiskinan"), ("/poverty/statistik?tab=triwulanan", "/kemiskinan/statistik?tab=triwulanan"),
+                     ("/poverty/statistik", "/kemiskinan/statistik")]:
+        response = client.get(old)
+        assert response.status_code == 301 and response.headers["Location"] == new
+    assert client.get("/poverty//evil.example").status_code == 404  # tidak pernah mengalihkan keluar situs
+    # Halaman stunting tidak berubah modul.
+    assert 'data-module' not in client.get("/stunting/anggaran").get_data(as_text=True)

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Anggaran penanggulangan kemiskinan Kota Tegal dari tagging sub kegiatan APBD.">
+    <title>Anggaran | Kemiskinan Kota Tegal</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/apbd.css">
+    <link rel="stylesheet" href="/css/stunting.css">
+    <script src="/js/common.js" defer></script>
+    <script src="/js/stunting-common.js" defer></script>
+    <script src="/js/stunting-budget.js" defer></script>
+  </head>
+  <body data-module="poverty">
+    <!-- partial:public-header -->
+    <!-- partial:poverty-nav -->
+    <main class="page-shell">
+      <section class="stunting-hero" aria-labelledby="page-title">
+        <p class="eyebrow">ANGGARAN</p>
+        <h1 id="page-title">Anggaran Kemiskinan</h1>
+        <p class="page-description">Pagu sub kegiatan yang ditandai (tagging) sebagai kegiatan penanggulangan kemiskinan dalam APBD Kota Tegal.</p>
+      </section>
+      <form id="budget-filters" class="stunting-filters">
+        <label class="field-label">Tahun<select id="budget-year" class="select-control"></select></label>
+        <label class="field-label">Tahapan<select id="budget-stage" class="select-control"></select></label>
+        <div class="stunting-actions">
+          <a id="budget-tagging-link" class="button button-secondary" href="/tagging">Lihat di halaman Tagging</a>
+          <a id="budget-excel" class="button button-export" aria-disabled="true">Excel</a>
+        </div>
+      </form>
+      <p id="budget-status" class="stunting-status" role="status">Memuat data...</p>
+      <section id="budget-cards" class="stunting-cards" aria-label="Ringkasan anggaran kemiskinan"></section>
+      <div class="stunting-grid">
+        <section class="panel" aria-labelledby="dept-title">
+          <h2 id="dept-title">Per perangkat daerah</h2>
+          <div id="budget-departments" class="stunting-stack"></div>
+        </section>
+        <section class="panel" aria-labelledby="series-title">
+          <h2 id="series-title">Perkembangan antar tahun</h2>
+          <p class="helper-text">Tahapan terbaru tiap tahun.</p>
+          <div id="budget-series"></div>
+        </section>
+      </div>
+      <section class="panel stunting-stack" aria-labelledby="program-title">
+        <h2 id="program-title">Rincian program dan sub kegiatan</h2>
+        <div id="budget-table" class="stunting-table-scroll stunting-stack"></div>
+      </section>
+    </main>
+    <footer class="site-footer">Data kemiskinan Kota Tegal · PPM Tools</footer>
+  </body>
+</html>

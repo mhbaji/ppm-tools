@@ -15,11 +15,12 @@ PUBLIC_PATHS = [
     "/", "/rincian-program", "/tagging", "/perbandingan-anggaran", "/realisasi",
     "/indikator", "/tautan", "/shortlink", "/t/contoh", "/stunting",
     "/stunting/statistik", "/stunting/anggaran", "/stunting/data-dukung", "/login",
+    "/kemiskinan", "/kemiskinan/statistik", "/kemiskinan/anggaran", "/kemiskinan/data-dukung",
 ]
 ADMIN_PATHS = [
     "/admin", "/admin/dashboard", "/admin/statistics", "/admin/tautan", "/admin/shortlinks",
     "/admin/sub-kegiatan", "/admin/tagging-sub-kegiatan", "/admin/realisasi",
-    "/admin/indikator-pembangunan", "/admin/stunting", "/admin/tahapan",
+    "/admin/indikator-pembangunan", "/admin/stunting", "/admin/tematik/kemiskinan", "/admin/tahapan",
     "/admin/tagging-types", "/admin/perangkat-daerah", "/admin/level-pekerjaan",
     "/admin/referensi", "/admin/indikator", "/admin/satuan",
 ]

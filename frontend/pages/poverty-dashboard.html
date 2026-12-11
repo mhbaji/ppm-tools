@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Dashboard penanggulangan kemiskinan Kota Tegal: indikator tahunan BPS, anggaran, dan dokumen.">
+    <title>Dashboard Kemiskinan | Kota Tegal</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/apbd.css">
+    <link rel="stylesheet" href="/css/stunting.css">
+    <script src="/js/common.js" defer></script>
+    <script src="/js/stunting-common.js" defer></script>
+    <script src="/js/poverty-dashboard.js" defer></script>
+  </head>
+  <body data-module="poverty">
+    <!-- partial:public-header -->
+    <!-- partial:poverty-nav -->
+    <main class="page-shell">
+      <section class="stunting-hero" aria-labelledby="page-title">
+        <p class="eyebrow">PENANGGULANGAN KEMISKINAN</p>
+        <h1 id="page-title">Dashboard Kemiskinan</h1>
+        <p id="poverty-status" class="stunting-status" role="status">Memuat data...</p>
+      </section>
+      <section id="poverty-cards" class="stunting-cards" aria-label="Indikator kemiskinan tahunan"></section>
+      <p id="poverty-source" class="stunting-source"></p>
+      <div class="stunting-grid stunting-stack">
+        <section class="panel" aria-labelledby="quarterly-title">
+          <div class="stunting-panel-head">
+            <h2 id="quarterly-title">Rekap triwulanan per kelurahan</h2>
+            <a href="/kemiskinan/statistik?tab=triwulanan">Statistik triwulanan →</a>
+          </div>
+          <div id="quarterly-summary"><p class="helper-text">Memuat...</p></div>
+        </section>
+        <section class="panel" aria-labelledby="budget-title">
+          <div class="stunting-panel-head">
+            <h2 id="budget-title">Anggaran kemiskinan</h2>
+            <a href="/kemiskinan/anggaran">Rincian anggaran →</a>
+          </div>
+          <div id="budget-summary"><p class="helper-text">Memuat...</p></div>
+        </section>
+      </div>
+      <section class="panel stunting-stack" aria-labelledby="files-title">
+        <div class="stunting-panel-head">
+          <h2 id="files-title">Dokumen terbaru</h2>
+          <a href="/kemiskinan/data-dukung">Semua data dukung →</a>
+        </div>
+        <ul id="latest-files" class="stunting-file-list"><li class="helper-text">Memuat...</li></ul>
+      </section>
+    </main>
+    <footer class="site-footer">Data kemiskinan Kota Tegal · PPM Tools</footer>
+  </body>
+</html>

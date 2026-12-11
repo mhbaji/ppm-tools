@@ -145,8 +145,14 @@
 /api/tahapan GET public_api.get_stage
 /api/years GET public_api.get_years
 /indikator GET pages.public_indicator_page
+/kemiskinan GET pages.public_poverty_dashboard_page
+/kemiskinan/anggaran GET pages.public_poverty_budget_page
+/kemiskinan/data-dukung GET pages.public_poverty_files_page
+/kemiskinan/statistik GET pages.public_poverty_statistics_page
 /login GET pages.login_page
 /perbandingan-anggaran GET pages.public_budget_comparison_page
+/poverty GET pages.poverty_redirect
+/poverty/<path:rest> GET pages.poverty_redirect
 /realisasi GET pages.public_realization_page
 /rincian-program GET pages.public_budget_details_page
 /s/<alias> GET shortlink_redirect.redirect_shortlink

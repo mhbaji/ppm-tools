@@ -255,3 +255,9 @@
   .thematic-pickers { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
 }
 .stunting-admin-page .helper-text a { color: var(--accent); font-weight: 600; }
+
+/* Kemiskinan: garis target pada grafik */
+.series-target { stroke: var(--fg-neutral-40); fill: var(--fg-neutral-40); }
+.stunting-chart .series-line.series-target { stroke-dasharray: 5 4; }
+.stunting-legend .is-target { background: var(--fg-neutral-40); }
+.stunting-chart-figure.is-compact .stunting-chart { min-width: 0; }

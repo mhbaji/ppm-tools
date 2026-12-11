@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Unduh dokumen resmi dan data dukung kemiskinan Kota Tegal.">
+    <title>Data Dukung | Kemiskinan Kota Tegal</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/apbd.css">
+    <link rel="stylesheet" href="/css/stunting.css">
+    <script src="/js/common.js" defer></script>
+    <script src="/js/stunting-common.js" defer></script>
+    <script src="/js/stunting-files.js" defer></script>
+  </head>
+  <body data-module="poverty">
+    <!-- partial:public-header -->
+    <!-- partial:poverty-nav -->
+    <main class="page-shell">
+      <section class="stunting-hero" aria-labelledby="page-title">
+        <p class="eyebrow">DATA DUKUNG</p>
+        <h1 id="page-title">Data Dukung Kemiskinan</h1>
+        <p class="page-description">Regulasi (Perwal, SK tim), laporan, dan dokumen pendukung penanggulangan kemiskinan yang dapat diunduh.</p>
+      </section>
+      <form id="files-filters" class="stunting-filters" role="search">
+        <label class="field-label">Tahun<select id="files-year" class="select-control"><option value="">Semua tahun</option></select></label>
+        <label class="field-label">Jenis<select id="files-group" class="select-control">
+          <option value="">Semua jenis</option>
+          <option value="document">Dokumen pendukung</option>
+        </select></label>
+        <label class="field-label">Cari judul<input id="files-search" class="text-control" type="search" autocomplete="off" placeholder="mis. SK, Perwal"></label>
+      </form>
+      <p id="files-status" class="stunting-status" role="status">Memuat data...</p>
+      <div id="files-groups"></div>
+    </main>
+    <footer class="site-footer">Data kemiskinan Kota Tegal · PPM Tools</footer>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 "use strict";
 
-// Helper bersama halaman stunting (publik dan admin): format angka, grafik SVG, bilah, URL.
+// Helper bersama halaman tematik (Stunting, Kemiskinan; publik dan admin): format angka, grafik SVG, bilah, URL.
 (function () {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const numberFormat = new Intl.NumberFormat("id-ID");
@@ -19,8 +19,28 @@
     return node;
   }
 
+  // Modul halaman ini dari <body data-module="poverty">; bawaan stunting.
+  const MODULES = {
+    stunting: { code: "stunting", label: "Stunting", api: "/api/stunting", base: "/stunting" },
+    poverty: { code: "poverty", label: "Kemiskinan", api: "/api/kemiskinan", base: "/kemiskinan" },
+  };
+  const currentModule = MODULES[document.body && document.body.dataset.module] || MODULES.stunting;
+
   const num = (value) => (value == null || Number.isNaN(Number(value)) ? "–" : numberFormat.format(value));
   const pct = (value) => (value == null ? "–" : `${percentFormat.format(value)}%`);
+
+  const decimalFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+  const indexFormat = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+  /** Nilai indikator menurut satuannya: persen, rupiah, ribu jiwa, indeks. */
+  function valueFmt(value, unit) {
+    if (value == null) return "–";
+    const name = String(unit || "").toLowerCase();
+    if (name === "%" || name === "persen" || name === "persentase") return pct(value);
+    if (name.startsWith("rp")) return `Rp ${numberFormat.format(Math.round(value))}`;
+    if (name === "indeks") return indexFormat.format(value);
+    return `${decimalFormat.format(value)}${unit ? ` ${String(unit).toLowerCase()}` : ""}`;
+  }
 
   function rupiah(value, short = false) {
     if (value == null) return "–";
@@ -65,12 +85,15 @@
    * Grafik garis SVG. points: [{label, values: {key: number|null}, note}], series: [{key, label, cls}].
    * Label nilai ditulis pada titik terakhir; tabel data tersembunyi menyertai untuk pembaca layar.
    */
-  function lineChart(points, series, { height = 220, unit = "%", title = "Grafik" } = {}) {
-    const wrap = el("figure", "stunting-chart-figure");
-    const width = Math.max(560, points.length * 64 + 70);
-    const pad = { top: 18, right: 46, bottom: 28, left: 40 };
+  function lineChart(points, series, {
+    height = 220, unit = "%", title = "Grafik", format = pct, axisFormat = null, floorMax = 1,
+    minWidth = 560, right = 46, left = 40, step = 64, compact = false,
+  } = {}) {
+    const wrap = el("figure", `stunting-chart-figure${compact ? " is-compact" : ""}`);
+    const width = Math.max(minWidth, points.length * step + left + right);
+    const pad = { top: 18, right, bottom: 28, left };
     const all = points.flatMap((point) => series.map((item) => point.values[item.key])).filter((value) => value != null);
-    const max = Math.max(1, ...all) * 1.15;
+    const max = Math.max(floorMax, ...all) * 1.15;
     const chart = svg("svg", { class: "stunting-chart", viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": title });
     const innerWidth = width - pad.left - pad.right;
     const innerHeight = height - pad.top - pad.bottom;
@@ -80,7 +103,7 @@
       const value = (max / 4) * step;
       chart.append(svg("line", { class: "grid-line", x1: pad.left, x2: width - pad.right, y1: y(value), y2: y(value) }));
       const text = svg("text", { x: pad.left - 6, y: y(value) + 4, "text-anchor": "end" });
-      text.textContent = `${Math.round(value)}${unit}`;
+      text.textContent = axisFormat ? axisFormat(value) : `${Math.round(value)}${unit}`;
       chart.append(text);
     }
     points.forEach((point, index) => {
@@ -101,13 +124,13 @@
       for (const [index, value] of coords) {
         const dot = svg("circle", { class: `series-dot series-${item.cls}`, cx: x(index), cy: y(value), r: 3.5 });
         const tip = svg("title");
-        tip.textContent = `${item.label} ${points[index].label}: ${pct(value)}${points[index].note ? ` (${points[index].note})` : ""}`;
+        tip.textContent = `${item.label} ${points[index].label}: ${format(value)}${points[index].note ? ` (${points[index].note})` : ""}`;
         dot.append(tip);
         chart.append(dot);
       }
       const [lastIndex, lastValue] = coords[coords.length - 1];
       const label = svg("text", { class: "point-label", x: x(lastIndex) + 7, y: y(lastValue) + 4 });
-      label.textContent = pct(lastValue);
+      label.textContent = format(lastValue);
       chart.append(label);
     }
     const scroll = el("div", "table-scroll");
@@ -127,7 +150,7 @@
     table.append(head);
     for (const point of points) {
       const row = el("tr");
-      row.append(el("td", "", point.label), ...series.map((item) => el("td", "", pct(point.values[item.key]))));
+      row.append(el("td", "", point.label), ...series.map((item) => el("td", "", format(point.values[item.key]))));
       table.append(row);
     }
     wrap.append(scroll, legend, hidden);
@@ -198,7 +221,7 @@
   }
 
   window.Stunting = {
-    el, svg, num, pct, rupiah, fileSize, statusBadge, delta, getJson,
+    module: currentModule, valueFmt, el, svg, num, pct, rupiah, fileSize, statusBadge, delta, getJson,
     lineChart, bars, params, setParams, option, fileItem,
     MONTHS: ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus",
       "September", "Oktober", "November", "Desember"],

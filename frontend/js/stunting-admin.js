@@ -15,7 +15,7 @@ const FILE_PAGE_SIZE = 25;
 // Modul dari path: /admin/tematik/kemiskinan → poverty; /admin/stunting, /admin/tematik(/stunting) → stunting.
 const MODULE_INFO = {
   stunting: { label: "Stunting", path: "/admin/tematik/stunting", publicPath: "/stunting", keyword: "stunting" },
-  poverty: { label: "Kemiskinan", path: "/admin/tematik/kemiskinan", publicPath: "", keyword: "miskin" },
+  poverty: { label: "Kemiskinan", path: "/admin/tematik/kemiskinan", publicPath: "/kemiskinan", keyword: "miskin" },
 };
 const MODULE = window.location.pathname.replace(/\/+$/, "") === MODULE_INFO.poverty.path ? "poverty" : "stunting";
 const INFO = MODULE_INFO[MODULE];

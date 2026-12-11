@@ -1,9 +1,11 @@
 "use strict";
 
-// Anggaran stunting publik (/stunting/anggaran): ringkasan dari tagging sub kegiatan.
+// Anggaran tematik publik (/stunting/anggaran, /kemiskinan/anggaran): ringkasan dari tagging sub kegiatan.
 (() => {
 const S = window.Stunting;
 const $ = (selector) => document.querySelector(selector);
+const NAME = S.module.label;
+const LOWER = NAME.toLowerCase();
 
 function card(label, value, note = "", primary = false) {
   const node = S.el("article", `stunting-card${primary ? " is-primary" : ""}`);
@@ -56,7 +58,7 @@ async function load(stageId = "") {
   const year = $("#budget-year").value;
   $("#budget-status").textContent = "Memuat data...";
   try {
-    const data = await S.getJson(`/api/stunting/budget?year=${year}${stageId ? `&stage_id=${stageId}` : ""}`);
+    const data = await S.getJson(`${S.module.api}/budget?year=${year}${stageId ? `&stage_id=${stageId}` : ""}`);
     $("#budget-stage").replaceChildren(...data.stages.map((stage) => S.option(stage.id, stage.name, stage.id === data.stage_id)));
     $("#budget-stage").disabled = !data.stages.length;
     S.setParams({ year, stage: stageId });
@@ -65,7 +67,7 @@ async function load(stageId = "") {
       const reason = !data.stages.length
         ? `Belum ada data anggaran untuk tahun ${year}.`
         : !data.tagging
-          ? `Belum ada jenis tagging Stunting untuk tahun ${year}.`
+          ? `Belum ada jenis tagging ${NAME} untuk tahun ${year}.`
           : `Belum ada sub kegiatan yang ditandai "${data.tagging.name}" pada ${stageName}.`;
       $("#budget-status").textContent = reason;
       $("#budget-cards").replaceChildren(S.el("p", "stunting-empty-box", `${reason} Angka tampil setelah admin mengisi tagging sub kegiatan.`));
@@ -79,7 +81,7 @@ async function load(stageId = "") {
         S.el("span", "", `Jenis tagging: ${data.tagging.name}`),
       );
       $("#budget-cards").replaceChildren(
-        card("Total pagu stunting", S.rupiah(data.total, true), S.rupiah(data.total), true),
+        card(`Total pagu ${LOWER}`, S.rupiah(data.total, true), S.rupiah(data.total), true),
         card("Porsi dari total APBD", S.pct(data.share_percent), `dari ${S.rupiah(data.total_budget_all, true)}`),
         card("Sub kegiatan", S.num(data.subactivity_count)),
         card("Perangkat daerah", S.num(data.departments.length)),
@@ -91,7 +93,7 @@ async function load(stageId = "") {
         value: item.total,
         display: S.rupiah(item.total, true),
       })), { cls: "is-budget" }));
-      $("#budget-excel").href = `/api/stunting/budget?year=${year}&stage_id=${data.stage_id}&format=excel`;
+      $("#budget-excel").href = `${S.module.api}/budget?year=${year}&stage_id=${data.stage_id}&format=excel`;
       $("#budget-excel").removeAttribute("aria-disabled");
       renderTable(data);
     }
@@ -111,7 +113,7 @@ async function load(stageId = "") {
 
 async function initialize() {
   try {
-    const data = await S.getJson("/api/stunting/budget");
+    const data = await S.getJson(`${S.module.api}/budget`);
     const params = S.params();
     const years = data.years || [];
     if (!years.length) {

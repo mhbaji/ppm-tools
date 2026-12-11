@@ -10,7 +10,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from flask import Blueprint, Response, abort, request
+from flask import Blueprint, Response, abort, redirect, request
 
 from ..navigation import render_partial
 
@@ -230,6 +230,34 @@ def pages_blueprint(frontend_dir: Path) -> Blueprint:
     def admin_development_indicator_page():
         """Serve development-indicator management (documents, indicators, values)."""
         return send_page("development-indicators.html")
+
+    @blueprint.get("/kemiskinan")
+    def public_poverty_dashboard_page():
+        """Serve the public poverty dashboard (annual indicators, budget, files)."""
+        return send_page("poverty-dashboard.html")
+
+    @blueprint.get("/kemiskinan/statistik")
+    def public_poverty_statistics_page():
+        """Serve public poverty statistics (annual indicators, quarterly BNBA recap)."""
+        return send_page("poverty-statistics.html")
+
+    @blueprint.get("/kemiskinan/anggaran")
+    def public_poverty_budget_page():
+        """Serve the public poverty budget summary from budget tagging."""
+        return send_page("poverty-budget.html")
+
+    @blueprint.get("/kemiskinan/data-dukung")
+    def public_poverty_files_page():
+        """Serve the public list of downloadable poverty supporting files."""
+        return send_page("poverty-files.html")
+
+    @blueprint.get("/poverty", defaults={"rest": ""})
+    @blueprint.get("/poverty/<path:rest>")
+    def poverty_redirect(rest: str):
+        """The English-looking URL goes to the Indonesian site (same sub-path)."""
+        target = "/kemiskinan" + (f"/{rest}" if rest else "")
+        query = request.query_string.decode("latin-1")
+        return redirect(f"{target}?{query}" if query else target, code=301)
 
     @blueprint.get("/admin/stunting")
     @blueprint.get("/admin/tematik")

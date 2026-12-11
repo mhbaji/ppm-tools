@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Statistik kemiskinan Kota Tegal: indikator tahunan BPS dan rekap triwulanan per kelurahan.">
+    <title>Statistik Kemiskinan | Kota Tegal</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/apbd.css">
+    <link rel="stylesheet" href="/css/stunting.css">
+    <script src="/js/common.js" defer></script>
+    <script src="/js/stunting-common.js" defer></script>
+    <script src="/js/poverty-statistics.js" defer></script>
+  </head>
+  <body data-module="poverty">
+    <!-- partial:public-header -->
+    <!-- partial:poverty-nav -->
+    <main class="page-shell">
+      <section class="stunting-hero" aria-labelledby="page-title">
+        <p class="eyebrow">STATISTIK</p>
+        <h1 id="page-title">Statistik Kemiskinan</h1>
+        <p class="page-description">Indikator kemiskinan tahunan dari BPS dan rekap triwulanan penerima per kelurahan.</p>
+      </section>
+      <div class="stunting-tabs" role="tablist" aria-label="Jenis statistik">
+        <button class="stunting-tab" type="button" role="tab" id="tab-tahunan" aria-controls="panel-tahunan" data-tab="tahunan">Tahunan</button>
+        <button class="stunting-tab" type="button" role="tab" id="tab-triwulanan" aria-controls="panel-triwulanan" data-tab="triwulanan">Triwulanan</button>
+      </div>
+
+      <section id="panel-tahunan" class="panel" role="tabpanel" aria-labelledby="tab-tahunan" hidden>
+        <div class="stunting-panel-head">
+          <h2>Indikator kemiskinan tahunan</h2>
+          <a id="annual-excel" class="button button-export" href="/api/kemiskinan/annual?format=excel">Excel</a>
+        </div>
+        <p id="annual-status" class="stunting-status" role="status">Memuat data...</p>
+        <div id="annual-table" class="stunting-table-scroll"></div>
+        <p id="annual-note" class="stunting-source"></p>
+        <div id="annual-charts" class="stunting-grid stunting-stack"></div>
+      </section>
+
+      <section id="panel-triwulanan" class="panel" role="tabpanel" aria-labelledby="tab-triwulanan" hidden>
+        <h2>Rekap triwulanan per kelurahan</h2>
+        <p id="quarterly-status" class="stunting-empty-box">Memuat...</p>
+      </section>
+    </main>
+    <footer class="site-footer">Data kemiskinan Kota Tegal · PPM Tools</footer>
+  </body>
+</html>

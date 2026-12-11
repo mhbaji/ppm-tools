@@ -76,7 +76,7 @@ Halaman baru: `/rincian-program` (tabel rincian anggaran yang dulu ada di Dashbo
 6. Isi data lewat **Admin → Data Tematik → Stunting**: unggah Excel bulanan (`.xlsx`; file `.xls` dari Dinkes disimpan ulang sebagai `.xlsx`), lalu PDF bertanda tangan bulan yang sama. Data semesteran Bangda bisa diunggah per kecamatan (Excel atau halaman tersimpan `.mhtml`).
 7. Untuk halaman Anggaran, tandai sub kegiatan dengan jenis tagging yang namanya memuat "stunting" (atau pilih jenis tagging di Admin → Data Tematik → Stunting → Pengaturan anggaran). Rekap tahunan dari survei dapat diisi sebagai dokumen tematik "Stunting" di Indikator Pembangunan.
 
-Halaman baru: `/stunting`, `/stunting/statistik`, `/stunting/anggaran`, `/stunting/data-dukung`, dan `/admin/stunting`.
+Halaman baru: `/kemiskinan`, `/kemiskinan/statistik`, `/kemiskinan/anggaran`, `/kemiskinan/data-dukung` (`/poverty` dialihkan ke sini), `/stunting`, `/stunting/statistik`, `/stunting/anggaran`, `/stunting/data-dukung`, dan `/admin/stunting`.
 
 ### Deploy data tematik multi-modul (skema v8)
 

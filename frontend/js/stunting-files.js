@@ -1,6 +1,6 @@
 "use strict";
 
-// Data dukung stunting publik (/stunting/data-dukung): daftar file publik per jenis, bisa diunduh.
+// Data dukung tematik publik (/stunting/data-dukung, /kemiskinan/data-dukung): daftar file publik, bisa diunduh.
 (() => {
 const S = window.Stunting;
 const $ = (selector) => document.querySelector(selector);
@@ -17,7 +17,7 @@ async function load(firstLoad = false) {
   if (search) query.set("q", search);
   $("#files-status").textContent = "Memuat data...";
   try {
-    const data = await S.getJson(`/api/stunting/files?${query}`);
+    const data = await S.getJson(`${S.module.api}/files?${query}`);
     if (firstLoad) {
       const selected = S.params().get("year") || "";
       $("#files-year").replaceChildren(
