@@ -41,7 +41,7 @@ from .common import (
     escape_like,
 )
 
-ADMIN_UPLOAD_KINDS = {"sub_kegiatan", "tagging_sub_kegiatan"}
+ADMIN_UPLOAD_KINDS = {"sub_kegiatan", "tagging_sub_kegiatan", "indikator_pembangunan"}
 
 def _year_id(database_session, year: int) -> int | None:
     """Look up the database identifier for a calendar year."""

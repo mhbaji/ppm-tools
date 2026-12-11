@@ -25,6 +25,7 @@ const elements = {
     values: $("#values-section"),
     indicators: $("#indicators-section"),
     types: $("#types-section"),
+    import: $("#import-section"),
   },
   // Target dan capaian
   valuesType: $("#values-type"),
@@ -72,6 +73,16 @@ const elements = {
   typeSubmit: $("#type-submit"),
   typeCancel: $("#type-cancel"),
   typeBody: $("#type-body"),
+  // Impor Excel
+  importType: $("#import-type"),
+  importTemplateEmpty: $("#import-template-empty"),
+  importTemplateFilled: $("#import-template-filled"),
+  importForm: $("#import-form"),
+  importFile: $("#import-file"),
+  importCheck: $("#import-check"),
+  importApply: $("#import-apply"),
+  importReport: $("#import-report"),
+  importHistory: $("#import-history"),
 };
 
 const state = {
@@ -86,6 +97,7 @@ const state = {
   indicatorTotal: 0,
   indicators: [],
   valuesRows: [],
+  checkedFile: null,
 };
 
 function fetchJson(url, options = {}) {
@@ -215,6 +227,12 @@ function renderTypeSelects() {
     : String(state.types[0]?.id ?? "");
   const filterSelected = elements.filterType.value;
   fillSelect(elements.filterType, items, "Semua dokumen", typeById(filterSelected) ? filterSelected : "");
+  const importSelected = elements.importType.value;
+  fillSelect(elements.importType, items, state.types.length ? null : "Belum ada dokumen");
+  elements.importType.value = typeById(importSelected)
+    ? importSelected
+    : String(state.types[0]?.id ?? "");
+  syncImportLinks();
   renderReferenceOptions();
   renderTaggingChecklist(state.editingIndicator);
 }
@@ -807,6 +825,139 @@ async function loadValues() {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Impor Excel
+// ---------------------------------------------------------------------------
+
+const SUMMARY_LABELS = [
+  ["rows", "baris dibaca"],
+  ["indicators_created", "indikator baru"],
+  ["indicators_updated", "indikator diperbarui"],
+  ["taggings_added", "indikator masuk dokumen"],
+  ["target_set", "target diisi/diubah"],
+  ["target_cleared", "target dihapus"],
+  ["achievement_set", "capaian diisi/diubah"],
+  ["achievement_cleared", "capaian dihapus"],
+];
+
+function syncImportLinks() {
+  const type = typeById(elements.importType.value);
+  for (const [link, filled] of [[elements.importTemplateEmpty, false], [elements.importTemplateFilled, true]]) {
+    if (type) {
+      link.href = `/api/admin/indicator-tagging-types/${type.id}/template${filled ? "?isi=1" : ""}`;
+      link.removeAttribute("aria-disabled");
+    } else {
+      link.removeAttribute("href");
+      link.setAttribute("aria-disabled", "true");
+    }
+  }
+  resetImportCheck();
+}
+
+function resetImportCheck() {
+  state.checkedFile = null;
+  elements.importApply.disabled = true;
+}
+
+function renderImportReport(report, kind) {
+  const box = elements.importReport;
+  box.hidden = false;
+  box.className = `indicator-import-report is-${kind}`;
+  const title = element("strong", "", kind === "error"
+    ? report.error || "Impor gagal."
+    : report.dry_run
+      ? `Pemeriksaan ${report.document} lolos. Belum ada data yang diubah; klik Terapkan untuk menyimpan.`
+      : `Impor ${report.document} diterapkan.`);
+  const nodes = [title];
+  if (report.summary && kind === "success") {
+    const list = element("ul", "indicator-import-summary");
+    for (const [key, label] of SUMMARY_LABELS) {
+      if (report.summary[key] === undefined) continue;
+      const item = element("li");
+      item.append(element("b", "", String(report.summary[key])), document.createTextNode(` ${label}`));
+      list.append(item);
+    }
+    nodes.push(list);
+  }
+  if (report.errors?.length) {
+    const list = element("ol", "indicator-import-errors");
+    for (const message of report.errors) list.append(element("li", "", message));
+    nodes.push(list);
+    if (report.error_count > report.errors.length) {
+      nodes.push(element("p", "helper-text", `Ditampilkan ${report.errors.length} dari ${report.error_count} galat.`));
+    }
+  }
+  box.replaceChildren(...nodes);
+}
+
+async function sendImport(dryRun) {
+  const type = typeById(elements.importType.value);
+  const file = elements.importFile.files[0];
+  if (!type || !file) {
+    renderImportReport({ error: "Pilih dokumen dan file Excel terlebih dahulu." }, "error");
+    return;
+  }
+  const body = new FormData();
+  body.append("file", file);
+  body.append("dry_run", dryRun ? "1" : "0");
+  const control = dryRun ? elements.importCheck : elements.importApply;
+  elements.importCheck.disabled = true;
+  elements.importApply.disabled = true;
+  setStatus(dryRun ? "Memeriksa file..." : "Menerapkan impor...");
+  try {
+    const response = await fetch(`/api/admin/indicator-tagging-types/${type.id}/import`, {
+      method: "POST",
+      body,
+      headers: { Accept: "application/json", "X-CSRF-Token": state.csrfToken },
+    });
+    let report = {};
+    try { report = await response.json(); } catch { report = {}; }
+    if (response.status === 401) { window.location.replace("/login"); return; }
+    if (!response.ok) {
+      renderImportReport({ error: report.error || `Permintaan gagal (${response.status}).`, ...report }, "error");
+      setStatus("");
+      resetImportCheck();
+      return;
+    }
+    renderImportReport(report, "success");
+    setStatus("");
+    if (dryRun) {
+      state.checkedFile = file;
+      elements.importApply.disabled = false;
+    } else {
+      resetImportCheck();
+      elements.importForm.reset();
+      await Promise.all([loadTypes(), loadIndicators(), loadValues(), loadImportHistory()]);
+    }
+  } catch (error) {
+    renderImportReport({ error: error.message }, "error");
+    resetImportCheck();
+  } finally {
+    elements.importCheck.disabled = false;
+    if (control === elements.importApply && state.checkedFile) elements.importApply.disabled = false;
+  }
+}
+
+async function loadImportHistory() {
+  try {
+    const result = await fetchJson("/api/admin/uploads?kind=indikator_pembangunan&limit=10");
+    if (!result.items.length) {
+      elements.importHistory.replaceChildren(element("li", "helper-text", "Belum ada impor yang diterapkan."));
+      return;
+    }
+    elements.importHistory.replaceChildren(...result.items.map((item) => {
+      const row = element("li");
+      const link = element("a", "", item.filename);
+      link.href = item.download_url;
+      row.append(link, element("span", "helper-text", ` · ${item.uploaded_at.slice(0, 16)}`));
+      return row;
+    }));
+  } catch (error) {
+    elements.importHistory.replaceChildren(element("li", "helper-text", "Riwayat tidak dapat dimuat."));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Inisialisasi
 // ---------------------------------------------------------------------------
@@ -825,7 +976,7 @@ async function initialize() {
     showMode(elements.sections[hashMode] ? hashMode : state.types.length ? "values" : "types");
     resetTypeForm();
     if (!elements.pageStatus.classList.contains("is-error")) setStatus("");
-    await Promise.all([loadIndicators(), loadValues()]);
+    await Promise.all([loadIndicators(), loadValues(), loadImportHistory()]);
   } catch (error) {
     setStatus(error.message, "error");
   }
@@ -860,6 +1011,16 @@ elements.valuesSearch.addEventListener("input", debounce(() => void loadValues()
 // Data lain bisa berubah di bagian lain; segarkan tabel nilai saat dibuka.
 elements.mode.addEventListener("change", () => {
   if (elements.mode.value === "values") void loadValues();
+});
+
+elements.importType.addEventListener("change", syncImportLinks);
+elements.importFile.addEventListener("change", resetImportCheck);
+elements.importForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void sendImport(true);
+});
+elements.importApply.addEventListener("click", () => {
+  if (state.checkedFile && state.checkedFile === elements.importFile.files[0]) void sendImport(false);
 });
 
 elements.logout.addEventListener("click", async () => {

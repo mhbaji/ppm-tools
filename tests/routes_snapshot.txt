@@ -32,6 +32,8 @@
 /api/admin/indicator-tagging-types POST admin_api.create_indicator_tagging_type
 /api/admin/indicator-tagging-types/<int:item_id> DELETE admin_api.delete_indicator_tagging_type
 /api/admin/indicator-tagging-types/<int:item_id> PUT admin_api.update_indicator_tagging_type
+/api/admin/indicator-tagging-types/<int:item_id>/import POST admin_api.import_indicator_workbook
+/api/admin/indicator-tagging-types/<int:item_id>/template GET admin_api.download_indicator_template
 /api/admin/link-categories GET admin_api.get_admin_link_categories
 /api/admin/link-categories POST admin_api.create_admin_link_category
 /api/admin/link-categories/<int:category_id> DELETE admin_api.delete_admin_link_category

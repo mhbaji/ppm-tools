@@ -6,9 +6,9 @@
     <meta name="description" content="Pengelolaan indikator pembangunan daerah oleh administrator.">
     <title>Indikator Pembangunan | PPM Tools</title>
     <link rel="stylesheet" href="/css/apbd.css?v=35">
-    <link rel="stylesheet" href="/css/admin.css?v=31">
+    <link rel="stylesheet" href="/css/admin.css?v=32">
     <script src="/js/common.js?v=2" defer></script>
-    <script src="/js/development-indicators.js?v=1" defer></script>
+    <script src="/js/development-indicators.js?v=2" defer></script>
   </head>
   <body class="admin-page indicator-admin-page">
     <aside class="admin-sidebar">
@@ -48,6 +48,7 @@
           <option value="values">Target dan capaian</option>
           <option value="indicators">Indikator</option>
           <option value="types">Jenis tagging (dokumen)</option>
+          <option value="import">Impor Excel</option>
         </select>
       </div>
       <p id="indicator-page-status" class="form-status" role="status" aria-live="polite">Memuat data...</p>
@@ -267,6 +268,40 @@
             </tbody>
           </table>
         </div>
+      </section>
+      <!-- Impor Excel -->
+      <section id="import-section" class="panel indicator-panel" aria-labelledby="import-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="import-title">Impor Excel</h2>
+            <p class="helper-text">Isi banyak indikator, target, dan capaian sekaligus. Unduh template untuk satu dokumen, isi, lalu unggah. Klik <strong>Periksa</strong> dulu: tidak ada data yang berubah sampai Anda klik <strong>Terapkan</strong>. Sel nilai kosong tidak mengubah data; ketik <code>-</code> untuk menghapus nilai. Bila ada satu galat, tidak ada yang disimpan.</p>
+          </div>
+        </div>
+        <div class="indicator-import-steps">
+          <div class="indicator-import-step">
+            <h3>1. Pilih dokumen dan unduh template</h3>
+            <label class="field-label" for="import-type">Dokumen</label>
+            <select id="import-type" class="select-control"></select>
+            <div class="indicator-form-actions">
+              <a id="import-template-empty" class="button button-secondary" href="#">Template kosong</a>
+              <a id="import-template-filled" class="button button-secondary" href="#">Template terisi data saat ini</a>
+            </div>
+            <p class="helper-text">Template terisi memuat indikator yang sudah masuk dokumen ini beserta targetnya, cocok untuk memperbarui angka.</p>
+          </div>
+          <form id="import-form" class="indicator-import-step">
+            <h3>2. Unggah dan periksa</h3>
+            <label class="field-label" for="import-file">File Excel (.xlsx, maks. 5 MB)</label>
+            <input id="import-file" class="text-control indicator-file" type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+            <div class="indicator-form-actions">
+              <button id="import-check" class="button button-secondary" type="submit">Periksa</button>
+              <button id="import-apply" class="button button-primary" type="button" disabled>Terapkan</button>
+            </div>
+          </form>
+        </div>
+        <div id="import-report" class="indicator-import-report" role="status" aria-live="polite" hidden></div>
+        <h3 class="indicator-subheading">Riwayat unggahan</h3>
+        <ul id="import-history" class="indicator-import-history"><li class="helper-text">Memuat...</li></ul>
       </section>
     </main>
   </body>

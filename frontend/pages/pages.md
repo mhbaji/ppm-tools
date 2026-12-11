@@ -66,11 +66,12 @@
 
 ## Admin / Indikator Pembangunan (`/admin/indikator-pembangunan`, `development-indicators.html` + `development-indicators.js`)
 
-- Satu halaman, tiga bagian lewat select "Pilih bagian" (diingat di hash URL `#values`, `#indicators`, `#types`). Bila belum ada dokumen, halaman langsung membuka bagian Jenis tagging.
+- Satu halaman, empat bagian lewat select "Pilih bagian" (diingat di hash URL `#values`, `#indicators`, `#types`, `#import`). Bila belum ada dokumen, halaman langsung membuka bagian Jenis tagging.
 - **Jenis tagging (dokumen):** form kategori/kode/nama/tahun/PD/acuan/keterangan + tabel dengan jumlah indikator. RKPD: tahun akhir terkunci sama dengan tahun awal, dan acuan otomatis dipilih ke RPJMD yang mencakup tahunnya. Renstra: PD wajib. Renja tidak ada di pilihan.
 - **Indikator:** filter cari/dokumen/tingkat/PD, 50 per halaman. Form tambah/edit muncul di atas daftar: kode, nama, satuan (katalog satuan), tingkat (program → pilihan program tampil), polaritas, PD, sumber data, definisi, dan daftar dokumen bercentang dengan kelompok + urutan. Melepas centang dokumen saat edit meminta konfirmasi karena target dokumen itu ikut terhapus.
 - **Target dan capaian:** pilih dokumen → baris = indikator (urut `sort_order`, lalu kode), kolom = baseline (capaian tahun sebelum dokumen) + tiap tahun dokumen (kotak atas target, bawah capaian), simpan per baris. Target kosong menampilkan nilai dokumen acuan secara samar (placeholder). Capaian satu angka per tahun untuk semua dokumen. Isian angka memakai koma desimal tanpa pemisah ribuan; isian berhuruf disimpan sebagai teks (miring); isian yang hanya angka/titik/koma tapi tidak sah (mis. `1.234,5`) ditandai merah dan tidak dikirim. Tabel digulir ke samping dengan kolom indikator tetap (sticky).
-- Menu "Indikator Pembangunan" ada di sidebar semua halaman admin (setelah Tagging Sub Kegiatan). `admin.css?v=31`.
+- **Impor Excel:** pilih dokumen → unduh template kosong/terisi → unggah → **Periksa** (dry-run, menampilkan ringkasan atau daftar galat per baris) → **Terapkan** (aktif hanya setelah pemeriksaan lolos untuk file yang sama; mengganti file mengunci lagi). Setelah diterapkan, daftar indikator, dokumen, dan tabel nilai dimuat ulang; riwayat 10 unggahan terakhir bisa diunduh.
+- Menu "Indikator Pembangunan" ada di sidebar semua halaman admin (setelah Tagging Sub Kegiatan). `admin.css?v=32`, `development-indicators.js?v=2`.
 
 ## Admin / Tagging Sub Kegiatan
 - [x] Menyediakan unggah Excel, pilihan tahun, dan jenis tagging.
