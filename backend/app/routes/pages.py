@@ -17,6 +17,7 @@ from ..navigation import render_partial
 PARTIAL_MARKER = re.compile(r"<!--\s*partial:([a-z-]+)\s*-->")
 ASSET_REFERENCE = re.compile(r'(["\'])(/(?:css|js)/[\w.-]+\.(?:css|js))(?:\?v=[^"\']*)?\1')
 NAV_SCRIPT = '<script src="/js/nav.js" defer></script>'
+THEME_SCRIPT = '<script src="/js/theme.js"></script>'
 
 
 class PageRenderer:
@@ -52,6 +53,9 @@ class PageRenderer:
         if cached and cached[0] == mtime:
             return cached[1]
         html = file_path.read_text(encoding="utf-8")
+        if THEME_SCRIPT not in html and "<link rel=\"stylesheet\"" in html:
+            # Before the stylesheets so the theme is set before first paint.
+            html = html.replace('<link rel="stylesheet"', f'{THEME_SCRIPT}\n    <link rel="stylesheet"', 1)
         if PARTIAL_MARKER.search(html) and NAV_SCRIPT not in html:
             html = html.replace("</head>", f"{NAV_SCRIPT}\n  </head>", 1)
         self._pages[name] = (mtime, html)

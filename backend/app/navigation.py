@@ -10,6 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from html import escape
 
+THEME_TOGGLE = (
+    '<button class="{cls} theme-toggle" type="button" data-theme-toggle aria-pressed="false" '
+    'title="Mode gelap"><span class="theme-icon" aria-hidden="true"></span>'
+    '<span class="theme-label">Mode gelap</span></button>'
+)
+
 
 @dataclass(frozen=True)
 class Link:
@@ -115,6 +121,7 @@ def _public_nav(path: str) -> str:
             f'<div class="nav-menu" id="{menu_id}">{links}</div></div>'
         )
     admin = Link("Admin", "/login")
+    parts.append(THEME_TOGGLE.format(cls="nav-link"))
     parts.append(_link_html(admin, path, "nav-link nav-admin header-login"))
     return "".join(parts)
 
@@ -163,7 +170,8 @@ def admin_sidebar(path: str) -> str:
         "<span><strong>PPM Tools</strong><small>Panel admin</small></span></a>"
         '<nav class="admin-navigation" aria-label="Navigasi admin">'
         f'{"".join(groups)}</nav>'
-        '<button id="logout-button" class="button button-secondary logout-button" '
+        + THEME_TOGGLE.format(cls="button button-secondary admin-theme-toggle")
+        + '<button id="logout-button" class="button button-secondary logout-button" '
         'type="button">Keluar</button></aside>'
     )
 

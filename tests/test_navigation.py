@@ -103,3 +103,36 @@ def test_menu_links_point_to_registered_pages(client):
 def test_unknown_partial_is_an_error():
     with pytest.raises(KeyError):
         render_partial("tidak-ada", "/")
+
+
+CSS_DIR = PAGES_DIR.parent / "css"
+
+
+def test_theme_script_runs_before_stylesheets_and_toggles_exist(client, admin):
+    html = client.get("/rincian-program").get_data(as_text=True)
+    assert html.index('<script src="/js/theme.js?v=') < html.index('<link rel="stylesheet"')
+    assert 'data-theme-toggle' in re.search(r'<nav id="public-navigation".*?</nav>', html, re.S).group(0)
+    admin_html = admin.get("/admin/dashboard").get_data(as_text=True)
+    assert 'class="button button-secondary admin-theme-toggle theme-toggle" type="button" data-theme-toggle' in admin_html
+
+
+def test_stylesheets_use_tokens_only():
+    raw = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d")
+    offenders = []
+    for name in ("apbd.css", "admin.css", "stunting.css"):
+        for number, line in enumerate((CSS_DIR / name).read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("{", 1)[-1] if "{" in line else line
+            if raw.search(code):
+                offenders.append(f"{name}:{number}: {line.strip()}")
+    assert offenders == []
+
+
+def test_dark_theme_covers_every_light_token():
+    text = (CSS_DIR / "tokens.css").read_text(encoding="utf-8")
+    light_block = text.split(":root {", 1)[1].split("\n}", 1)[0]
+    dark_block = text.split(':root[data-theme="dark"] {', 1)[1].split("\n}", 1)[0]
+    # Warna transparan (rgba putih/teal di atas latar berwarna) sama di kedua tema.
+    light = {name for name, value in re.findall(r"^\s*(--[\w-]+):\s*([^;]+);", light_block, re.M)
+             if not value.startswith("rgba(")}
+    dark = set(re.findall(r"^\s*(--[\w-]+):", dark_block, re.M))
+    assert light - dark == set()

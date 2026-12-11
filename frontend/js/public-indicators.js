@@ -11,7 +11,9 @@ const CATEGORY_LABELS = {
   rpjpd: "RPJPD", rpjmd: "RPJMD", rkpd: "RKPD", renstra: "Renstra", tematik: "Tematik", renja: "Renja",
 };
 const LEVEL_LABELS = { daerah: "Daerah", perangkat_daerah: "Perangkat daerah", program: "Program" };
-const SERIES_COLORS = ["#c2410c", "#7c3aed", "#0f766e", "#b91c1c", "#4d7c0f"];
+// Warna dari token CSS (tokens.css) agar ikut mode gelap; dipasang lewat style, bukan atribut SVG.
+const SERIES_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+const ACHIEVEMENT_COLOR = "var(--chart-achievement)";
 
 const elements = {
   document: $("#indicator-document"),
@@ -489,21 +491,27 @@ function detailChart(detail) {
     label.textContent = String(year);
     chart.append(label);
   }
-  const draw = (values, attributes) => {
+  const draw = (values, { stroke, ...attributes }) => {
     const coords = years
       .filter((year) => typeof values.get(year) === "number")
       .map((year) => [x(year), y(values.get(year))]);
     if (!coords.length) return;
     if (coords.length > 1) {
-      chart.append(svg("path", {
+      const path = svg("path", {
         d: coords.map(([px, py], index) => `${index ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join(" "),
         fill: "none", ...attributes,
-      }));
+      });
+      path.style.stroke = stroke;
+      chart.append(path);
     }
-    for (const [px, py] of coords) chart.append(svg("circle", { cx: px, cy: py, r: 3.5, fill: attributes.stroke }));
+    for (const [px, py] of coords) {
+      const dot = svg("circle", { cx: px, cy: py, r: 3.5 });
+      dot.style.fill = stroke;
+      chart.append(dot);
+    }
   };
   for (const item of series) draw(item.values, { stroke: item.color, "stroke-width": 2, "stroke-dasharray": "6 4" });
-  draw(achievement, { stroke: "#125387", "stroke-width": 2.5 });
+  draw(achievement, { stroke: ACHIEVEMENT_COLOR, "stroke-width": 2.5 });
   wrap.append(chart);
   const legend = element("figcaption", "indicator-chart-legend");
   const swatch = (label, color, dashed) => {
@@ -513,7 +521,7 @@ function detailChart(detail) {
     item.append(mark, document.createTextNode(label));
     return item;
   };
-  legend.append(swatch("Capaian", "#125387", false), ...series.map((item) => swatch(item.label, item.color, true)));
+  legend.append(swatch("Capaian", ACHIEVEMENT_COLOR, false), ...series.map((item) => swatch(item.label, item.color, true)));
   wrap.append(legend);
   return wrap;
 }
