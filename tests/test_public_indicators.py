@@ -204,3 +204,28 @@ def test_renja_from_realization(client, app, data):
     assert report["document"]["department_name"] == "Sekretariat Dinas"
     empty = client.get("/api/indikator?tagging=RENJA&tahun=2026&unit=X&q=apa").get_json()
     assert empty["rows"] == [] and empty["summary"]["total"] == 0
+
+
+def test_dashboard_summary(client, app, data):
+    summary = client.get("/api/indikator/summary?tahun=2026").get_json()
+    assert summary["year"] == 2026 and summary["renja"] is None
+    documents = {item["code"]: item["summary"] for item in summary["documents"]}
+    assert [item["code"] for item in summary["documents"]] == ["RPJMD-2025", "RKPD-2026"]
+    rpjmd = documents["RPJMD-2025"]  # IPM 95% (baik), kemiskinan 50% (perhatian), teks belum dinilai
+    assert (rpjmd["total"], rpjmd["good"], rpjmd["attention"], rpjmd["no_data"]) == (3, 1, 1, 1)
+    assert documents["RKPD-2026"]["total"] == 2
+
+    later = client.get("/api/indikator/summary?tahun=2027").get_json()
+    assert [item["code"] for item in later["documents"]] == ["RPJMD-2025"]
+    assert later["documents"][0]["summary"]["no_data"] == 3
+    assert client.get("/api/indikator/summary?tahun=2024").get_json()["documents"] == []
+
+    seed_renja(app)
+    renja = client.get("/api/indikator/summary?tahun=2026").get_json()["renja"]
+    assert renja["code"] == "RENJA" and renja["unit_count"] == 1
+    assert (renja["summary"]["total"], renja["summary"]["good"]) == (1, 1)
+
+
+@pytest.mark.parametrize("query", ["", "?tahun=abc"])
+def test_dashboard_summary_validation(client, data, query):
+    assert client.get(f"/api/indikator/summary{query}").status_code == 400

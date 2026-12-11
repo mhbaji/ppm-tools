@@ -287,8 +287,13 @@ def build_document_report(
 # ---------------------------------------------------------------------------
 
 
-def build_renja_report(session: Session, year: int, unit_code: str, search: str = "") -> dict[str, Any]:
-    """Indikator program Renja satu subunit/PD; capaian = periode terakhir yang terisi."""
+def build_renja_report(
+    session: Session, year: int, unit_code: str | None, search: str = ""
+) -> dict[str, Any]:
+    """Indikator program Renja satu subunit/PD (``None`` = semua, untuk Dashboard).
+
+    Capaian = periode terakhir yang terisi.
+    """
     query = (
         select(PerformanceTarget, Program, Indicator.name, Unit.name, OrganizationalUnit.name)
         .join(JobLevel, JobLevel.id == PerformanceTarget.job_level_id)
@@ -297,13 +302,11 @@ def build_renja_report(session: Session, year: int, unit_code: str, search: str 
         .join(Program, Program.id == PerformanceTarget.job_id)
         .join(Indicator, Indicator.id == PerformanceTarget.indicator_id)
         .join(Unit, Unit.id == PerformanceTarget.unit_id)
-        .where(
-            JobLevel.name == RENJA_LEVEL_NAME,
-            Year.name == year,
-            OrganizationalUnit.code == unit_code,
-        )
+        .where(JobLevel.name == RENJA_LEVEL_NAME, Year.name == year)
         .order_by(Program.code, Indicator.name)
     )
+    if unit_code is not None:
+        query = query.where(OrganizationalUnit.code == unit_code)
     if search:
         pattern = _like_pattern(search)
         query = query.where(or_(
@@ -372,6 +375,46 @@ def build_renja_report(session: Session, year: int, unit_code: str, search: str 
         "rows": rows,
         "summary": summary,
     }
+
+
+# ---------------------------------------------------------------------------
+# Ringkasan Dashboard
+# ---------------------------------------------------------------------------
+
+
+def dashboard_summary(session: Session, year: int) -> dict[str, Any]:
+    """Ringkasan per dokumen yang berlaku pada ``year`` (hanya yang punya indikator) + Renja."""
+    tagged_ids = set(session.scalars(select(IndicatorTagging.tagging_type_id).distinct()))
+    documents = []
+    for tagging_type in session.scalars(
+        select(IndicatorTaggingType)
+        .where(IndicatorTaggingType.year_start <= year, IndicatorTaggingType.year_end >= year)
+        .order_by(IndicatorTaggingType.year_start, IndicatorTaggingType.code)
+    ):
+        if tagging_type.id not in tagged_ids:
+            continue
+        report = build_document_report(session, tagging_type, year)
+        documents.append({
+            "code": tagging_type.code,
+            "name": tagging_type.name,
+            "category": tagging_type.category,
+            "summary": report["summary"],
+        })
+    order = {code: index for index, code in enumerate(
+        ["rpjpd", "rpjmd", "rkpd", "renstra", "tematik"])}
+    documents.sort(key=lambda item: order.get(item["category"], len(order)))
+
+    renja = None
+    if year in renja_years(session):
+        report = build_renja_report(session, year, None)
+        renja = {
+            "code": RENJA_CODE,
+            "name": f"Renja {year}",
+            "category": "renja",
+            "unit_count": len(renja_units(session, year)),
+            "summary": report["summary"],
+        }
+    return {"year": year, "documents": documents, "renja": renja}
 
 
 # ---------------------------------------------------------------------------

@@ -94,6 +94,7 @@
 /api/indikator/detail/<path:code> GET public_api.get_public_indicator_detail
 /api/indikator/options GET public_api.get_public_indicator_options
 /api/indikator/renja-units GET public_api.get_public_renja_units
+/api/indikator/summary GET public_api.get_public_indicator_summary
 /api/link-directory GET public_api.get_public_link_directory
 /api/perbandingan-anggaran GET public_api.get_budget_comparison
 /api/realisasi GET public_api.get_public_realization

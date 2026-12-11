@@ -1,6 +1,7 @@
 "use strict";
 
-// Dashboard publik: ringkasan umum dan ringkasan tagging per tahun/tahapan.
+// Dashboard publik: ringkasan umum dan ringkasan tagging per tahun/tahapan,
+// serta ringkasan indikator pembangunan per tahun.
 // Tabel rincian anggaran ada di halaman /rincian-program (budget-details.js).
 const elements = {
   yearSelect: document.querySelector("#year-select"),
@@ -11,12 +12,25 @@ const elements = {
   summary: document.querySelector("#tagging-summary"),
   summaryDetails: document.querySelector("#tagging-summary-details"),
   summaryYear: document.querySelector("#summary-year"),
+  indicatorPanel: document.querySelector("#indicator-summary-panel"),
+  indicatorDetails: document.querySelector("#indicator-summary-details"),
+  indicatorLink: document.querySelector("#indicator-summary-link"),
 };
+
+// Urutan dan label kategori capaian (Permendagri 86/2017) untuk bilah sebaran.
+const INDICATOR_CATEGORIES = [
+  ["sangat_tinggi", "Sangat tinggi"],
+  ["tinggi", "Tinggi"],
+  ["sedang", "Sedang"],
+  ["rendah", "Rendah"],
+  ["sangat_rendah", "Sangat rendah"],
+];
 
 const state = {
   year: null,
   tahapanId: null,
   selectionId: 0,
+  indicatorRequestId: 0,
 };
 
 function fetchJson(url, options = {}) {
@@ -125,6 +139,107 @@ function renderSummary(summary) {
   elements.taggingSummaryPanel.hidden = false;
 }
 
+function indicatorPageUrl(code, year) {
+  const params = new URLSearchParams({ tagging: code, tahun: String(year) });
+  return `/indikator?${params}`;
+}
+
+function indicatorBar(summary) {
+  const bar = document.createElement("div");
+  bar.className = "indicator-summary-bar";
+  const parts = [];
+  const segments = [
+    ...INDICATOR_CATEGORIES.map(([code, label]) => [code, label, summary.categories[code] ?? 0]),
+    ["none", "Belum dinilai", summary.no_data],
+  ];
+  for (const [code, label, count] of segments) {
+    if (!count) continue;
+    const segment = document.createElement("span");
+    segment.className = `indicator-summary-segment is-${code}`;
+    segment.style.setProperty("--share", String(count));
+    segment.title = `${label}: ${formatNumber(count)}`;
+    bar.append(segment);
+    parts.push(`${label} ${formatNumber(count)}`);
+  }
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", parts.join(", ") || "Belum ada indikator");
+  return bar;
+}
+
+function renderIndicatorSummary(result) {
+  const year = result.year;
+  elements.indicatorLink.href = `/indikator?tahun=${encodeURIComponent(year)}`;
+  const items = [...result.documents];
+  if (result.renja) items.push(result.renja);
+  const fragment = document.createDocumentFragment();
+  if (items.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.className = "indicator-summary-empty";
+    cell.textContent = `Belum ada data indikator untuk tahun ${year}.`;
+    row.append(cell);
+    fragment.append(row);
+  }
+  for (const item of items) {
+    const row = document.createElement("tr");
+    const nameCell = document.createElement("td");
+    const link = document.createElement("a");
+    link.href = indicatorPageUrl(item.code, year);
+    link.textContent = item.name;
+    nameCell.append(link);
+    const meta = document.createElement("span");
+    meta.className = "indicator-summary-meta";
+    meta.textContent = item.code === "RENJA"
+      ? `Indikator program · ${formatNumber(item.unit_count)} perangkat daerah/sub unit · dari data Realisasi`
+      : item.code;
+    nameCell.append(meta);
+    row.append(nameCell);
+    const summary = item.summary;
+    for (const value of [summary.total, summary.good, summary.attention, summary.no_data]) {
+      const cell = document.createElement("td");
+      cell.className = "numeric-cell";
+      cell.textContent = formatNumber(value);
+      row.append(cell);
+    }
+    const barCell = document.createElement("td");
+    barCell.className = "indicator-summary-bar-cell";
+    barCell.append(indicatorBar(summary));
+    if (summary.assessed > 0) {
+      const share = document.createElement("span");
+      share.className = "indicator-summary-share";
+      const percent = Math.round((summary.good / summary.assessed) * 100);
+      share.textContent = `${percent}% baik dari ${formatNumber(summary.assessed)} yang dinilai`;
+      barCell.append(share);
+    }
+    row.append(barCell);
+    fragment.append(row);
+  }
+  elements.indicatorDetails.replaceChildren(fragment);
+  elements.indicatorPanel.hidden = false;
+}
+
+async function loadIndicatorSummary(year) {
+  const requestId = ++state.indicatorRequestId;
+  elements.indicatorPanel.hidden = true;
+  if (year === null) return;
+  try {
+    const result = await fetchJson(`/api/indikator/summary?tahun=${encodeURIComponent(year)}`);
+    if (requestId !== state.indicatorRequestId) return;
+    renderIndicatorSummary(result);
+  } catch (error) {
+    if (requestId !== state.indicatorRequestId) return;
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.className = "indicator-summary-empty";
+    cell.textContent = `Ringkasan indikator tidak dapat dimuat: ${error.message}`;
+    row.append(cell);
+    elements.indicatorDetails.replaceChildren(row);
+    elements.indicatorPanel.hidden = false;
+  }
+}
+
 async function loadTahapan(tahapanId) {
   if (state.year === null) return;
 
@@ -161,6 +276,7 @@ async function loadYear(year) {
   elements.taggingSummaryPanel.hidden = true;
   elements.tahapanSelect.replaceChildren(new Option("Memuat tahapan...", ""));
   elements.tahapanSelect.disabled = true;
+  void loadIndicatorSummary(year);
   if (year === null) {
     elements.yearStatus.textContent = "Pilih tahun untuk menampilkan data.";
     return;

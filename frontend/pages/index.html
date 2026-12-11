@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Ringkasan data anggaran APBD dan tagging.">
     <title>PPM Tools</title>
-    <link rel="stylesheet" href="/css/apbd.css?v=36">
+    <link rel="stylesheet" href="/css/apbd.css?v=37">
     <script src="/js/common.js?v=2" defer></script>
-    <script src="/js/apbd.js?v=31" defer></script>
+    <script src="/js/apbd.js?v=32" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -85,6 +85,29 @@
               </tr>
             </thead>
             <tbody id="tagging-summary-details"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="indicator-summary-panel" class="summary-panel indicator-summary-panel"
+        aria-labelledby="indicator-summary-title" hidden>
+        <div class="summary-heading">
+          <h2 id="indicator-summary-title">Ringkasan Indikator</h2>
+          <a id="indicator-summary-link" class="indicator-summary-link" href="/indikator">Lihat semua indikator</a>
+        </div>
+        <p class="helper-text indicator-summary-note">Status capaian memakai skala Permendagri 86/2017. Baik = capaian ≥ 76% dari target.</p>
+        <div class="summary-table-wrap">
+          <table class="summary-table indicator-summary-table">
+            <thead>
+              <tr>
+                <th scope="col">Dokumen</th>
+                <th scope="col" class="numeric-cell">Indikator</th>
+                <th scope="col" class="numeric-cell">Baik</th>
+                <th scope="col" class="numeric-cell">Perlu perhatian</th>
+                <th scope="col" class="numeric-cell">Belum dinilai</th>
+                <th scope="col" class="indicator-summary-bar-head">Sebaran status</th>
+              </tr>
+            </thead>
+            <tbody id="indicator-summary-details"></tbody>
           </table>
         </div>
       </section>

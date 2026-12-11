@@ -12,6 +12,8 @@
 - [x] Menampilkan Ringkasan Umum dan Ringkasan Tagging per tahun dan tahapan, dengan tahun saat ini dipilih jika tersedia.
 - [x] Tabel rincian anggaran dipindah ke halaman Rincian Program (dev1, keputusan D1).
 
+- [x] Panel **Ringkasan Indikator** (di bawah Ringkasan Tagging, mengikuti tahun saja): satu baris per dokumen yang berlaku pada tahun itu + Renja gabungan; jumlah indikator, baik, perlu perhatian, belum dinilai, bilah sebaran status (warna + label aksesibel) dan % baik dari yang dinilai. Nama dokumen menaut ke `/indikator?tagging=…&tahun=…`; tahun tanpa data menampilkan keadaan kosong. `apbd.js?v=32`, `apbd.css?v=37`.
+
 ## Publik / Rincian Program (`/rincian-program`, `budget-details.html` + `budget-details.js`)
 - [x] Tabel hierarki SKPD → Program → Kegiatan → Sub Kegiatan → Paket/Kelompok dengan buka/tutup, filter tingkat tampilan, pencarian per tingkat, dan pagination.
 - [x] Toolbar dikelompokkan **Cari** (tingkat → nama/kode pada tingkat itu → Cari/Hapus; kata kunci tambahan opsional untuk semua kolom hanya di bawah tingkat SKPD), **Tampilan** (tampilkan hingga, buka semua rincian), dan **Unduh** (subunit, Excel, PDF). Kotak utama selalu dikirim sebagai `level_q`, kata kunci tambahan sebagai `q`; mengganti tingkat hanya mengubah label, pencarian diterapkan saat Cari ditekan.
@@ -30,7 +32,7 @@
 - [x] Mode tahun: indikator per kelompok dengan target (tanda bila mengacu dokumen lain), capaian, % capaian, dan status berwarna + teks (skala Permendagri 86/2017). Mode "Semua tahun (series)": baseline, target/capaian tiap tahun, sparkline tren, status terakhir.
 - [x] Kartu ringkasan: jumlah, baik (≥ 76%), perlu perhatian, belum dapat dinilai.
 - [x] Pencarian, dialog detail (grafik SVG target vs capaian per dokumen + tabel), ekspor Excel dan PDF (jendela cetak). Status filter disimpan di URL (`?tagging=&tahun=&unit=&q=`).
-- [x] Tautan "Indikator" di navigasi semua halaman publik (setelah Realisasi); di ≥ 621 px tombol navigasi dirapatkan agar 8 tombol tetap satu baris di 1280 px. `apbd.css?v=36`, `public-indicators.js?v=1`.
+- [x] Tautan "Indikator" di navigasi semua halaman publik (setelah Realisasi); di ≥ 621 px tombol navigasi dirapatkan agar 8 tombol tetap satu baris di 1280 px. `public-indicators.js?v=1`.
 
 ## Publik / Tautan
 - [x] `/tautan` dan `/shortlink` menyajikan halaman gabungan **Tautan dan Pendekin** dengan dropdown mode; URL lama memilih mode awal yang sesuai.

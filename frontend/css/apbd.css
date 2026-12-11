@@ -1363,3 +1363,28 @@ a.button-export[aria-disabled="true"] { pointer-events: none; opacity: 0.5; }
   .public-navigation { gap: 6px; }
   .public-navigation .button { padding: 0 12px; }
 }
+
+/* Dashboard: Ringkasan Indikator */
+.indicator-summary-panel { margin-top: 14px; }
+.indicator-summary-link { font-size: 13px; font-weight: 700; color: var(--blue-dark); }
+.indicator-summary-note { margin: 4px 0 10px; }
+.indicator-summary-table td a { font-weight: 700; color: var(--blue-dark); }
+.indicator-summary-meta { display: block; margin-top: 2px; color: #6b7a90; font-size: 11px; }
+.indicator-summary-bar-head { width: 30%; }
+.indicator-summary-table td:first-child { min-width: 220px; }
+.indicator-summary-bar {
+  display: flex;
+  overflow: hidden;
+  height: 10px;
+  border-radius: 999px;
+  background: #eef2f7;
+}
+.indicator-summary-segment { flex: var(--share, 1) 1 0; min-width: 4px; }
+.indicator-summary-segment.is-sangat_tinggi { background: #15803d; }
+.indicator-summary-segment.is-tinggi { background: #65a30d; }
+.indicator-summary-segment.is-sedang { background: #ca8a04; }
+.indicator-summary-segment.is-rendah { background: #ea580c; }
+.indicator-summary-segment.is-sangat_rendah { background: #dc2626; }
+.indicator-summary-segment.is-none { background: #cbd5e1; }
+.indicator-summary-share { display: block; margin-top: 4px; color: #52627a; font-size: 11px; }
+.indicator-summary-empty { color: #52627a; font-style: italic; }

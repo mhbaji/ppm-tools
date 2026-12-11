@@ -12,6 +12,7 @@ from ...indicator_reports import (
     RENJA_CODE,
     build_document_report,
     build_renja_report,
+    dashboard_summary,
     document_options,
     indicator_detail,
     renja_units,
@@ -50,6 +51,14 @@ def get_public_renja_units():
     year = _year_param()
     with get_session() as database_session:
         return jsonify({"year": year, "units": renja_units(database_session, year)})
+
+
+@public_blueprint.get("/indikator/summary")
+def get_public_indicator_summary():
+    """Ringkasan capaian per dokumen untuk satu tahun (panel Dashboard)."""
+    year = _year_param()
+    with get_session() as database_session:
+        return jsonify(dashboard_summary(database_session, year))
 
 
 @public_blueprint.get("/indikator/detail/<path:code>")
