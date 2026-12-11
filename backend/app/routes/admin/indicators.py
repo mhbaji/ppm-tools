@@ -376,7 +376,7 @@ def _indicator_fields(database_session, body: dict) -> dict:
         raise APIError(400, "Level harus salah satu dari: " + ", ".join(INDICATOR_LEVELS) + ".")
     polarity = body.get("polarity", "positif")
     if polarity not in INDICATOR_POLARITIES:
-        raise APIError(400, "Polaritas harus positif atau negatif.")
+        raise APIError(400, "Polaritas harus positif, negatif, atau netral.")
     unit_id = _optional_int(body, "unit_id", "Satuan")
     if unit_id is None or database_session.get(Unit, unit_id) is None:
         raise APIError(400, "Satuan wajib dipilih dari katalog satuan.")

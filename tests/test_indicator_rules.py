@@ -33,7 +33,7 @@ def test_achievement_percentage(target, achievement, polarity, expected):
 
 def test_unknown_polarity_is_rejected():
     with pytest.raises(ValueError):
-        achievement_percentage(1, 1, "netral")
+        achievement_percentage(1, 1, "acak")
 
 
 @pytest.mark.parametrize(

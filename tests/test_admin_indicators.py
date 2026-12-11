@@ -198,7 +198,7 @@ def test_indicator_crud_with_taggings(admin, unit_id):
     "overrides, message",
     [
         ({"level": "nasional"}, "Level"),
-        ({"polarity": "netral"}, "Polaritas"),
+        ({"polarity": "acak"}, "Polaritas"),
         ({"unit_id": 9999}, "Satuan"),
         ({"unit_id": None}, "Satuan"),
         ({"level": "perangkat_daerah"}, "perangkat daerah"),

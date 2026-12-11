@@ -218,7 +218,7 @@ def build_indicator_template(
     validations = [
         ("C", f"{LIST_SHEET}!$A$2:$A${max(len(units), 1) + 1}", "Pilih satuan dari katalog."),
         ("D", '"' + ",".join(INDICATOR_LEVELS) + '"', "daerah, perangkat_daerah, atau program."),
-        ("E", '"' + ",".join(INDICATOR_POLARITIES) + '"', "positif atau negatif."),
+        ("E", '"' + ",".join(INDICATOR_POLARITIES) + '"', "positif, negatif, atau netral."),
         ("F", f"{LIST_SHEET}!$B$2:$B${max(len(departments), 1) + 1}", "Kode perangkat daerah dari master."),
         ("G", f"{LIST_SHEET}!$D$2:$D${max(len(programs), 1) + 1}", "Kode program dari master."),
     ]
@@ -248,7 +248,7 @@ def build_indicator_template(
         "Kolom biru wajib diisi: Kode Indikator, Nama Indikator, Satuan, Tingkat.",
         "Kode Indikator adalah kunci: kode yang sudah ada akan diperbarui, kode baru akan ditambahkan.",
         "Tingkat: daerah, perangkat_daerah (wajib Kode Perangkat Daerah), atau program (wajib Kode Program).",
-        "Polaritas: positif (makin tinggi makin baik, bawaan) atau negatif (makin rendah makin baik).",
+        "Polaritas: positif (makin tinggi makin baik, bawaan), negatif (makin rendah makin baik), atau netral (informasi, tidak dinilai).",
         "Satuan, kode perangkat daerah, dan kode program harus sesuai data master (lihat dropdown).",
         "Kelompok: label pengelompokan di dokumen ini, mis. 'Misi 1 / Sasaran 1.2'. Urutan: angka urut tampil.",
         "",
@@ -492,7 +492,7 @@ def import_indicator_rows(
             problems.append("Tingkat harus daerah, perangkat_daerah, atau program")
         polarity = (fields["polarity"] or "positif").casefold()
         if polarity not in INDICATOR_POLARITIES:
-            problems.append("Polaritas harus positif atau negatif")
+            problems.append("Polaritas harus positif, negatif, atau netral")
         department_code = fields["department_code"] or tagging_type.department_code
         program_code = fields["program_code"]
         if department_code and department_code not in departments:

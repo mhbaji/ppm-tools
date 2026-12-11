@@ -40,9 +40,11 @@ def achievement_percentage(
 ) -> Decimal | None:
     """Persen capaian, atau None bila tidak bisa dihitung.
 
-    Positif: capaian ÷ target × 100. Negatif: target ÷ capaian × 100.
+    Positif: capaian ÷ target × 100. Negatif: target ÷ capaian × 100. Netral: tidak dinilai (None).
     Tidak dihitung bila salah satu nilai kosong/bukan angka atau pembaginya 0.
     """
+    if polarity == "netral":
+        return None
     target_value = _decimal(target)
     achievement_value = _decimal(achievement)
     if target_value is None or achievement_value is None:

@@ -1573,6 +1573,7 @@ a.button-export[aria-disabled="true"] { pointer-events: none; opacity: 0.5; }
    col-no nomor urut · col-code kode · col-name nama/uraian (mengambil sisa ruang)
    col-num angka/rupiah/persen · col-status label/badge · col-action tombol aksi */
 .col-no, .col-code, .col-num, .col-status, .col-action { width: 1%; white-space: nowrap; }
+.col-name { min-width: 160px; }
 .col-no, .col-num { text-align: right; }
 .col-num, .numeric-cell { font-variant-numeric: tabular-nums; }
 .col-code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .92em; }

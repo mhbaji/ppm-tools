@@ -1024,11 +1024,47 @@ def migrate_v8(connection: sqlite3.Connection) -> None:
         raise RuntimeError(f"Migrasi v8: referensi rusak {problems[:5]}")
 
 
+def migrate_v9(connection: sqlite3.Connection) -> None:
+    """Polaritas indikator `netral` (tidak dinilai): longgarkan CHECK `development_indicators.polarity`.
+
+    SQLite tidak bisa mengubah CHECK di tempat, jadi tabel disalin ulang dari DDL tersimpannya
+    (indeks ikut dibuat ulang). Berjalan dengan foreign_keys mati, seperti v8.
+    """
+    row = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'development_indicators'"
+    ).fetchone()
+    if row is None or "'netral'" in row[0]:
+        return
+    old = "polarity IN ('positif', 'negatif')"
+    if old not in row[0]:
+        raise RuntimeError("Migrasi v9: CHECK polaritas tidak dikenali.")
+    if connection.execute("PRAGMA foreign_keys").fetchone()[0]:
+        raise RuntimeError("Migrasi v9 harus berjalan dengan foreign_keys mati.")
+    indexes = [
+        item[0] for item in connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'development_indicators' AND sql IS NOT NULL"
+        )
+    ]
+    create_sql = row[0].replace(old, "polarity IN ('positif', 'negatif', 'netral')").replace(
+        "CREATE TABLE development_indicators", "CREATE TABLE development_indicators_v9", 1
+    )
+    connection.execute(create_sql)
+    connection.execute("INSERT INTO development_indicators_v9 SELECT * FROM development_indicators")
+    connection.execute("DROP TABLE development_indicators")
+    connection.execute("ALTER TABLE development_indicators_v9 RENAME TO development_indicators")
+    for statement in indexes:
+        connection.execute(statement)
+    problems = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if problems:
+        raise RuntimeError(f"Migrasi v9: referensi rusak {problems[:5]}")
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
     (6, migrate_v6),
     (7, migrate_v7),
     (8, migrate_v8),
+    (9, migrate_v9),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

@@ -302,7 +302,7 @@ function indicatorCell(row) {
   const context = row.code && row.level !== "daerah"
     ? row.department_name || (row.program_code ? `Program ${row.program_code}` : "") || LEVEL_LABELS[row.level]
     : "";
-  const meta = [row.code, row.polarity === "negatif" ? "makin rendah makin baik" : "", context].filter(Boolean);
+  const meta = [row.code, row.polarity === "negatif" ? "makin rendah makin baik" : row.polarity === "netral" ? "tidak dinilai" : "", context].filter(Boolean);
   if (meta.length) cell.append(element("small", "indicator-meta", meta.join(" · ")));
   if (row.documents?.length) {
     const docs = element("small", "indicator-meta");
@@ -573,7 +573,7 @@ async function openDetail(code) {
     };
     add("Satuan", detail.unit);
     add("Tingkat", LEVEL_LABELS[detail.level]);
-    add("Polaritas", detail.polarity === "negatif" ? "Negatif (makin rendah makin baik)" : "Positif (makin tinggi makin baik)");
+    add("Polaritas", { negatif: "Negatif (makin rendah makin baik)", netral: "Netral (informasi, tidak dinilai)" }[detail.polarity] || "Positif (makin tinggi makin baik)");
     add("Perangkat daerah", detail.department_name || detail.department_code);
     add("Program", detail.program_code ? `${detail.program_code} ${detail.program_name || ""}` : "");
     add("Sumber data", detail.data_source);

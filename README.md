@@ -81,8 +81,10 @@ Halaman baru: `/stunting`, `/stunting/statistik`, `/stunting/anggaran`, `/stunti
 ### Deploy data tematik multi-modul (skema v8)
 
 1. Backup database **dan** folder file stunting (perintah di atas). Tidak ada dependensi baru.
-2. Deploy kode dan restart Gunicorn. Migrasi v8 berjalan sekali saat start (log: `Skema database diperbarui dari versi 7 ke 8.`): tabel `stunting_reports` dan `stunting_budget_taggings` disalin ulang (menerima periode triwulan dan sumber kemiskinan, pengaturan anggaran per modul), `stunting_files` mendapat kolom `module`. Data lama tetap dan otomatis tercatat sebagai modul Stunting.
-3. Admin: **Data Tematik → Stunting** (`/admin/tematik/stunting`, URL lama `/admin/stunting` tetap jalan) dan **Data Tematik → Kemiskinan** (`/admin/tematik/kemiskinan`). Anggaran kemiskinan otomatis memakai jenis tagging yang namanya memuat "miskin", atau pilih di Pengaturan anggaran modul Kemiskinan.
+2. Deploy kode dan restart Gunicorn. Migrasi v8 berjalan sekali saat start (log: `Skema database diperbarui dari versi 7 ke 9.` bila langsung dari v7): tabel `stunting_reports` dan `stunting_budget_taggings` disalin ulang (menerima periode triwulan dan sumber kemiskinan, pengaturan anggaran per modul), `stunting_files` mendapat kolom `module`. Data lama tetap dan otomatis tercatat sebagai modul Stunting.
+3. Migrasi v9 (polaritas indikator `netral`) ikut berjalan pada start yang sama dan menyalin ulang tabel `development_indicators`; backup tetap wajib.
+4. Admin: **Data Tematik → Stunting** (`/admin/tematik/stunting`, URL lama `/admin/stunting` tetap jalan) dan **Data Tematik → Kemiskinan** (`/admin/tematik/kemiskinan`). Anggaran kemiskinan otomatis memakai jenis tagging yang namanya memuat "miskin", atau pilih di Pengaturan anggaran modul Kemiskinan.
+5. Modul Kemiskinan: buka **Admin → Data Tematik → Kemiskinan → Kelengkapan data**, klik **Siapkan indikator kemiskinan** (membuat 8 indikator KMS-01..08), lalu isi capaian tahunan BPS di **Indikator Pembangunan**.
 
 ### Variabel lingkungan
 

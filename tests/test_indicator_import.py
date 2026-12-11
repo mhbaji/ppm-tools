@@ -149,7 +149,7 @@ def test_row_errors_change_nothing(admin, app, document):
         ROW_IPM,
         ["IKU-01", "Dobel", "Indeks", "daerah"],
         ["IKU-02", "", "Kilogram", "nasional"],
-        ["IKU-03", "PD tanpa kode", "Indeks", "perangkat_daerah", "netral"],
+        ["IKU-03", "PD tanpa kode", "Indeks", "perangkat_daerah", "acak"],
         ["IKU-04", "Program salah", "Indeks", "program", None, "9.99", "9.99.99"],
         ["IKU-05", "Angka salah", "Indeks", "daerah", None, None, None, None, "1,5",
          None, None, None, "1.234,5"],

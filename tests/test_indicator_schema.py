@@ -88,7 +88,7 @@ def make_tagging_type(session, code="RPJMD-2025", flush=True, **fields):
         ("tagging", {"category": "renja"}),  # Renja dibaca dari data realisasi
         ("tagging", {"year_start": 2030, "year_end": 2025}),
         ("indicator", {"level": "kegiatan"}),  # minimal tingkat program
-        ("indicator", {"polarity": "netral"}),
+        ("indicator", {"polarity": "acak"}),
     ],
 )
 def test_check_constraints_reject_invalid_values(session, model, fields):

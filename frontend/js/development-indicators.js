@@ -568,7 +568,7 @@ function renderIndicators() {
     const name = element("td");
     name.append(element("span", "", item.name));
     const context = [
-      item.polarity === "negatif" ? "Polaritas negatif" : "",
+      item.polarity === "negatif" ? "Polaritas negatif" : item.polarity === "netral" ? "Polaritas netral" : "",
       item.department_code ? departmentName(item.department_code) : "",
       item.program_code || "",
     ].filter(Boolean).join(" · ");
@@ -688,7 +688,7 @@ function renderValueRow(indicator, type) {
   name.scope = "row";
   name.append(element("span", "indicator-values-code", indicator.code), element("span", "", indicator.name));
   const tagging = indicator.taggings.find((item) => item.tagging_type_id === type.id);
-  const subtext = [indicator.unit, tagging?.group_label, indicator.polarity === "negatif" ? "polaritas negatif" : ""]
+  const subtext = [indicator.unit, tagging?.group_label, indicator.polarity === "negatif" ? "polaritas negatif" : indicator.polarity === "netral" ? "polaritas netral" : ""]
     .filter(Boolean).join(" · ");
   name.append(element("small", "indicator-subtext", subtext));
   row.append(name);

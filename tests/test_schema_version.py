@@ -198,3 +198,39 @@ def test_v8_makes_thematic_tables_multi_module(tmp_path):
         connection.execute("DELETE FROM stunting_reports WHERE id = 5")
         assert connection.execute("SELECT count(*) FROM stunting_values").fetchone()[0] == 0
         assert connection.execute("SELECT count(*) FROM stunting_files").fetchone()[0] == 0
+
+
+def test_v9_allows_neutral_polarity(tmp_path):
+    path = tmp_path / "v8.sqlite3"
+    boot(path)
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute("DROP TABLE development_indicators")
+        connection.execute(
+            "CREATE TABLE development_indicators (id INTEGER NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, "
+            "unit_id INTEGER NOT NULL, level TEXT NOT NULL, department_code TEXT, program_code TEXT, "
+            "polarity TEXT DEFAULT 'positif' NOT NULL, definition TEXT, data_source TEXT, created_at DATETIME NOT NULL, "
+            "updated_at DATETIME NOT NULL, PRIMARY KEY (id), "
+            "CONSTRAINT ck_development_indicators_level CHECK (level IN ('daerah', 'perangkat_daerah', 'program')), "
+            "CONSTRAINT ck_development_indicators_polarity CHECK (polarity IN ('positif', 'negatif')), "
+            "UNIQUE (code), FOREIGN KEY(unit_id) REFERENCES units (id))"
+        )
+        connection.execute("INSERT INTO units (id, name) VALUES (1, 'Indeks')")
+        connection.execute(
+            "INSERT INTO development_indicators (id, code, name, unit_id, level, polarity, created_at, updated_at) "
+            "VALUES (7, 'X-1', 'Uji', 1, 'daerah', 'negatif', '2026-01-01', '2026-01-01')"
+        )
+        connection.execute("UPDATE schema_version SET version = 8")
+    boot(path)
+    assert get_schema_version(path) == LATEST_SCHEMA_VERSION
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT polarity FROM development_indicators WHERE id = 7").fetchone() == ("negatif",)
+        connection.execute(
+            "INSERT INTO development_indicators (code, name, unit_id, level, polarity, created_at, updated_at) "
+            "VALUES ('X-2', 'Netral', 1, 'daerah', 'netral', '2026-01-01', '2026-01-01')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO development_indicators (code, name, unit_id, level, polarity, created_at, updated_at) "
+                "VALUES ('X-3', 'Salah', 1, 'daerah', 'acak', '2026-01-01', '2026-01-01')"
+            )

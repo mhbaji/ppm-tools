@@ -284,7 +284,8 @@ class PerformanceResult(Base):
 
 INDICATOR_TAGGING_CATEGORIES = ("rpjpd", "rpjmd", "rkpd", "renstra", "tematik")
 INDICATOR_LEVELS = ("daerah", "perangkat_daerah", "program")
-INDICATOR_POLARITIES = ("positif", "negatif")
+# netral: informasi saja (mis. garis kemiskinan), tidak dinilai baik/buruk dan tanpa persen capaian.
+INDICATOR_POLARITIES = ("positif", "negatif", "netral")
 
 
 def _in_values(column: str, values: tuple[str, ...]) -> str:

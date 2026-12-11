@@ -21,6 +21,8 @@ from ...models import (
     TaggingType,
     Year,
 )
+from ...poverty_indicators import overview_items as poverty_overview_items
+from ...poverty_indicators import setup_indicators as setup_poverty_indicators
 from ...stunting_catalog import (
     DEFAULT_MODULE,
     DOCUMENT_CATEGORIES,
@@ -358,9 +360,26 @@ def _thematic_overview(module: str, year: int):
                 "quarters": quarters,
                 "quarterly_ready": False,
                 "thematic": thematic_document(session, module),
+                "annual": poverty_overview_items(session, year),
                 "budget": budget_notice(session, year, module),
             }
         )
+
+
+@admin_blueprint.post("/admin/stunting/poverty-indicators")
+@admin_required
+def setup_poverty_indicator_set():
+    """Siapkan dokumen tematik Kemiskinan dan 8 indikator standar (KMS-01..08). Idempotent."""
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        raise APIError(400, "Data harus berupa objek JSON.")
+    year_start = _int(payload.get("year_start", 2025), "Tahun mulai")
+    year_end = _int(payload.get("year_end", 2029), "Tahun akhir")
+    if not 2000 <= year_start <= year_end <= 2100:
+        raise APIError(400, "Rentang tahun dokumen tidak valid.")
+    with get_session() as session, session.begin():
+        result = setup_poverty_indicators(session, year_start, year_end)
+    return jsonify(result), 201 if result["created"] or result["document_created"] else 200
 
 
 @admin_blueprint.delete("/admin/stunting/reports/<int:report_id>")

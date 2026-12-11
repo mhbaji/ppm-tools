@@ -199,15 +199,62 @@ function renderBudgetNotice(item) {
   box.replaceChildren(notice);
 }
 
+const POLARITY_LABELS = { negatif: "Turun = baik", positif: "Naik = baik", netral: "Tidak dinilai" };
+
+async function setupPovertyIndicators(button) {
+  button.disabled = true;
+  try {
+    const result = await fetchJson("/api/admin/stunting/poverty-indicators", { method: "POST", body: JSON.stringify({}) });
+    setStatus(result.created.length
+      ? `${result.created.length} indikator kemiskinan dibuat di dokumen "${result.document.name}".`
+      : "Indikator kemiskinan sudah lengkap.", "success");
+    await loadOverview();
+  } catch (error) {
+    setStatus(error.message, "error");
+    button.disabled = false;
+  }
+}
+
 function renderPovertyOverview(data) {
   const thematic = data.thematic;
+  const annual = data.annual;
   const note = $("#overview-thematic");
   note.replaceChildren(thematic
-    ? `Capaian tahunan diambil dari dokumen tematik "${thematic.name}" (${thematic.year_start}–${thematic.year_end}) di Indikator Pembangunan. `
-    : "Belum ada dokumen tematik Kemiskinan di Indikator Pembangunan; indikator tahunan disiapkan pada tahap berikutnya. ");
+    ? `Capaian tahunan (sumber BPS) diisi di Indikator Pembangunan, dokumen "${thematic.name}" (${thematic.year_start}–${thematic.year_end}). `
+    : "Indikator tahunan kemiskinan belum disiapkan. Klik tombol di bawah untuk membuat dokumen dan 8 indikator standarnya. ");
   const link = S.el("a", "", "Buka Indikator Pembangunan →");
   link.href = "/admin/indikator-pembangunan";
   note.append(link);
+  const box = $("#overview-annual");
+  if (!annual.ready) {
+    const button = S.el("button", "button button-primary", "Siapkan indikator kemiskinan");
+    button.type = "button";
+    button.addEventListener("click", () => void setupPovertyIndicators(button));
+    box.replaceChildren(button);
+  } else {
+    const table = S.el("table", "stunting-table table-fit");
+    const thead = S.el("thead");
+    const head = S.el("tr");
+    head.append(S.el("th", "col-code", "Kode"), S.el("th", "col-name", "Indikator"), S.el("th", "col-status", "Satuan"),
+      S.el("th", "col-status", "Penilaian"), S.el("th", "col-status", `Data ${data.year}`));
+    thead.append(head);
+    const body = S.el("tbody");
+    for (const item of annual.items) {
+      const row = S.el("tr");
+      const status = item.has_value ? "Terisi" : item.latest_year ? `Belum (terakhir ${item.latest_year})` : "Belum ada";
+      row.append(S.el("td", "col-code", item.code), S.el("td", "col-name", item.name), S.el("td", "col-status", item.unit),
+        S.el("td", "col-status", POLARITY_LABELS[item.polarity] || item.polarity), S.el("td", "col-status", status));
+      body.append(row);
+    }
+    table.append(thead, body);
+    box.replaceChildren(table);
+    if (annual.items.length < annual.standard_total) {
+      const button = S.el("button", "button button-secondary", "Lengkapi indikator standar");
+      button.type = "button";
+      button.addEventListener("click", () => void setupPovertyIndicators(button));
+      box.append(button);
+    }
+  }
   $("#overview-quarters").replaceChildren(...data.quarters.map((item) => {
     const cell = S.el("div", `stunting-month${item.report?.has_data ? "" : " is-empty"}`);
     cell.append(S.el("strong", "", item.label));
