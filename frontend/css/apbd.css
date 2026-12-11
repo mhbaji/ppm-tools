@@ -1388,3 +1388,89 @@ a.button-export[aria-disabled="true"] { pointer-events: none; opacity: 0.5; }
 .indicator-summary-segment.is-none { background: #cbd5e1; }
 .indicator-summary-share { display: block; margin-top: 4px; color: #52627a; font-size: 11px; }
 .indicator-summary-empty { color: #52627a; font-style: italic; }
+
+/* Kartu ajakan ke sub-situs Data Stunting di Dashboard (/). */
+.stunting-promo {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 18px;
+  padding: 18px 22px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #0b5d57 0%, #0f766e 55%, #14998e 100%);
+  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.22);
+  color: #fff;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.stunting-promo::after {
+  content: "";
+  position: absolute;
+  right: -60px;
+  top: -70px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+.stunting-promo:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(15, 118, 110, 0.3); }
+.stunting-promo:focus-visible { outline: 3px solid #f6c445; outline-offset: 3px; }
+.stunting-promo-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.stunting-promo-icon svg { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.stunting-promo-icon svg circle { fill: rgba(255, 255, 255, 0.25); }
+.stunting-promo-icon svg .trend { stroke: #f6c445; }
+.stunting-promo-body { display: grid; gap: 3px; min-width: 0; }
+.stunting-promo-eyebrow { color: #bdeee8; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.stunting-promo-title { font-size: 20px; line-height: 1.25; }
+.stunting-promo-text { color: #dff5f2; font-size: 13px; line-height: 1.45; }
+.stunting-promo-stats { display: flex; gap: 8px; }
+.stunting-promo-stat {
+  display: grid;
+  min-width: 112px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.stunting-promo-stat strong { font-size: 20px; line-height: 1.2; }
+.stunting-promo-stat span { color: #dff5f2; font-size: 11px; line-height: 1.35; }
+.stunting-promo-action {
+  position: relative;
+  z-index: 1;
+  padding: 11px 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b5d57;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.stunting-promo:hover .stunting-promo-action { background: #f6c445; color: #172b4d; }
+@media (max-width: 900px) {
+  .stunting-promo { grid-template-columns: auto minmax(0, 1fr); }
+  .stunting-promo-stats { grid-column: 1 / -1; }
+  .stunting-promo-stat { flex: 1 1 0; }
+  .stunting-promo-action { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 620px) {
+  .stunting-promo { gap: 12px; padding: 16px; }
+  .stunting-promo-icon { width: 48px; height: 48px; }
+  .stunting-promo-icon svg { width: 38px; height: 38px; }
+  .stunting-promo-title { font-size: 17px; }
+  .stunting-promo-action { justify-self: stretch; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stunting-promo { transition: none; }
+  .stunting-promo:hover { transform: none; }
+}
+

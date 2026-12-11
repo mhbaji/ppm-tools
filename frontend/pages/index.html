@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Ringkasan data anggaran APBD dan tagging.">
     <title>PPM Tools</title>
-    <link rel="stylesheet" href="/css/apbd.css?v=37">
+    <link rel="stylesheet" href="/css/apbd.css?v=38">
     <script src="/js/common.js?v=2" defer></script>
     <script src="/js/apbd.js?v=32" defer></script>
+    <script src="/js/portal-stunting.js?v=1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -55,7 +56,6 @@
             </div>
             <!-- <p class="page-description">Telusuri rincian anggaran, organisasi, program, dan jenis tagging.</p> -->
             <p id="year-status" class="helper-text" role="status">Pilih tahun untuk menampilkan data.</p>
-            <p class="helper-text"><a href="/stunting">Lihat data percepatan penurunan stunting →</a></p>
           </div>
         </div>
         <aside id="summary-panel" class="summary-panel" aria-labelledby="summary-title" hidden>
@@ -68,6 +68,23 @@
           </div>
         </aside>
       </section>
+
+      <a class="stunting-promo" href="/stunting" aria-labelledby="stunting-promo-title" aria-describedby="stunting-promo-text">
+        <span class="stunting-promo-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="48" height="48" focusable="false">
+            <circle cx="24" cy="13" r="6" />
+            <path d="M12 41c0-8 5-15 12-15s12 7 12 15" />
+            <path d="M33 21l4-5 4 3 3-6" class="trend" />
+          </svg>
+        </span>
+        <span class="stunting-promo-body">
+          <span class="stunting-promo-eyebrow">Data Stunting Kota Tegal</span>
+          <strong id="stunting-promo-title" class="stunting-promo-title">Percepatan Penurunan Stunting</strong>
+          <span id="stunting-promo-text" class="stunting-promo-text">Status gizi baduta tiap bulan, Aksi Konvergensi per semester, anggaran, dan dokumen resmi.</span>
+        </span>
+        <span id="stunting-promo-stats" class="stunting-promo-stats" hidden></span>
+        <span class="stunting-promo-action">Buka Data Stunting <span aria-hidden="true">→</span></span>
+      </a>
 
       <section id="tagging-summary-panel" class="summary-panel tagging-summary-panel"
         aria-labelledby="tagging-summary-title" hidden>
