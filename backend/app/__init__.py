@@ -338,6 +338,10 @@ def create_app(test_config: dict | None = None) -> Flask:
                 "public_api.get_stage",
                 "public_api.get_public_tagging_types",
                 "public_api.get_tagging_summary",
+                "public_api.get_stunting_options",
+                "public_api.get_stunting_summary",
+                "public_api.get_stunting_annual",
+                "public_api.get_stunting_budget",
             }
         ):
             response.headers["Cache-Control"] = "public, max-age=30"

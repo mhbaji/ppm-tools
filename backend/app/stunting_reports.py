@@ -7,7 +7,7 @@ from datetime import date, datetime
 from typing import Any
 
 from flask import current_app
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, tuple_
 
 from .models import (
     BudgetDetail,
@@ -504,43 +504,65 @@ def budget_stages(session, year_id: int):
 
 
 def _tagged_budget_rows(session, year_id: int, stage_id: int, tagging_type_id: int):
-    return session.execute(
+    """Baris anggaran sub kegiatan bertanda, dijumlah per PD/program/sub kegiatan/sub unit.
+
+    Dua langkah agar SQLite tidak memindai seluruh baris tahapan untuk setiap tagging:
+    ambil daftar tagging (kecil) dulu, lalu baca baris anggaran lewat indeks
+    (year_id, stage_id, organizational_unit_id, subactivity_id). Aturan paket/kelompok sama
+    dengan halaman Tagging: tagging tanpa paket mencakup seluruh sub kegiatan di sub unit itu.
+    """
+    taggings = session.execute(
         select(
-            Department.code,
-            Department.name,
-            Program.code,
-            Program.name,
-            Subactivity.code,
-            Subactivity.name,
-            OrganizationalUnit.name,
-            func.sum(func.coalesce(BudgetDetail.budget, 0)),
-        )
-        .select_from(SubactivityTagging)
-        .join(
-            BudgetDetail,
-            and_(
+            SubactivityTagging.organizational_unit_id,
+            SubactivityTagging.subactivity_id,
+            SubactivityTagging.package_group_id,
+        ).where(SubactivityTagging.tagging_type_id == tagging_type_id)
+    ).all()
+    if not taggings:
+        return []
+    whole = {(unit_id, sub_id) for unit_id, sub_id, group_id in taggings if group_id is None}
+    groups = {(unit_id, sub_id, group_id) for unit_id, sub_id, group_id in taggings if group_id is not None}
+    pairs = sorted({(unit_id, sub_id) for unit_id, sub_id, _ in taggings})
+    totals: dict[tuple, int] = defaultdict(int)
+    for start in range(0, len(pairs), 400):
+        chunk = pairs[start:start + 400]
+        for row in session.execute(
+            select(
+                Department.code,
+                Department.name,
+                Program.code,
+                Program.name,
+                Subactivity.code,
+                Subactivity.name,
+                OrganizationalUnit.name,
+                BudgetDetail.organizational_unit_id,
+                BudgetDetail.subactivity_id,
+                BudgetDetail.package_group_id,
+                func.sum(func.coalesce(BudgetDetail.budget, 0)),
+            )
+            .join(Department, Department.id == BudgetDetail.department_id)
+            .join(Program, Program.id == BudgetDetail.program_id)
+            .join(Subactivity, Subactivity.id == BudgetDetail.subactivity_id)
+            .join(OrganizationalUnit, OrganizationalUnit.id == BudgetDetail.organizational_unit_id)
+            .where(
                 BudgetDetail.year_id == year_id,
                 BudgetDetail.stage_id == stage_id,
-                BudgetDetail.organizational_unit_id == SubactivityTagging.organizational_unit_id,
-                BudgetDetail.subactivity_id == SubactivityTagging.subactivity_id,
-                or_(
-                    SubactivityTagging.package_group_id.is_(None),
-                    BudgetDetail.package_group_id == SubactivityTagging.package_group_id,
-                ),
-            ),
-        )
-        .join(Department, Department.id == BudgetDetail.department_id)
-        .join(Program, Program.id == BudgetDetail.program_id)
-        .join(Subactivity, Subactivity.id == BudgetDetail.subactivity_id)
-        .join(OrganizationalUnit, OrganizationalUnit.id == BudgetDetail.organizational_unit_id)
-        .where(SubactivityTagging.tagging_type_id == tagging_type_id)
-        .group_by(
-            Department.code, Department.name, Program.code, Program.name,
-            Subactivity.code, Subactivity.name, OrganizationalUnit.name,
-        )
-        .order_by(Department.name, Program.code, Subactivity.code)
-    ).all()
-
+                tuple_(BudgetDetail.organizational_unit_id, BudgetDetail.subactivity_id).in_(chunk),
+            )
+            .group_by(
+                Department.code, Department.name, Program.code, Program.name, Subactivity.code,
+                Subactivity.name, OrganizationalUnit.name, BudgetDetail.organizational_unit_id,
+                BudgetDetail.subactivity_id, BudgetDetail.package_group_id,
+            )
+        ):
+            *labels, unit_id, sub_id, group_id, amount = row
+            if (unit_id, sub_id) in whole or (unit_id, sub_id, group_id) in groups:
+                totals[tuple(labels)] += int(amount or 0)
+    # urutan: nama PD, kode program, kode sub kegiatan (sama seperti sebelumnya)
+    return [
+        (*labels, amount)
+        for labels, amount in sorted(totals.items(), key=lambda item: (item[0][1], item[0][2], item[0][4]))
+    ]
 
 def budget_years(session) -> list[int]:
     return list(session.scalars(select(Year.name).order_by(Year.name.desc())))
@@ -625,7 +647,7 @@ def budget_series(session) -> list[dict[str, Any]]:
     series = []
     for year in sorted(budget_years(session)):
         report = budget_report(session, year, None)
-        if report["tagging"] and report["stage_id"]:
+        if report["tagging"] and report["stage_id"] and report["subactivity_count"]:
             stage_name = next(stage["name"] for stage in report["stages"] if stage["id"] == report["stage_id"])
             series.append({"year": year, "stage": stage_name, "total": report["total"],
                            "subactivity_count": report["subactivity_count"]})

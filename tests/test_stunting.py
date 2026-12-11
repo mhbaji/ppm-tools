@@ -12,6 +12,7 @@ from app.models import (
     IndicatorTagging,
     IndicatorTaggingType,
     IndicatorTarget,
+    PackageGroup,
     Unit,
     Department,
     Activity,
@@ -472,4 +473,36 @@ def test_summary_thematic_target(client, app):
     assert target["year"] == 2026 and target["target"]["value"] == 16.5
     assert target["achievement"] == {"year": 2024, "value": 19.8, "text": None, "note": "SKI 2024"}
     assert target["document"]["code"] == "STUNTING"
+
+
+def test_budget_package_group_tagging(client, app):
+    """Tagging per paket/kelompok hanya menghitung paket itu; tagging tanpa paket menghitung semuanya."""
+    seed_budget(app)
+    with app.extensions["apbd_session_factory"].begin() as session:
+        detail = session.query(BudgetDetail).filter(BudgetDetail.budget == 700_000).one()
+        tagging = session.query(SubactivityTagging).one()
+        group_a = PackageGroup(name="Paket A", year_id=detail.year_id)
+        group_b = PackageGroup(name="Paket B", year_id=detail.year_id)
+        session.add_all([group_a, group_b])
+        session.flush()
+        fields = {key: getattr(detail, key) for key in (
+            "year_id", "stage_id", "department_id", "organizational_unit_id", "affair_id", "affair_field_id",
+            "program_id", "activity_id", "subactivity_id")}
+        detail.package_group_id = group_a.id
+        session.add(BudgetDetail(**fields, package_group_id=group_b.id, budget=50_000))
+        session.add(SubactivityTagging(
+            year_id=detail.year_id, organizational_unit_id=detail.organizational_unit_id,
+            subactivity_id=detail.subactivity_id, package_group_id=group_b.id, tagging_type_id=tagging.tagging_type_id,
+        ))
+    data = client.get("/api/stunting/budget?year=2026").get_json()
+    assert data["total"] == 350_000 and data["subactivity_count"] == 2
+    assert [row["budget"] for row in data["rows"]] == [300_000, 50_000]
+
+
+def test_dashboard_budget_empty_when_nothing_tagged(client, app):
+    seed_budget(app)
+    with app.extensions["apbd_session_factory"].begin() as session:
+        session.query(SubactivityTagging).delete()
+    assert client.get("/api/stunting/summary").get_json()["budget"] is None
+    assert client.get("/api/stunting/budget").get_json()["series"] == []
 
