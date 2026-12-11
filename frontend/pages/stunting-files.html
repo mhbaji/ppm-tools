@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Unduh dokumen resmi dan data dukung stunting Kota Tegal.">
+    <title>Data Dukung | Stunting Kota Tegal</title>
+    <link rel="stylesheet" href="/css/apbd.css?v=37">
+    <link rel="stylesheet" href="/css/stunting.css?v=3">
+    <script src="/js/common.js?v=2" defer></script>
+    <script src="/js/stunting-common.js?v=2" defer></script>
+    <script src="/js/stunting-files.js?v=1" defer></script>
+  </head>
+  <body>
+    <header class="site-header stunting-header">
+      <a class="brand" href="/stunting" aria-label="Stunting Kota Tegal">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span><strong>Stunting Kota Tegal</strong><small>Data percepatan penurunan stunting</small></span>
+      </a>
+      <nav class="stunting-navigation" aria-label="Navigasi stunting">
+        <a class="button button-secondary" href="/stunting">Dashboard</a>
+        <a class="button button-secondary" href="/stunting/statistik">Statistik</a>
+        <a class="button button-secondary" href="/stunting/anggaran">Anggaran</a>
+        <a class="button button-secondary" href="/stunting/data-dukung" aria-current="page">Data Dukung</a>
+        <a class="button button-secondary stunting-back" href="/">← Portal PPM Tools</a>
+      </nav>
+    </header>
+    <main class="page-shell">
+      <section class="stunting-hero" aria-labelledby="page-title">
+        <p class="eyebrow">DATA DUKUNG</p>
+        <h1 id="page-title">Data Dukung Stunting</h1>
+        <p class="page-description">Dokumen resmi bertanda tangan pimpinan perangkat daerah, data semesteran Aksi Konvergensi, dan dokumen pendukung lain yang dapat diunduh.</p>
+      </section>
+      <form id="files-filters" class="stunting-filters" role="search">
+        <label class="field-label">Tahun<select id="files-year" class="select-control"><option value="">Semua tahun</option></select></label>
+        <label class="field-label">Jenis<select id="files-group" class="select-control">
+          <option value="">Semua jenis</option>
+          <option value="monthly">PDF status gizi bulanan</option>
+          <option value="semester">Data semesteran (Bangda)</option>
+          <option value="document">Dokumen pendukung</option>
+        </select></label>
+        <label class="field-label">Cari judul<input id="files-search" class="text-control" type="search" autocomplete="off" placeholder="mis. Februari, SK"></label>
+      </form>
+      <p id="files-status" class="stunting-status" role="status">Memuat data...</p>
+      <div id="files-groups"></div>
+    </main>
+    <footer class="site-footer">Data stunting Kota Tegal · PPM Tools</footer>
+  </body>
+</html>

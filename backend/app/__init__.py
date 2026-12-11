@@ -16,6 +16,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import generate_password_hash
 
 from .importing import MAX_IMPORT_SIZE_MESSAGE
+from .stunting_catalog import seed_regions as seed_stunting_regions
 from .models import (
     AdminNote,
     AdminUser,
@@ -137,6 +138,14 @@ def create_app(test_config: dict | None = None) -> Flask:
         ),
         ADMIN_UPLOAD_DIR=PROJECT_DIR / "data" / "admin_uploads",
         REALIZATION_UPLOAD_DIR=PROJECT_DIR / "data" / "realization_uploads",
+        # File stunting (Excel/PDF/dokumen); DB hanya menyimpan path relatif terhadap folder ini.
+        STUNTING_FILE_DIR=Path(
+            os.environ.get("APBD_STUNTING_FILE_DIR", PROJECT_DIR / "data" / "stunting_files")
+        ),
+        STUNTING_MAX_PDF_MB=_env_int("APBD_STUNTING_MAX_PDF_MB", 20),
+        # Tampilkan statistik sebelum PDF resmi diunggah (berlabel "data sementara").
+        STUNTING_SHOW_DRAFT=os.environ.get("APBD_STUNTING_SHOW_DRAFT", "1").strip().lower()
+        not in {"0", "false", "no"},
         APBD_ENV=os.environ.get("APBD_ENV", "development").strip().lower(),
         SECRET_KEY=os.environ.get("APBD_SECRET_KEY"),
         SESSION_COOKIE_HTTPONLY=True,
@@ -219,6 +228,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         Base.metadata.create_all(engine)
         with engine.begin() as connection:
+            seed_stunting_regions(connection)
             connection.execute(
                 MaintenanceRun.__table__.insert().prefix_with("OR IGNORE"),
                 {"task": REQUEST_EVENT_CLEANUP_TASK, "last_run_at": None},
@@ -353,6 +363,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.errorhandler(RequestEntityTooLarge)
     def handle_request_too_large(error):
         """Return the upload size limit as JSON for API callers."""
+        if request.path.startswith("/api/admin/stunting/"):
+            return jsonify(
+                {"error": f"Ukuran file maksimal {app.config['STUNTING_MAX_PDF_MB']} MB (PDF) atau 5 MB (Excel)."}
+            ), 413
         if request.path.startswith("/api/"):
             return jsonify({"error": MAX_IMPORT_SIZE_MESSAGE}), 413
         return error
@@ -368,6 +382,10 @@ def create_app(test_config: dict | None = None) -> Flask:
             "pages.public_link_directory_page",
             "pages.public_budget_comparison_page",
             "pages.public_shortlink_page",
+            "pages.public_stunting_dashboard_page",
+            "pages.public_stunting_statistics_page",
+            "pages.public_stunting_budget_page",
+            "pages.public_stunting_files_page",
         }
         if endpoint in public_pages:
             event_type = "web"

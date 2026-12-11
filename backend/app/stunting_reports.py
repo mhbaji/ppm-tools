@@ -1,0 +1,747 @@
+"""Simpan hasil impor dan susun laporan stunting (statistik bulanan, semesteran, anggaran, dashboard)."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import datetime
+from typing import Any
+
+from flask import current_app
+from sqlalchemy import and_, delete, func, or_, select
+
+from .models import (
+    BudgetDetail,
+    Department,
+    IndicatorTaggingType,
+    OrganizationalUnit,
+    Program,
+    Stage,
+    StuntingBudgetTagging,
+    StuntingFile,
+    StuntingRegion,
+    StuntingRegionAlias,
+    StuntingReport,
+    StuntingValue,
+    Subactivity,
+    SubactivityTagging,
+    TaggingType,
+    Year,
+)
+from .stunting_catalog import (
+    DOCUMENT_CATEGORIES,
+    FILE_ROLE_LABELS,
+    METRICS_BY_SOURCE,
+    MONTH_NAMES,
+    NUTRITION_DERIVED,
+    SEMESTER_SOURCES,
+    SOURCE_LABELS,
+    metric_json,
+    period_label,
+)
+
+MONTHLY_LEVELS = ("city", "district", "health_center", "village")
+LEVEL_LABELS = {
+    "city": "Kota",
+    "district": "Kecamatan",
+    "health_center": "Puskesmas",
+    "village": "Kelurahan",
+}
+CITY_NAME = "Kota Tegal"
+
+
+# ---------------------------------------------------------------------------
+# Wilayah
+# ---------------------------------------------------------------------------
+def load_regions(session):
+    regions = session.scalars(
+        select(StuntingRegion).order_by(StuntingRegion.sort_order, StuntingRegion.name)
+    ).all()
+    districts = [region for region in regions if region.level == "district"]
+    villages = [region for region in regions if region.level == "village"]
+    aliases = dict(session.execute(select(StuntingRegionAlias.alias, StuntingRegionAlias.region_id)).all())
+    return districts, villages, aliases
+
+
+def region_json(region: StuntingRegion, aliases: list[str] | None = None) -> dict[str, Any]:
+    data = {
+        "id": region.id,
+        "level": region.level,
+        "code": region.code,
+        "name": region.name,
+        "parent_id": region.parent_id,
+        "health_center": region.health_center,
+        "sort_order": region.sort_order,
+    }
+    if aliases is not None:
+        data["aliases"] = aliases
+    return data
+
+
+# ---------------------------------------------------------------------------
+# Laporan & file
+# ---------------------------------------------------------------------------
+def find_report(session, source: str, year: int, period: int, scope_region_id: int | None):
+    return session.scalar(
+        select(StuntingReport).where(
+            StuntingReport.source == source,
+            StuntingReport.year == year,
+            StuntingReport.period == period,
+            StuntingReport.scope_region_id.is_(None)
+            if scope_region_id is None
+            else StuntingReport.scope_region_id == scope_region_id,
+        )
+    )
+
+
+def get_or_create_report(session, source: str, year: int, period: int, scope_region_id: int | None):
+    """Laporan untuk periode itu; tolak campuran cakupan kota dan kecamatan dalam satu semester."""
+    report = find_report(session, source, year, period, scope_region_id)
+    if report is not None:
+        return report
+    if source in SEMESTER_SOURCES:
+        conflict = session.scalar(
+            select(StuntingReport.id).where(
+                StuntingReport.source == source,
+                StuntingReport.year == year,
+                StuntingReport.period == period,
+                StuntingReport.scope_region_id.is_not(None)
+                if scope_region_id is None
+                else StuntingReport.scope_region_id.is_(None),
+            )
+        )
+        if conflict is not None:
+            raise ValueError(
+                "Periode ini sudah berisi data dengan cakupan berbeda (seluruh kota vs per kecamatan). "
+                "Hapus data itu dulu agar angka tidak terhitung dua kali."
+            )
+    report = StuntingReport(
+        source=source,
+        period_type="month" if source == "nutrition_monthly" else "semester",
+        year=year,
+        period=period,
+        scope_region_id=scope_region_id,
+    )
+    session.add(report)
+    session.flush()
+    return report
+
+
+def replace_report_values(session, report: StuntingReport, matched: dict[int, dict[str, float]]) -> int:
+    session.execute(delete(StuntingValue).where(StuntingValue.report_id == report.id))
+    rows = [
+        {"report_id": report.id, "region_id": region_id, "metric_code": code, "value": value}
+        for region_id, values in matched.items()
+        for code, value in values.items()
+    ]
+    if rows:
+        session.execute(StuntingValue.__table__.insert(), rows)
+    report.row_count = len(matched)
+    report.updated_at = datetime.now()
+    return len(rows)
+
+
+def retire_current_files(session, report_id: int, role: str) -> None:
+    """Versi lama tetap disimpan (riwayat privat); hanya versi terbaru yang tampil publik."""
+    for item in session.scalars(
+        select(StuntingFile).where(
+            StuntingFile.report_id == report_id,
+            StuntingFile.role == role,
+            StuntingFile.is_current.is_(True),
+        )
+    ):
+        item.is_current = False
+        item.is_public = False
+
+
+def file_json(item: StuntingFile, admin: bool = False) -> dict[str, Any]:
+    data = {
+        "id": item.id,
+        "role": item.role,
+        "role_label": FILE_ROLE_LABELS.get(item.role, item.role),
+        "category": item.category,
+        "category_label": DOCUMENT_CATEGORIES.get(item.category or "", ""),
+        "title": item.title,
+        "year": item.year,
+        "filename": item.original_filename,
+        "size_bytes": item.size_bytes,
+        "uploaded_at": item.uploaded_at.isoformat(sep=" ", timespec="minutes"),
+        "download_url": (
+            f"/api/admin/stunting/files/{item.id}/download"
+            if admin
+            else f"/api/stunting/files/{item.id}/download"
+        ),
+    }
+    if admin:
+        data.update(
+            {
+                "report_id": item.report_id,
+                "is_public": item.is_public,
+                "is_current": item.is_current,
+                "sha256": item.sha256,
+            }
+        )
+    return data
+
+
+def final_report_ids(session, report_ids) -> set[int]:
+    """Laporan berstatus final = punya PDF resmi versi terbaru."""
+    if not report_ids:
+        return set()
+    return set(
+        session.scalars(
+            select(StuntingFile.report_id).where(
+                StuntingFile.report_id.in_(list(report_ids)),
+                StuntingFile.role == "official_pdf",
+                StuntingFile.is_current.is_(True),
+            )
+        )
+    )
+
+
+def report_json(report: StuntingReport, is_final: bool, district_name: str | None = None) -> dict[str, Any]:
+    return {
+        "id": report.id,
+        "source": report.source,
+        "source_label": SOURCE_LABELS[report.source],
+        "period_type": report.period_type,
+        "year": report.year,
+        "period": report.period,
+        "period_label": period_label(report.period_type, report.period, report.year),
+        "scope_region_id": report.scope_region_id,
+        "scope_label": district_name or CITY_NAME,
+        "source_title": report.source_title,
+        "data_pulled_at": report.data_pulled_at.isoformat(sep=" ", timespec="minutes")
+        if report.data_pulled_at
+        else None,
+        "row_count": report.row_count,
+        "status": "final" if is_final else "draft",
+        "updated_at": report.updated_at.isoformat(sep=" ", timespec="minutes"),
+    }
+
+
+def _visible_reports(session, source: str, *conditions):
+    """Laporan yang boleh tampil publik: punya data, dan (bila draf disembunyikan) sudah final."""
+    reports = session.scalars(
+        select(StuntingReport)
+        .where(StuntingReport.source == source, StuntingReport.row_count > 0, *conditions)
+        .order_by(StuntingReport.year, StuntingReport.period)
+    ).all()
+    finals = final_report_ids(session, [report.id for report in reports])
+    if not current_app.config.get("STUNTING_SHOW_DRAFT", True):
+        reports = [report for report in reports if report.id in finals]
+    return reports, finals
+
+
+# ---------------------------------------------------------------------------
+# Statistik bulanan
+# ---------------------------------------------------------------------------
+def derive_nutrition(counts: dict[str, float]) -> dict[str, dict[str, Any]]:
+    result = {}
+    for code, _label, numerators, denominator in NUTRITION_DERIVED:
+        count = sum(counts.get(item, 0.0) for item in numerators)
+        base = counts.get(denominator, 0.0)
+        result[code] = {
+            "count": int(count),
+            "denominator": int(base),
+            "percent": round(count / base * 100, 2) if base else None,
+        }
+    return result
+
+
+def _group_key(level: str, village: StuntingRegion, districts: dict[int, StuntingRegion]):
+    if level == "city":
+        return ("city", CITY_NAME, None)
+    if level == "district":
+        district = districts.get(village.parent_id)
+        return (district.code, district.name, None) if district else ("-", "Tanpa kecamatan", None)
+    if level == "health_center":
+        name = village.health_center or "Tanpa puskesmas"
+        return (name, f"Puskesmas {name}" if village.health_center else name, None)
+    district = districts.get(village.parent_id)
+    return (village.code, village.name, district.name if district else None)
+
+
+def _report_counts(session, report_ids: list[int]):
+    rows = session.execute(
+        select(StuntingValue.report_id, StuntingValue.region_id, StuntingValue.metric_code, StuntingValue.value)
+        .where(StuntingValue.report_id.in_(report_ids))
+    ).all()
+    data: dict[int, dict[int, dict[str, float]]] = defaultdict(lambda: defaultdict(dict))
+    for report_id, region_id, code, value in rows:
+        data[report_id][region_id][code] = float(value)
+    return data
+
+
+def aggregate(values_by_region: dict[int, dict[str, float]], villages, districts, level: str):
+    groups: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for village in villages:
+        counts = values_by_region.get(village.id)
+        if counts is None:
+            continue
+        key, name, parent = _group_key(level, village, districts)
+        if key not in groups:
+            groups[key] = {"code": key, "name": name, "parent": parent, "counts": defaultdict(float), "villages": 0}
+            order.append(key)
+        group = groups[key]
+        group["villages"] += 1
+        for code, value in counts.items():
+            group["counts"][code] += value
+    result = []
+    for key in order:
+        group = groups[key]
+        counts = dict(group["counts"])
+        result.append(
+            {
+                "code": group["code"],
+                "name": group["name"],
+                "parent": group["parent"],
+                "village_count": group["villages"],
+                "counts": {code: int(value) if value == int(value) else value for code, value in counts.items()},
+                "derived": derive_nutrition(counts),
+            }
+        )
+    return result
+
+
+def monthly_options(session) -> dict[str, Any]:
+    reports, finals = _visible_reports(session, "nutrition_monthly")
+    years: dict[int, list[int]] = defaultdict(list)
+    for report in reports:
+        years[report.year].append(report.period)
+    return {
+        "years": [
+            {"year": year, "months": sorted(months)} for year, months in sorted(years.items(), reverse=True)
+        ],
+        "latest": {"year": reports[-1].year, "month": reports[-1].period} if reports else None,
+    }
+
+
+def monthly_report(session, year: int, month: int, level: str) -> dict[str, Any] | None:
+    reports, finals = _visible_reports(
+        session, "nutrition_monthly", StuntingReport.year == year, StuntingReport.period == month
+    )
+    if not reports:
+        return None
+    report = reports[0]
+    districts, villages, _ = load_regions(session)
+    district_map = {district.id: district for district in districts}
+    counts = _report_counts(session, [report.id])[report.id]
+    city = aggregate(counts, villages, district_map, "city")
+    return {
+        "report": report_json(report, report.id in finals),
+        "level": level,
+        "level_label": LEVEL_LABELS[level],
+        "rows": aggregate(counts, villages, district_map, level),
+        "total": city[0] if city else None,
+        "metrics": [metric_json(metric) for metric in METRICS_BY_SOURCE["nutrition_monthly"]],
+        "derived": [{"code": code, "name": label} for code, label, _n, _d in NUTRITION_DERIVED],
+        "files": [
+            file_json(item)
+            for item in session.scalars(
+                select(StuntingFile).where(
+                    StuntingFile.report_id == report.id,
+                    StuntingFile.is_public.is_(True),
+                    StuntingFile.is_current.is_(True),
+                )
+            )
+        ],
+    }
+
+
+def monthly_trend(session, limit: int = 12, year: int | None = None, region_code: str | None = None):
+    """Prevalensi kota (atau satu wilayah) per bulan: setahun penuh, atau N bulan terakhir."""
+    conditions = [StuntingReport.year == year] if year else []
+    reports, finals = _visible_reports(session, "nutrition_monthly", *conditions)
+    if not year:
+        reports = reports[-limit:]
+    if not reports:
+        return []
+    districts, villages, _ = load_regions(session)
+    district_map = {district.id: district for district in districts}
+    selected = villages
+    if region_code:
+        region = next((item for item in districts + villages if item.code == region_code), None)
+        if region is None:
+            raise ValueError("Wilayah tidak ditemukan.")
+        selected = [
+            village for village in villages if village.id == region.id or village.parent_id == region.id
+        ]
+    data = _report_counts(session, [report.id for report in reports])
+    points = []
+    for report in reports:
+        city = aggregate(data.get(report.id, {}), selected, district_map, "city")
+        if not city:
+            continue
+        points.append(
+            {
+                "year": report.year,
+                "month": report.period,
+                "label": f"{MONTH_NAMES[report.period - 1][:3]} {report.year}",
+                "status": "final" if report.id in finals else "draft",
+                "derived": city[0]["derived"],
+            }
+        )
+    return points
+
+
+# ---------------------------------------------------------------------------
+# Statistik semesteran
+# ---------------------------------------------------------------------------
+def semester_options(session) -> dict[str, Any]:
+    result = defaultdict(set)
+    for source in SEMESTER_SOURCES:
+        reports, _ = _visible_reports(session, source)
+        for report in reports:
+            result[(report.year, report.period)].add(source)
+    keys = sorted(result, reverse=True)
+    return {
+        "periods": [
+            {"year": year, "semester": semester, "sources": sorted(result[(year, semester)])}
+            for year, semester in keys
+        ],
+        "sources": [{"code": code, "name": SOURCE_LABELS[code]} for code in SEMESTER_SOURCES],
+    }
+
+
+def semester_report(session, year: int, semester: int, source: str, district_code: str | None):
+    districts, villages, _ = load_regions(session)
+    district_map = {district.id: district for district in districts}
+    reports, finals = _visible_reports(
+        session, source, StuntingReport.year == year, StuntingReport.period == semester
+    )
+    data = _report_counts(session, [report.id for report in reports]) if reports else {}
+    values: dict[int, dict[str, float]] = {}
+    for report in reports:
+        values.update(data.get(report.id, {}))
+    if district_code:
+        district = next((item for item in districts if item.code == district_code), None)
+        if district is None:
+            raise ValueError("Kecamatan tidak ditemukan.")
+        villages = [village for village in villages if village.parent_id == district.id]
+    metrics = METRICS_BY_SOURCE[source]
+    rows = []
+    totals: dict[str, float] = defaultdict(float)
+    for village in villages:
+        counts = values.get(village.id)
+        if counts is None:
+            continue
+        for code, value in counts.items():
+            totals[code] += value
+        rows.append(
+            {
+                "code": village.code,
+                "name": village.name,
+                "district": district_map[village.parent_id].name if village.parent_id in district_map else None,
+                "values": {code: counts.get(code) for code in (metric.code for metric in metrics)},
+            }
+        )
+    covered = {report.scope_region_id for report in reports}
+    return {
+        "year": year,
+        "semester": semester,
+        "source": source,
+        "source_label": SOURCE_LABELS[source],
+        "metrics": [metric_json(metric) for metric in metrics],
+        "rows": rows,
+        "totals": {code: totals.get(code) for code in (metric.code for metric in metrics)} if rows else None,
+        "reports": [
+            report_json(
+                report,
+                report.id in finals,
+                district_map[report.scope_region_id].name if report.scope_region_id in district_map else None,
+            )
+            for report in reports
+        ],
+        "districts_missing": []
+        if None in covered
+        else [district.name for district in districts if district.id not in covered],
+    }
+
+
+def semester_comparison(session, year: int, source: str):
+    """Total kota semester 1 vs 2 untuk satu form."""
+    result = {}
+    for semester in (1, 2):
+        report = semester_report(session, year, semester, source, None)
+        result[semester] = report["totals"]
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Anggaran stunting (dari tagging sub kegiatan)
+# ---------------------------------------------------------------------------
+def stunting_tagging_type(session, year: int) -> TaggingType | None:
+    configured = session.scalar(
+        select(TaggingType)
+        .join(StuntingBudgetTagging, StuntingBudgetTagging.tagging_type_id == TaggingType.id)
+        .where(StuntingBudgetTagging.year == year)
+    )
+    if configured is not None:
+        return configured
+    return session.scalar(
+        select(TaggingType)
+        .join(Year, Year.id == TaggingType.year_id)
+        .where(Year.name == year, func.lower(TaggingType.name).like("%stunting%"))
+        .order_by(TaggingType.id)
+        .limit(1)
+    )
+
+
+def budget_stages(session, year_id: int):
+    return session.execute(
+        select(Stage.id, Stage.name)
+        .join(BudgetDetail, BudgetDetail.stage_id == Stage.id)
+        .where(BudgetDetail.year_id == year_id, Stage.year_id == year_id)
+        .group_by(Stage.id, Stage.name)
+        .order_by(func.max(BudgetDetail.id).desc(), Stage.id.desc())
+    ).all()
+
+
+def _tagged_budget_rows(session, year_id: int, stage_id: int, tagging_type_id: int):
+    return session.execute(
+        select(
+            Department.code,
+            Department.name,
+            Program.code,
+            Program.name,
+            Subactivity.code,
+            Subactivity.name,
+            OrganizationalUnit.name,
+            func.sum(func.coalesce(BudgetDetail.budget, 0)),
+        )
+        .select_from(SubactivityTagging)
+        .join(
+            BudgetDetail,
+            and_(
+                BudgetDetail.year_id == year_id,
+                BudgetDetail.stage_id == stage_id,
+                BudgetDetail.organizational_unit_id == SubactivityTagging.organizational_unit_id,
+                BudgetDetail.subactivity_id == SubactivityTagging.subactivity_id,
+                or_(
+                    SubactivityTagging.package_group_id.is_(None),
+                    BudgetDetail.package_group_id == SubactivityTagging.package_group_id,
+                ),
+            ),
+        )
+        .join(Department, Department.id == BudgetDetail.department_id)
+        .join(Program, Program.id == BudgetDetail.program_id)
+        .join(Subactivity, Subactivity.id == BudgetDetail.subactivity_id)
+        .join(OrganizationalUnit, OrganizationalUnit.id == BudgetDetail.organizational_unit_id)
+        .where(SubactivityTagging.tagging_type_id == tagging_type_id)
+        .group_by(
+            Department.code, Department.name, Program.code, Program.name,
+            Subactivity.code, Subactivity.name, OrganizationalUnit.name,
+        )
+        .order_by(Department.name, Program.code, Subactivity.code)
+    ).all()
+
+
+def budget_years(session) -> list[int]:
+    return list(session.scalars(select(Year.name).order_by(Year.name.desc())))
+
+
+def budget_report(session, year: int, stage_id: int | None) -> dict[str, Any]:
+    year_id = session.scalar(select(Year.id).where(Year.name == year))
+    if year_id is None:
+        raise LookupError(f"Tahun {year} tidak tersedia.")
+    stages = budget_stages(session, year_id)
+    if stage_id is None:
+        stage_id = stages[0].id if stages else None
+    elif stage_id not in {stage.id for stage in stages}:
+        raise LookupError("Tahapan tidak tersedia untuk tahun ini.")
+    tagging = stunting_tagging_type(session, year)
+    result: dict[str, Any] = {
+        "year": year,
+        "stages": [{"id": stage.id, "name": stage.name} for stage in stages],
+        "stage_id": stage_id,
+        "tagging": {"id": tagging.id, "code": tagging.code, "name": tagging.name} if tagging else None,
+        "total": 0,
+        "total_budget_all": 0,
+        "share_percent": None,
+        "subactivity_count": 0,
+        "departments": [],
+        "programs": [],
+        "rows": [],
+    }
+    if stage_id is None or tagging is None:
+        return result
+    rows = _tagged_budget_rows(session, year_id, stage_id, tagging.id)
+    all_budget = session.scalar(
+        select(func.sum(func.coalesce(BudgetDetail.budget, 0))).where(
+            BudgetDetail.year_id == year_id, BudgetDetail.stage_id == stage_id
+        )
+    ) or 0
+    departments: dict[str, dict[str, Any]] = {}
+    programs: dict[str, dict[str, Any]] = {}
+    subactivities = set()
+    for dept_code, dept_name, program_code, program_name, sub_code, sub_name, unit_name, amount in rows:
+        amount = int(amount or 0)
+        department = departments.setdefault(dept_code, {"code": dept_code, "name": dept_name, "total": 0, "subactivities": set()})
+        department["total"] += amount
+        department["subactivities"].add(sub_code)
+        program = programs.setdefault(program_code, {"code": program_code, "name": program_name, "total": 0})
+        program["total"] += amount
+        subactivities.add((dept_code, sub_code))
+        result["rows"].append(
+            {
+                "department": dept_name,
+                "unit": unit_name,
+                "program_code": program_code,
+                "program": program_name,
+                "subactivity_code": sub_code,
+                "subactivity": sub_name,
+                "budget": amount,
+            }
+        )
+    total = sum(item["total"] for item in departments.values())
+    result.update(
+        {
+            "total": total,
+            "total_budget_all": int(all_budget),
+            "share_percent": round(total / all_budget * 100, 2) if all_budget else None,
+            "subactivity_count": len(subactivities),
+            "departments": sorted(
+                (
+                    {"code": item["code"], "name": item["name"], "total": item["total"],
+                     "subactivity_count": len(item["subactivities"])}
+                    for item in departments.values()
+                ),
+                key=lambda item: -item["total"],
+            ),
+            "programs": sorted(programs.values(), key=lambda item: -item["total"]),
+        }
+    )
+    return result
+
+
+def budget_series(session) -> list[dict[str, Any]]:
+    """Total anggaran stunting per tahun pada tahapan terbaru masing-masing tahun."""
+    series = []
+    for year in sorted(budget_years(session)):
+        report = budget_report(session, year, None)
+        if report["tagging"] and report["stage_id"]:
+            stage_name = next(stage["name"] for stage in report["stages"] if stage["id"] == report["stage_id"])
+            series.append({"year": year, "stage": stage_name, "total": report["total"],
+                           "subactivity_count": report["subactivity_count"]})
+    return series
+
+
+# ---------------------------------------------------------------------------
+# Tahunan & dashboard
+# ---------------------------------------------------------------------------
+def thematic_document(session):
+    """Dokumen tematik indikator pembangunan bernama 'Stunting' (bila ada)."""
+    item = session.scalar(
+        select(IndicatorTaggingType)
+        .where(
+            IndicatorTaggingType.category == "tematik",
+            func.lower(IndicatorTaggingType.name).like("%stunting%"),
+        )
+        .order_by(IndicatorTaggingType.year_end.desc())
+        .limit(1)
+    )
+    if item is None:
+        return None
+    return {"code": item.code, "name": item.name, "year_start": item.year_start, "year_end": item.year_end}
+
+
+def annual_recap(session) -> list[dict[str, Any]]:
+    """Per tahun: Februari dan Agustus (bulan timbang serentak) serta bulan terakhir. Tidak dijumlah."""
+    reports, finals = _visible_reports(session, "nutrition_monthly")
+    if not reports:
+        return []
+    districts, villages, _ = load_regions(session)
+    district_map = {district.id: district for district in districts}
+    data = _report_counts(session, [report.id for report in reports])
+    by_year: dict[int, dict[int, StuntingReport]] = defaultdict(dict)
+    for report in reports:
+        by_year[report.year][report.period] = report
+
+    def point(report):
+        if report is None:
+            return None
+        city = aggregate(data.get(report.id, {}), villages, district_map, "city")
+        return {"month": report.period, "label": MONTH_NAMES[report.period - 1], "derived": city[0]["derived"]} if city else None
+
+    result = []
+    for year in sorted(by_year, reverse=True):
+        months = by_year[year]
+        result.append(
+            {
+                "year": year,
+                "february": point(months.get(2)),
+                "august": point(months.get(8)),
+                "latest": point(months[max(months)]),
+                "month_count": len(months),
+            }
+        )
+    return result
+
+
+def latest_public_files(session, limit: int = 5):
+    return [
+        file_json(item)
+        for item in session.scalars(
+            select(StuntingFile)
+            .where(StuntingFile.is_public.is_(True), StuntingFile.is_current.is_(True))
+            .order_by(StuntingFile.uploaded_at.desc(), StuntingFile.id.desc())
+            .limit(limit)
+        )
+    ]
+
+
+def dashboard_summary(session) -> dict[str, Any]:
+    reports, finals = _visible_reports(session, "nutrition_monthly")
+    districts, villages, _ = load_regions(session)
+    district_map = {district.id: district for district in districts}
+    latest = None
+    if reports:
+        current = reports[-1]
+        lookup = {(report.year, report.period): report for report in reports}
+        prev_key = (current.year, current.period - 1) if current.period > 1 else (current.year - 1, 12)
+        previous = lookup.get(prev_key)
+        last_year = lookup.get((current.year - 1, current.period))
+        wanted = [item for item in (current, previous, last_year) if item is not None]
+        data = _report_counts(session, [item.id for item in wanted])
+
+        def city(report):
+            if report is None:
+                return None
+            rows = aggregate(data.get(report.id, {}), villages, district_map, "city")
+            return rows[0] if rows else None
+
+        current_city = city(current)
+        top = sorted(
+            (
+                row for row in aggregate(data.get(current.id, {}), villages, district_map, "village")
+                if row["derived"]["stunting"]["percent"] is not None
+            ),
+            key=lambda row: (-row["derived"]["stunting"]["percent"], row["name"]),
+        )[:5]
+        latest = {
+            "report": report_json(current, current.id in finals),
+            "total": current_city,
+            "previous": {"label": period_label("month", previous.period, previous.year), "derived": city(previous)["derived"]}
+            if previous and city(previous)
+            else None,
+            "last_year": {"label": period_label("month", last_year.period, last_year.year), "derived": city(last_year)["derived"]}
+            if last_year and city(last_year)
+            else None,
+            "top_villages": [
+                {"name": row["name"], "district": row["parent"], "derived": row["derived"]} for row in top
+            ],
+        }
+    semester = semester_options(session)["periods"]
+    budget = None
+    years = budget_series(session)
+    if years:
+        budget = years[-1]
+    return {
+        "latest": latest,
+        "trend": monthly_trend(session, 12),
+        "semester": semester[0] if semester else None,
+        "budget": budget,
+        "thematic": thematic_document(session),
+        "files": latest_public_files(session, 5),
+    }

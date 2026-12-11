@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Pengelolaan data stunting oleh administrator.">
+    <title>Data Stunting | PPM Tools</title>
+    <link rel="stylesheet" href="/css/apbd.css?v=37">
+    <link rel="stylesheet" href="/css/admin.css?v=32">
+    <link rel="stylesheet" href="/css/stunting.css?v=3">
+    <script src="/js/common.js?v=2" defer></script>
+    <script src="/js/stunting-common.js?v=2" defer></script>
+    <script src="/js/stunting-admin.js?v=1" defer></script>
+  </head>
+  <body class="admin-page stunting-admin-page">
+    <aside class="admin-sidebar">
+      <a class="brand" href="/" aria-label="PPM Tools">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span><strong>PPM Tools</strong><small>Panel admin</small></span>
+      </a>
+      <nav class="admin-navigation" aria-label="Navigasi admin">
+        <a href="/admin/dashboard">Dashboard</a>
+        <a href="/admin/statistics">Statistik Web dan API</a>
+        <a href="/admin/tautan">Tautan dan Pendekin</a>
+        <a href="/admin/sub-kegiatan">Sub Kegiatan</a>
+        <a href="/admin/realisasi">Realisasi Anggaran dan Kinerja</a>
+        <a href="/admin/tagging-sub-kegiatan">Tagging Sub Kegiatan</a>
+        <a href="/admin/indikator-pembangunan">Indikator Pembangunan</a>
+        <a href="/admin/stunting" aria-current="page">Data Stunting</a>
+        <a href="/admin/tahapan">Jenis Tagging dan Tahapan</a>
+        <a href="/admin/perangkat-daerah">Perangkat Daerah</a>
+        <a href="/admin/level-pekerjaan">Level Pekerjaan</a>
+        <a href="/admin/referensi">Indikator dan Satuan</a>
+      </nav>
+      <button id="logout-button" class="button button-secondary logout-button" type="button">Keluar</button>
+    </aside>
+    <main class="admin-main">
+      <header class="admin-heading">
+        <div>
+          <p class="eyebrow">STUNTING</p>
+          <h1>Data Stunting</h1>
+          <p id="admin-identity" class="helper-text"></p>
+        </div>
+        <a class="button button-secondary" href="/stunting" target="_blank" rel="noopener">Lihat halaman publik</a>
+      </header>
+
+      <div class="link-hub-mode">
+        <label class="field-label" for="stunting-mode">Pilih bagian</label>
+        <select id="stunting-mode" class="select-control">
+          <option value="overview">Kelengkapan data</option>
+          <option value="upload">Unggah data (Excel / Bangda)</option>
+          <option value="pdf">Unggah PDF resmi</option>
+          <option value="document">Dokumen pendukung</option>
+          <option value="files">Arsip file</option>
+          <option value="regions">Wilayah dan alias</option>
+          <option value="budget">Pengaturan anggaran</option>
+        </select>
+      </div>
+      <p id="page-status" class="form-status" role="status" aria-live="polite">Memuat data...</p>
+
+      <section id="section-overview" class="panel" aria-labelledby="overview-title" hidden>
+        <div class="stunting-panel-head">
+          <h2 id="overview-title">Kelengkapan data</h2>
+          <label class="field-label">Tahun <select id="overview-year" class="select-control"></select></label>
+        </div>
+        <h3>Bulanan: status gizi baduta</h3>
+        <p class="helper-text">Tiap bulan butuh Excel (angka untuk dashboard) dan PDF bertanda tangan (dokumen resmi). Tanpa PDF, angka tampil berlabel "data sementara".</p>
+        <div id="overview-months" class="stunting-month-grid"></div>
+        <h3 class="stunting-stack">Semesteran: Aksi Konvergensi (Bangda)</h3>
+        <p class="helper-text">Unggah per kecamatan (sesuai akun e-Monev) atau satu file untuk seluruh kota, jangan keduanya.</p>
+        <div id="overview-semesters"></div>
+      </section>
+
+      <section id="section-upload" class="panel" aria-labelledby="upload-title" hidden>
+        <h2 id="upload-title">Unggah data</h2>
+        <p class="helper-text">Data bulanan: Excel rekap status gizi baduta dari Dinkes (<strong>.xlsx</strong>; file .xls simpan ulang sebagai .xlsx). Data semesteran: Excel ekspor atau halaman simpanan (.mhtml) e-Monev Bangda. Klik <strong>Periksa</strong> dulu; tidak ada data yang berubah sampai Anda klik <strong>Terapkan</strong>. Unggah ulang periode yang sama mengganti angkanya; file lama disimpan sebagai riwayat.</p>
+        <form id="upload-form" class="stunting-form stunting-stack">
+          <label class="field-label">Jenis data<select id="upload-source" class="select-control"></select></label>
+          <label class="field-label">Tahun<input id="upload-year" class="text-control" type="number" min="2000" required></label>
+          <label class="field-label" id="upload-period-label">Bulan<select id="upload-period" class="select-control"></select></label>
+          <label class="field-label" id="upload-district-label">Kecamatan<select id="upload-district" class="select-control"></select></label>
+          <label class="field-label is-wide">File<input id="upload-file" class="text-control" type="file" accept=".xlsx,.mhtml,.mht,.html,.htm" required></label>
+          <div class="stunting-form-actions">
+            <button id="upload-check" class="button button-secondary" type="submit">Periksa</button>
+            <button id="upload-apply" class="button button-primary" type="button" disabled>Terapkan</button>
+          </div>
+        </form>
+        <div id="upload-report" class="stunting-report" role="status" aria-live="polite" hidden></div>
+      </section>
+
+      <section id="section-pdf" class="panel" aria-labelledby="pdf-title" hidden>
+        <h2 id="pdf-title">Unggah PDF resmi</h2>
+        <p class="helper-text">PDF bertanda tangan pimpinan perangkat daerah untuk satu periode. Tampil di Data Dukung dan menjadikan status data "final". PDF baru menggantikan yang lama (yang lama disimpan sebagai riwayat privat).</p>
+        <form id="pdf-form" class="stunting-form stunting-stack">
+          <label class="field-label">Jenis data<select id="pdf-source" class="select-control"></select></label>
+          <label class="field-label">Tahun<input id="pdf-year" class="text-control" type="number" min="2000" required></label>
+          <label class="field-label" id="pdf-period-label">Bulan<select id="pdf-period" class="select-control"></select></label>
+          <label class="field-label" id="pdf-district-label">Kecamatan<select id="pdf-district" class="select-control"></select></label>
+          <label class="field-label is-wide">File PDF (maks. 20 MB)<input id="pdf-file" class="text-control" type="file" accept=".pdf,application/pdf" required></label>
+          <div class="stunting-form-actions"><button class="button button-primary" type="submit">Unggah PDF</button></div>
+        </form>
+      </section>
+
+      <section id="section-document" class="panel" aria-labelledby="document-title" hidden>
+        <h2 id="document-title">Dokumen pendukung</h2>
+        <p class="helper-text">Dokumen lain untuk halaman Data Dukung: regulasi (Perwal, SK TPPS), laporan, atau data. PDF, Excel (.xlsx), atau Word (.docx).</p>
+        <form id="document-form" class="stunting-form stunting-stack">
+          <label class="field-label is-wide">Judul<input id="document-title-input" class="text-control" maxlength="200" required></label>
+          <label class="field-label">Kategori<select id="document-category" class="select-control">
+            <option value="regulasi">Regulasi</option>
+            <option value="laporan">Laporan</option>
+            <option value="data">Data</option>
+            <option value="lainnya">Lainnya</option>
+          </select></label>
+          <label class="field-label">Tahun (opsional)<input id="document-year" class="text-control" type="number" min="2000" max="2100"></label>
+          <label class="field-label"><span><input id="document-public" type="checkbox" checked> Tampil di halaman publik</span></label>
+          <label class="field-label is-wide">File<input id="document-file" class="text-control" type="file" accept=".pdf,.xlsx,.docx" required></label>
+          <div class="stunting-form-actions"><button class="button button-primary" type="submit">Unggah dokumen</button></div>
+        </form>
+      </section>
+
+      <section id="section-files" class="panel" aria-labelledby="files-title" hidden>
+        <h2 id="files-title">Arsip file</h2>
+        <div class="stunting-filters stunting-stack">
+          <label class="field-label">Jenis<select id="files-role" class="select-control">
+            <option value="">Semua</option>
+            <option value="source_data">File sumber data</option>
+            <option value="official_pdf">PDF resmi</option>
+            <option value="document">Dokumen</option>
+          </select></label>
+          <label class="field-label"><span><input id="files-current" type="checkbox" checked> Versi terbaru saja</span></label>
+          <label class="field-label">Cari<input id="files-search" class="text-control" type="search" autocomplete="off"></label>
+        </div>
+        <div class="stunting-table-scroll"><table class="stunting-table">
+          <thead><tr><th>Judul</th><th>Jenis</th><th>Tahun</th><th>Diunggah</th><th>Publik</th><th>Aksi</th></tr></thead>
+          <tbody id="files-body"><tr><td colspan="6" class="stunting-empty">Memuat...</td></tr></tbody>
+        </table></div>
+        <div class="indicator-pager stunting-stack">
+          <button id="files-prev" class="button button-secondary" type="button">Sebelumnya</button>
+          <span id="files-page" class="helper-text"></span>
+          <button id="files-next" class="button button-secondary" type="button">Berikutnya</button>
+        </div>
+      </section>
+
+      <section id="section-regions" class="panel" aria-labelledby="regions-title" hidden>
+        <h2 id="regions-title">Wilayah dan alias</h2>
+        <p class="helper-text">27 kelurahan dalam 4 kecamatan. Alias dipakai untuk mencocokkan nama di file (huruf besar/kecil, awalan "Kel."/"Desa" dan tanda baca diabaikan). Bila Periksa menyebut kelurahan tidak dikenal, tambahkan namanya sebagai alias di sini.</p>
+        <div class="stunting-table-scroll stunting-stack"><table class="stunting-table">
+          <thead><tr><th>Kelurahan</th><th>Kecamatan</th><th>Puskesmas</th><th>Alias</th><th>Aksi</th></tr></thead>
+          <tbody id="regions-body"></tbody>
+        </table></div>
+      </section>
+
+      <section id="section-budget" class="panel" aria-labelledby="budget-title" hidden>
+        <h2 id="budget-title">Pengaturan anggaran stunting</h2>
+        <p class="helper-text">Halaman publik Anggaran memakai jenis tagging sub kegiatan ini per tahun. Bila "Otomatis", dipakai jenis tagging yang namanya memuat kata "stunting".</p>
+        <div class="stunting-table-scroll stunting-stack"><table class="stunting-table">
+          <thead><tr><th>Tahun</th><th>Jenis tagging</th><th>Yang berlaku</th></tr></thead>
+          <tbody id="budget-body"></tbody>
+        </table></div>
+      </section>
+    </main>
+  </body>
+</html>

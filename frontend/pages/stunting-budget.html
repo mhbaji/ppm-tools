@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Anggaran percepatan penurunan stunting Kota Tegal dari tagging sub kegiatan APBD.">
+    <title>Anggaran | Stunting Kota Tegal</title>
+    <link rel="stylesheet" href="/css/apbd.css?v=37">
+    <link rel="stylesheet" href="/css/stunting.css?v=3">
+    <script src="/js/common.js?v=2" defer></script>
+    <script src="/js/stunting-common.js?v=2" defer></script>
+    <script src="/js/stunting-budget.js?v=1" defer></script>
+  </head>
+  <body>
+    <header class="site-header stunting-header">
+      <a class="brand" href="/stunting" aria-label="Stunting Kota Tegal">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span><strong>Stunting Kota Tegal</strong><small>Data percepatan penurunan stunting</small></span>
+      </a>
+      <nav class="stunting-navigation" aria-label="Navigasi stunting">
+        <a class="button button-secondary" href="/stunting">Dashboard</a>
+        <a class="button button-secondary" href="/stunting/statistik">Statistik</a>
+        <a class="button button-secondary" href="/stunting/anggaran" aria-current="page">Anggaran</a>
+        <a class="button button-secondary" href="/stunting/data-dukung">Data Dukung</a>
+        <a class="button button-secondary stunting-back" href="/">← Portal PPM Tools</a>
+      </nav>
+    </header>
+    <main class="page-shell">
+      <section class="stunting-hero" aria-labelledby="page-title">
+        <p class="eyebrow">ANGGARAN</p>
+        <h1 id="page-title">Anggaran Stunting</h1>
+        <p class="page-description">Pagu sub kegiatan yang ditandai (tagging) sebagai kegiatan percepatan penurunan stunting dalam APBD Kota Tegal.</p>
+      </section>
+      <form id="budget-filters" class="stunting-filters">
+        <label class="field-label">Tahun<select id="budget-year" class="select-control"></select></label>
+        <label class="field-label">Tahapan<select id="budget-stage" class="select-control"></select></label>
+        <div class="stunting-actions">
+          <a id="budget-tagging-link" class="button button-secondary" href="/tagging">Lihat di halaman Tagging</a>
+          <a id="budget-excel" class="button button-export" aria-disabled="true">Excel</a>
+        </div>
+      </form>
+      <p id="budget-status" class="stunting-status" role="status">Memuat data...</p>
+      <section id="budget-cards" class="stunting-cards" aria-label="Ringkasan anggaran stunting"></section>
+      <div class="stunting-grid">
+        <section class="panel" aria-labelledby="dept-title">
+          <h2 id="dept-title">Per perangkat daerah</h2>
+          <div id="budget-departments" class="stunting-stack"></div>
+        </section>
+        <section class="panel" aria-labelledby="series-title">
+          <h2 id="series-title">Perkembangan antar tahun</h2>
+          <p class="helper-text">Tahapan terbaru tiap tahun.</p>
+          <div id="budget-series"></div>
+        </section>
+      </div>
+      <section class="panel stunting-stack" aria-labelledby="program-title">
+        <h2 id="program-title">Rincian program dan sub kegiatan</h2>
+        <div id="budget-table" class="stunting-table-scroll stunting-stack"></div>
+      </section>
+    </main>
+    <footer class="site-footer">Data stunting Kota Tegal · PPM Tools</footer>
+  </body>
+</html>

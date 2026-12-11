@@ -1,0 +1,222 @@
+/* Modul Stunting: halaman publik /stunting/* dan admin /admin/stunting. Dimuat setelah apbd.css. */
+
+.stunting-header { gap: 16px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+.stunting-header .brand-mark { background: #0f766e; }
+.stunting-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stunting-navigation .button { padding: 0 14px; }
+.stunting-navigation .button[aria-current="page"] { border-color: #0f766e; background: #0f766e; color: #fff; }
+.stunting-navigation .stunting-back { color: var(--muted); }
+
+.stunting-hero { display: grid; gap: 6px; margin-bottom: 16px; }
+.stunting-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stunting-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+.stunting-badge.is-final { background: #dcf3e4; color: #14532d; }
+.stunting-badge.is-draft { background: #fdf1cf; color: #854d0e; }
+
+.stunting-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.stunting-card {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.stunting-card.is-primary { border-color: #99d5cf; background: #f0fbf9; }
+.stunting-card-label { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.stunting-card-value { color: var(--ink); font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+.stunting-card-note { color: #52627a; font-size: 12px; }
+.stunting-delta.is-better { color: #15803d; font-weight: 700; }
+.stunting-delta.is-worse { color: #b91c1c; font-weight: 700; }
+
+.stunting-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; }
+.stunting-grid > .panel { min-width: 0; }
+.stunting-stack { display: grid; gap: 14px; margin-top: 14px; }
+.stunting-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+.stunting-panel-head a { color: var(--blue-dark); font-size: 13px; font-weight: 700; }
+.stunting-source { margin: 10px 0 0; color: #52627a; font-size: 12px; line-height: 1.5; }
+
+/* Grafik garis (SVG) */
+.stunting-chart { display: block; width: 100%; min-width: 480px; max-width: 760px; height: auto; margin: 0 auto; overflow: visible; }
+.stunting-chart text { fill: #52627a; font-size: 11px; }
+.stunting-chart .grid-line { stroke: #e4eaf2; stroke-width: 1; }
+.stunting-chart .series-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.stunting-chart .series-dot { stroke: #fff; stroke-width: 1.5; }
+.stunting-chart .point-label { font-size: 10px; font-weight: 700; fill: #172b4d; }
+.series-stunting { stroke: #0f766e; fill: #0f766e; }
+.series-underweight { stroke: #ca8a04; fill: #ca8a04; }
+.series-wasting { stroke: #7c3aed; fill: #7c3aed; }
+.series-draft { stroke-dasharray: 4 3; }
+.stunting-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.stunting-legend li { display: inline-flex; align-items: center; gap: 6px; color: #334155; }
+.stunting-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.stunting-legend .is-stunting { background: #0f766e; }
+.stunting-legend .is-underweight { background: #ca8a04; }
+.stunting-legend .is-wasting { background: #7c3aed; }
+
+/* Bilah horizontal */
+.stunting-bars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stunting-bar { display: grid; grid-template-columns: minmax(110px, 38%) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; }
+.stunting-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stunting-bar-name small { display: block; color: var(--muted); font-size: 11px; }
+.stunting-bar-track { height: 10px; overflow: hidden; border-radius: 999px; background: #eef2f7; }
+.stunting-bar-fill { display: block; height: 100%; border-radius: 999px; background: #0f766e; }
+.stunting-bar-fill.is-budget { background: var(--blue); }
+.stunting-bar-value { min-width: 64px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Tabel */
+.stunting-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.stunting-table th,
+.stunting-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.stunting-table thead th { position: sticky; top: 0; z-index: 1; background: #f6f9fc; color: #334155; font-size: 12px; }
+.stunting-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stunting-table .pct { display: block; color: var(--muted); font-size: 11px; }
+.stunting-table tfoot td,
+.stunting-table .is-total td { background: #f6f9fc; font-weight: 800; }
+.stunting-table .group-row th { background: #eef7f6; color: #0f5d57; font-size: 12px; }
+.stunting-table .sticky-col { position: sticky; left: 0; z-index: 1; min-width: 180px; background: #fff; }
+.stunting-table thead .sticky-col { z-index: 2; background: #f6f9fc; }
+.stunting-table-scroll { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.stunting-empty { padding: 18px; color: #52627a; text-align: center; }
+.stunting-empty-box { padding: 18px; border: 1px dashed #cbd5e1; border-radius: 12px; color: #52627a; background: #fbfcfe; }
+
+/* Filter & tab */
+.stunting-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-bottom: 14px; }
+.stunting-filters .field-label { display: grid; gap: 4px; min-width: 140px; margin: 0; }
+.stunting-filters .stunting-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.stunting-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.stunting-tab {
+  margin-bottom: -1px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px 10px 0 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+.stunting-tab[aria-selected="true"] { border-color: var(--line); border-bottom-color: #fff; background: #fff; color: #0f766e; }
+.stunting-tab:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+
+/* Data dukung */
+.stunting-file-group { margin-top: 18px; }
+.stunting-file-group h2 { margin-bottom: 10px; }
+.stunting-file-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stunting-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.stunting-file-title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.stunting-file-meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.stunting-file .button { text-decoration: none; }
+
+/* Admin */
+.stunting-month-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.stunting-month {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 12px;
+}
+.stunting-month.is-empty { background: #fbfcfe; color: var(--muted); }
+.stunting-month strong { font-size: 13px; }
+.stunting-checks { display: flex; flex-wrap: wrap; gap: 4px; }
+.stunting-check { padding: 1px 7px; border-radius: 999px; background: #fbd9d9; color: #991b1b; font-size: 11px; font-weight: 700; }
+.stunting-check.is-ok { background: #dcf3e4; color: #14532d; }
+.stunting-cell-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.stunting-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue-dark);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.stunting-link-button.is-danger { color: #b91c1c; }
+.stunting-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.stunting-form .field-label { display: grid; gap: 4px; margin: 0; }
+.stunting-form .is-wide { grid-column: 1 / -1; }
+.stunting-form-actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+.stunting-report { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfe; font-size: 13px; }
+.stunting-report.is-error { border-color: #f5b5b5; background: #fff5f5; }
+.stunting-report.is-success { border-color: #a7dcb9; background: #f3fbf6; }
+.stunting-report ul,
+.stunting-report ol { margin: 8px 0 0; padding-left: 20px; }
+.stunting-report .is-warning { color: #854d0e; }
+.stunting-alias-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.stunting-alias {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 999px;
+  background: #eef2f7;
+  font-size: 11px;
+}
+.stunting-alias button { padding: 0 5px; border: 0; border-radius: 999px; background: none; cursor: pointer; }
+.stunting-inline-form { display: flex; gap: 6px; margin-top: 6px; }
+.stunting-inline-form .text-control { min-width: 0; max-width: 180px; min-height: 32px; font-size: 12px; }
+
+@media (max-width: 900px) {
+  .stunting-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .stunting-navigation { width: 100%; }
+  .stunting-navigation .button { flex: 1 1 auto; justify-content: center; padding: 0 10px; font-size: 12px; }
+  .stunting-card-value { font-size: 20px; }
+  .stunting-bar { grid-template-columns: minmax(90px, 40%) minmax(0, 1fr) auto; }
+  .stunting-filters .field-label { flex: 1 1 100%; }
+  .stunting-filters .stunting-actions { margin-left: 0; }
+}
+@media print {
+  .stunting-header, .stunting-filters, .stunting-tabs, .site-footer { display: none !important; }
+  .stunting-table-scroll { max-height: none; overflow: visible; border: 0; }
+}
+.stunting-chart-figure { margin: 0; }
+.stunting-table tbody th.sticky-col { min-width: 240px; max-width: 360px; font-size: 13px; font-weight: 600; line-height: 1.35; }
+@media (max-width: 620px) {
+  .stunting-table tbody th.sticky-col { min-width: 150px; font-size: 12px; }
+}

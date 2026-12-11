@@ -774,3 +774,195 @@ def full_budget_detail_statement() -> Any:
         .outerjoin(BudgetDetail.account)
         .outerjoin(BudgetDetail.package_group)
     )
+
+
+# ---------------------------------------------------------------------------
+# Modul Stunting (dev-stunting)
+# ---------------------------------------------------------------------------
+
+STUNTING_REGION_LEVELS = ("district", "village")
+STUNTING_SOURCES = (
+    "nutrition_monthly",
+    "bangda_targets",
+    "bangda_support",
+    "bangda_services",
+)
+STUNTING_PERIOD_TYPES = ("month", "semester")
+STUNTING_FILE_ROLES = ("source_data", "official_pdf", "document")
+
+
+class StuntingRegion(Base):
+    """Wilayah untuk data stunting: kecamatan (district) dan kelurahan (village)."""
+
+    __tablename__ = "stunting_regions"
+    __table_args__ = (
+        CheckConstraint(
+            _in_values("level", STUNTING_REGION_LEVELS),
+            name="ck_stunting_regions_level",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    level: Mapped[str] = mapped_column(Text, nullable=False)
+    code: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stunting_regions.id", ondelete="RESTRICT")
+    )
+    # Puskesmas yang melayani kelurahan (hanya untuk level village).
+    health_center: Mapped[str | None] = mapped_column(Text)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+
+    parent: Mapped[StuntingRegion | None] = relationship(remote_side=[id])
+    aliases: Mapped[list[StuntingRegionAlias]] = relationship(
+        back_populates="region", cascade="all, delete-orphan"
+    )
+
+
+class StuntingRegionAlias(Base):
+    """Nama lain kelurahan di file sumber, disimpan dalam bentuk ternormalisasi."""
+
+    __tablename__ = "stunting_region_aliases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    region_id: Mapped[int] = mapped_column(
+        ForeignKey("stunting_regions.id", ondelete="CASCADE"), nullable=False
+    )
+    alias: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+
+    region: Mapped[StuntingRegion] = relationship(back_populates="aliases")
+
+
+class StuntingReport(Base):
+    """Satu laporan: jenis sumber × periode × cakupan wilayah."""
+
+    __tablename__ = "stunting_reports"
+    __table_args__ = (
+        CheckConstraint(
+            _in_values("source", STUNTING_SOURCES), name="ck_stunting_reports_source"
+        ),
+        CheckConstraint(
+            _in_values("period_type", STUNTING_PERIOD_TYPES),
+            name="ck_stunting_reports_period_type",
+        ),
+        CheckConstraint(
+            "(period_type = 'month' AND period BETWEEN 1 AND 12)"
+            " OR (period_type = 'semester' AND period BETWEEN 1 AND 2)",
+            name="ck_stunting_reports_period",
+        ),
+        Index(
+            "uq_stunting_reports_scope",
+            "source",
+            "year",
+            "period",
+            text("coalesce(scope_region_id, 0)"),
+            unique=True,
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    period_type: Mapped[str] = mapped_column(Text, nullable=False)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    period: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Kecamatan untuk data Bangda per kecamatan; NULL = seluruh kota.
+    scope_region_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stunting_regions.id", ondelete="RESTRICT")
+    )
+    source_title: Mapped[str | None] = mapped_column(Text)
+    data_pulled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    row_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now, onupdate=datetime.now
+    )
+
+    scope_region: Mapped[StuntingRegion | None] = relationship()
+    values: Mapped[list[StuntingValue]] = relationship(
+        back_populates="report", cascade="all, delete-orphan"
+    )
+    files: Mapped[list[StuntingFile]] = relationship(back_populates="report")
+
+
+class StuntingValue(Base):
+    """Angka mentah per kelurahan per metrik (format panjang, katalog di kode)."""
+
+    __tablename__ = "stunting_values"
+    __table_args__ = (
+        UniqueConstraint(
+            "report_id", "region_id", "metric_code", name="uq_stunting_values_cell"
+        ),
+        Index("ix_stunting_values_metric", "metric_code"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("stunting_reports.id", ondelete="CASCADE"), nullable=False
+    )
+    region_id: Mapped[int] = mapped_column(
+        ForeignKey("stunting_regions.id", ondelete="RESTRICT"), nullable=False
+    )
+    metric_code: Mapped[str] = mapped_column(Text, nullable=False)
+    value: Mapped[float] = mapped_column(Numeric(20, 4), nullable=False)
+
+    report: Mapped[StuntingReport] = relationship(back_populates="values")
+
+
+class StuntingFile(Base):
+    """File Excel/PDF/dokumen stunting; isi di disk, DB hanya menyimpan path relatif."""
+
+    __tablename__ = "stunting_files"
+    __table_args__ = (
+        CheckConstraint(
+            _in_values("role", STUNTING_FILE_ROLES), name="ck_stunting_files_role"
+        ),
+        Index("ix_stunting_files_report", "report_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    report_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stunting_reports.id", ondelete="CASCADE")
+    )
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    year: Mapped[int | None] = mapped_column(Integer)
+    original_filename: Mapped[str] = mapped_column(Text, nullable=False)
+    stored_path: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    mime_type: Mapped[str] = mapped_column(Text, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    is_public: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("0")
+    )
+    # Versi terbaru untuk laporan & perannya; versi lama tetap disimpan sebagai riwayat.
+    is_current: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("1")
+    )
+    uploaded_by: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL")
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now
+    )
+
+    report: Mapped[StuntingReport | None] = relationship(back_populates="files")
+
+
+class StuntingBudgetTagging(Base):
+    """Jenis tagging anggaran yang dianggap 'stunting' untuk satu tahun anggaran."""
+
+    __tablename__ = "stunting_budget_taggings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    year: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    tagging_type_id: Mapped[int] = mapped_column(
+        ForeignKey("tagging_types.id", ondelete="CASCADE"), nullable=False
+    )

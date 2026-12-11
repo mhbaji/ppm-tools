@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Statistik stunting Kota Tegal: status gizi baduta bulanan, data semesteran Aksi Konvergensi, dan rekap tahunan.">
+    <title>Statistik | Stunting Kota Tegal</title>
+    <link rel="stylesheet" href="/css/apbd.css?v=37">
+    <link rel="stylesheet" href="/css/stunting.css?v=3">
+    <script src="/js/common.js?v=2" defer></script>
+    <script src="/js/stunting-common.js?v=2" defer></script>
+    <script src="/js/stunting-statistics.js?v=1" defer></script>
+  </head>
+  <body>
+    <header class="site-header stunting-header">
+      <a class="brand" href="/stunting" aria-label="Stunting Kota Tegal">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span><strong>Stunting Kota Tegal</strong><small>Data percepatan penurunan stunting</small></span>
+      </a>
+      <nav class="stunting-navigation" aria-label="Navigasi stunting">
+        <a class="button button-secondary" href="/stunting">Dashboard</a>
+        <a class="button button-secondary" href="/stunting/statistik" aria-current="page">Statistik</a>
+        <a class="button button-secondary" href="/stunting/anggaran">Anggaran</a>
+        <a class="button button-secondary" href="/stunting/data-dukung">Data Dukung</a>
+        <a class="button button-secondary stunting-back" href="/">← Portal PPM Tools</a>
+      </nav>
+    </header>
+    <main class="page-shell">
+      <section class="stunting-hero" aria-labelledby="page-title">
+        <p class="eyebrow">STATISTIK</p>
+        <h1 id="page-title">Statistik Stunting</h1>
+        <p class="page-description">Data bulanan status gizi baduta (e-PPGBM), data semesteran Aksi Konvergensi (Bina Bangda), dan rekap tahunan.</p>
+      </section>
+      <div class="stunting-tabs" role="tablist" aria-label="Jenis statistik">
+        <button class="stunting-tab" type="button" role="tab" id="tab-bulanan" aria-controls="panel-bulanan" data-tab="bulanan">Bulanan</button>
+        <button class="stunting-tab" type="button" role="tab" id="tab-semester" aria-controls="panel-semester" data-tab="semester">Semesteran</button>
+        <button class="stunting-tab" type="button" role="tab" id="tab-tahunan" aria-controls="panel-tahunan" data-tab="tahunan">Tahunan</button>
+      </div>
+
+      <section id="panel-bulanan" class="panel" role="tabpanel" aria-labelledby="tab-bulanan" hidden>
+        <form id="monthly-filters" class="stunting-filters">
+          <label class="field-label">Tahun<select id="monthly-year" class="select-control"></select></label>
+          <label class="field-label">Bulan<select id="monthly-month" class="select-control"></select></label>
+          <label class="field-label">Tingkat<select id="monthly-level" class="select-control">
+            <option value="district">Kecamatan</option>
+            <option value="health_center">Puskesmas</option>
+            <option value="village">Kelurahan</option>
+          </select></label>
+          <label class="field-label">Urutkan<select id="monthly-sort" class="select-control">
+            <option value="name">Urutan wilayah</option>
+            <option value="stunting">Prevalensi stunting tertinggi</option>
+          </select></label>
+          <div class="stunting-actions">
+            <label class="field-label"><span><input id="monthly-detail" type="checkbox"> Rincian BB/U, TB/U, BB/TB</span></label>
+            <a id="monthly-excel" class="button button-export" aria-disabled="true">Excel</a>
+            <a id="monthly-pdf" class="button button-export" hidden>PDF resmi</a>
+          </div>
+        </form>
+        <p id="monthly-status" class="stunting-status" role="status">Memuat data...</p>
+        <div id="monthly-cards" class="stunting-cards"></div>
+        <div id="monthly-table" class="stunting-table-scroll"></div>
+        <p class="stunting-source" id="monthly-source"></p>
+        <h2 class="stunting-stack" id="monthly-trend-title">Tren bulanan</h2>
+        <div id="monthly-trend"></div>
+      </section>
+
+      <section id="panel-semester" class="panel" role="tabpanel" aria-labelledby="tab-semester" hidden>
+        <form id="semester-filters" class="stunting-filters">
+          <label class="field-label">Periode<select id="semester-period" class="select-control"></select></label>
+          <label class="field-label">Form<select id="semester-source" class="select-control"></select></label>
+          <label class="field-label">Kecamatan<select id="semester-district" class="select-control"></select></label>
+          <div class="stunting-actions">
+            <a id="semester-excel" class="button button-export" aria-disabled="true">Excel</a>
+          </div>
+        </form>
+        <p id="semester-status" class="stunting-status" role="status">Memuat data...</p>
+        <div id="semester-table" class="stunting-table-scroll"></div>
+        <p class="stunting-source">Sumber: e-Monev Aksi Konvergensi Percepatan Penurunan Stunting, Ditjen Bina Bangda Kemendagri. Angka adalah jumlah (orang, rumah tangga, atau fasilitas) sesuai judul baris.</p>
+      </section>
+
+      <section id="panel-tahunan" class="panel" role="tabpanel" aria-labelledby="tab-tahunan" hidden>
+        <h2>Rekap tahunan status gizi baduta</h2>
+        <p class="helper-text">Data bulanan adalah potret per bulan dan tidak dijumlahkan. Februari dan Agustus adalah bulan penimbangan serentak.</p>
+        <div id="annual-table" class="stunting-table-scroll"></div>
+        <h2 class="stunting-stack">Indikator tematik stunting</h2>
+        <div id="annual-thematic"><p class="helper-text">Memuat...</p></div>
+      </section>
+    </main>
+    <footer class="site-footer">Data stunting Kota Tegal · PPM Tools</footer>
+  </body>
+</html>

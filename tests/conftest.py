@@ -76,6 +76,7 @@ def app(tmp_path):
             "DATABASE_PATH": tmp_path / "uji.sqlite3",
             "ADMIN_UPLOAD_DIR": tmp_path / "admin_uploads",
             "REALIZATION_UPLOAD_DIR": tmp_path / "realization_uploads",
+            "STUNTING_FILE_DIR": tmp_path / "stunting_files",
         }
     )
     with application.extensions["apbd_session_factory"].begin() as session:

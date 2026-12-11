@@ -40,6 +40,26 @@ def pages_blueprint(frontend_dir: Path) -> Blueprint:
         """Serve the public development-indicator page."""
         return send_from_directory(pages_dir, "public-indicators.html")
 
+    @blueprint.get("/stunting")
+    def public_stunting_dashboard_page():
+        """Serve the public stunting dashboard (summary)."""
+        return send_from_directory(pages_dir, "stunting-dashboard.html")
+
+    @blueprint.get("/stunting/statistik")
+    def public_stunting_statistics_page():
+        """Serve public stunting statistics (monthly, semester, annual)."""
+        return send_from_directory(pages_dir, "stunting-statistics.html")
+
+    @blueprint.get("/stunting/anggaran")
+    def public_stunting_budget_page():
+        """Serve the public stunting budget summary from budget tagging."""
+        return send_from_directory(pages_dir, "stunting-budget.html")
+
+    @blueprint.get("/stunting/data-dukung")
+    def public_stunting_files_page():
+        """Serve the public list of downloadable stunting supporting files."""
+        return send_from_directory(pages_dir, "stunting-files.html")
+
     @blueprint.get("/rincian-program")
     def public_budget_details_page():
         """Serve the public budget hierarchy (program details) page."""
@@ -135,6 +155,11 @@ def pages_blueprint(frontend_dir: Path) -> Blueprint:
     def admin_development_indicator_page():
         """Serve development-indicator management (documents, indicators, values)."""
         return send_from_directory(pages_dir, "development-indicators.html")
+
+    @blueprint.get("/admin/stunting")
+    def admin_stunting_page():
+        """Serve stunting data management (uploads, files, regions)."""
+        return send_from_directory(pages_dir, "stunting-admin.html")
 
     @blueprint.get("/admin/perangkat-daerah")
     def admin_department_page():

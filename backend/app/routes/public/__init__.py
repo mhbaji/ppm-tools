@@ -6,4 +6,4 @@ public_blueprint = Blueprint("public_api", __name__, url_prefix="/api")
 shortlink_redirect_blueprint = Blueprint("shortlink_redirect", __name__)
 
 # Impor submodul mendaftarkan route ke blueprint di atas (nama endpoint tetap).
-from . import shortlinks, budget, realization, links, tagging, comparison, indicators  # noqa: E402,F401
+from . import shortlinks, budget, realization, links, tagging, comparison, indicators, stunting  # noqa: E402,F401

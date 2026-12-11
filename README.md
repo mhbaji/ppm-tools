@@ -66,6 +66,17 @@ Tidak ada variabel lingkungan atau dependensi baru. Langkahnya:
 
 Halaman baru: `/rincian-program` (tabel rincian anggaran yang dulu ada di Dashboard), `/indikator`, dan `/admin/indikator-pembangunan`. Versi aset (`?v=`) sudah dinaikkan, jadi browser pengunjung otomatis memuat CSS/JS baru.
 
+### Deploy fitur Data Stunting
+
+1. Backup database (perintah di atas). Tidak ada dependensi baru.
+2. Deploy kode dan restart Gunicorn. Enam tabel `stunting_*` dibuat otomatis; master 4 kecamatan dan 27 kelurahan beserta puskesmasnya diisi sekali saat tabel masih kosong.
+3. Pastikan user layanan bisa menulis folder file stunting (bawaan `data/stunting_files/`, atau set `APBD_STUNTING_FILE_DIR`). **Folder ini wajib ikut dibackup** bersama database: DB hanya menyimpan path file Excel/PDF/dokumen.
+4. Bila memakai Nginx di depan Gunicorn, naikkan `client_max_body_size` ke minimal 21m agar PDF resmi 20 MB bisa diunggah.
+5. Isi data lewat **Admin → Data Stunting**: unggah Excel bulanan (`.xlsx`; file `.xls` dari Dinkes disimpan ulang sebagai `.xlsx`), lalu PDF bertanda tangan bulan yang sama. Data semesteran Bangda bisa diunggah per kecamatan (Excel atau halaman tersimpan `.mhtml`).
+6. Untuk halaman Anggaran, tandai sub kegiatan dengan jenis tagging yang namanya memuat "stunting" (atau pilih jenis tagging di Admin → Data Stunting → Pengaturan anggaran). Rekap tahunan dari survei dapat diisi sebagai dokumen tematik "Stunting" di Indikator Pembangunan.
+
+Halaman baru: `/stunting`, `/stunting/statistik`, `/stunting/anggaran`, `/stunting/data-dukung`, dan `/admin/stunting`.
+
 ### Variabel lingkungan
 
 | Variabel | Fungsi | Default |
@@ -84,3 +95,6 @@ Halaman baru: `/rincian-program` (tabel rincian anggaran yang dulu ada di Dashbo
 | `APBD_CSP_ENFORCE` | `1`: tegakkan CSP (default hanya Report-Only) | mati |
 | `APBD_SQLITE_WAL` | `0`: kembali ke journal mode `DELETE` (default WAL; butuh izin tulis folder `data/` dan disk lokal, bukan NFS/SMB) | `1` |
 | `APBD_PERFORMANCE_LOGGING` | Log durasi & jumlah query endpoint publik utama | mati |
+| `APBD_STUNTING_FILE_DIR` | Folder penyimpanan file stunting (Excel sumber, PDF resmi, dokumen); ikut dibackup | `data/stunting_files` |
+| `APBD_STUNTING_MAX_PDF_MB` | Batas ukuran PDF resmi stunting (file lain tetap 5 MB) | `20` |
+| `APBD_STUNTING_SHOW_DRAFT` | `0`: sembunyikan data bulanan/semesteran yang belum punya PDF resmi dari halaman publik | `1` |
