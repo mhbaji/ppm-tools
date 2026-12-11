@@ -1,4 +1,4 @@
-"""Katalog modul Stunting: wilayah awal, metrik per sumber, dan label tampilan.
+"""Katalog data tematik (Stunting, Kemiskinan): modul, wilayah awal, metrik per sumber, label.
 
 Nama variabel/kode dalam bahasa Inggris; teks yang tampil ke pengguna dalam bahasa Indonesia.
 """
@@ -8,6 +8,23 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+@dataclass(frozen=True)
+class ThematicModule:
+    code: str
+    label: str
+    # Kata kunci (huruf kecil) untuk menebak jenis tagging anggaran dan dokumen tematik
+    # Indikator Pembangunan bila admin belum memilih secara eksplisit.
+    keyword: str
+    admin_path: str
+    public_path: str
+
+
+MODULES = {
+    "stunting": ThematicModule("stunting", "Stunting", "stunting", "/admin/tematik/stunting", "/stunting"),
+    "poverty": ThematicModule("poverty", "Kemiskinan", "miskin", "/admin/tematik/kemiskinan", "/kemiskinan"),
+}
+DEFAULT_MODULE = "stunting"
+
 SOURCE_LABELS = {
     "nutrition_monthly": "Status gizi baduta (bulanan)",
     "bangda_targets": "Data Sasaran (Bangda)",
@@ -15,6 +32,12 @@ SOURCE_LABELS = {
     "bangda_services": "Data Capaian Layanan (Bangda)",
 }
 SEMESTER_SOURCES = ("bangda_targets", "bangda_support", "bangda_services")
+# Sumber per modul. Kemiskinan triwulanan (`poverty_bnba`) menyusul di P-E2 setelah contoh file rekap.
+MODULE_SOURCES = {
+    "stunting": ("nutrition_monthly", *SEMESTER_SOURCES),
+    "poverty": (),
+}
+QUARTER_NAMES = ("Triwulan I", "Triwulan II", "Triwulan III", "Triwulan IV")
 MONTH_NAMES = (
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
@@ -35,6 +58,8 @@ DOCUMENT_CATEGORIES = {
 def period_label(period_type: str, period: int, year: int) -> str:
     if period_type == "month":
         return f"{MONTH_NAMES[period - 1]} {year}"
+    if period_type == "quarter":
+        return f"{QUARTER_NAMES[period - 1]} {year}"
     return f"Semester {period} {year}"
 
 

@@ -232,8 +232,11 @@ def pages_blueprint(frontend_dir: Path) -> Blueprint:
         return send_page("development-indicators.html")
 
     @blueprint.get("/admin/stunting")
-    def admin_stunting_page():
-        """Serve stunting data management (uploads, files, regions)."""
+    @blueprint.get("/admin/tematik")
+    @blueprint.get("/admin/tematik/stunting")
+    @blueprint.get("/admin/tematik/kemiskinan")
+    def admin_thematic_page():
+        """Serve thematic data management (Stunting/Kemiskinan); the module comes from the path."""
         return send_page("stunting-admin.html")
 
     @blueprint.get("/admin/perangkat-daerah")

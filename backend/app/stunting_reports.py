@@ -34,9 +34,11 @@ from .models import (
     Year,
 )
 from .stunting_catalog import (
+    DEFAULT_MODULE,
     DOCUMENT_CATEGORIES,
     FILE_ROLE_LABELS,
     METRICS_BY_SOURCE,
+    MODULES,
     MONTH_NAMES,
     NUTRITION_DERIVED,
     SEMESTER_SOURCES,
@@ -165,6 +167,7 @@ def file_json(item: StuntingFile, admin: bool = False) -> dict[str, Any]:
     data = {
         "id": item.id,
         "role": item.role,
+        "module": item.module,
         "role_label": FILE_ROLE_LABELS.get(item.role, item.role),
         "category": item.category,
         "category_label": DOCUMENT_CATEGORIES.get(item.category or "", ""),
@@ -176,7 +179,7 @@ def file_json(item: StuntingFile, admin: bool = False) -> dict[str, Any]:
         "download_url": (
             f"/api/admin/stunting/files/{item.id}/download"
             if admin
-            else f"/api/stunting/files/{item.id}/download"
+            else f"/api{MODULES[item.module].public_path}/files/{item.id}/download"
         ),
     }
     if admin:
@@ -479,18 +482,19 @@ def semester_comparison(session, year: int, source: str):
 # ---------------------------------------------------------------------------
 # Anggaran stunting (dari tagging sub kegiatan)
 # ---------------------------------------------------------------------------
-def stunting_tagging_type(session, year: int) -> TaggingType | None:
+def module_tagging_type(session, year: int, module: str = DEFAULT_MODULE) -> TaggingType | None:
+    """Jenis tagging anggaran modul: pilihan admin, atau yang namanya memuat kata kunci modul."""
     configured = session.scalar(
         select(TaggingType)
         .join(StuntingBudgetTagging, StuntingBudgetTagging.tagging_type_id == TaggingType.id)
-        .where(StuntingBudgetTagging.year == year)
+        .where(StuntingBudgetTagging.year == year, StuntingBudgetTagging.module == module)
     )
     if configured is not None:
         return configured
     return session.scalar(
         select(TaggingType)
         .join(Year, Year.id == TaggingType.year_id)
-        .where(Year.name == year, func.lower(TaggingType.name).like("%stunting%"))
+        .where(Year.name == year, func.lower(TaggingType.name).like(f"%{MODULES[module].keyword}%"))
         .order_by(TaggingType.id)
         .limit(1)
     )
@@ -571,7 +575,7 @@ def budget_years(session) -> list[int]:
     return list(session.scalars(select(Year.name).order_by(Year.name.desc())))
 
 
-def budget_report(session, year: int, stage_id: int | None) -> dict[str, Any]:
+def budget_report(session, year: int, stage_id: int | None, module: str = DEFAULT_MODULE) -> dict[str, Any]:
     year_id = session.scalar(select(Year.id).where(Year.name == year))
     if year_id is None:
         raise LookupError(f"Tahun {year} tidak tersedia.")
@@ -580,7 +584,7 @@ def budget_report(session, year: int, stage_id: int | None) -> dict[str, Any]:
         stage_id = stages[0].id if stages else None
     elif stage_id not in {stage.id for stage in stages}:
         raise LookupError("Tahapan tidak tersedia untuk tahun ini.")
-    tagging = stunting_tagging_type(session, year)
+    tagging = module_tagging_type(session, year, module)
     result: dict[str, Any] = {
         "year": year,
         "stages": [{"id": stage.id, "name": stage.name} for stage in stages],
@@ -645,11 +649,11 @@ def budget_report(session, year: int, stage_id: int | None) -> dict[str, Any]:
     return result
 
 
-def budget_series(session) -> list[dict[str, Any]]:
-    """Total anggaran stunting per tahun pada tahapan terbaru masing-masing tahun."""
+def budget_series(session, module: str = DEFAULT_MODULE) -> list[dict[str, Any]]:
+    """Total anggaran modul per tahun pada tahapan terbaru masing-masing tahun."""
     series = []
     for year in sorted(budget_years(session)):
-        report = budget_report(session, year, None)
+        report = budget_report(session, year, None, module)
         if report["tagging"] and report["stage_id"] and report["subactivity_count"]:
             stage_name = next(stage["name"] for stage in report["stages"] if stage["id"] == report["stage_id"])
             series.append({"year": year, "stage": stage_name, "total": report["total"],
@@ -660,21 +664,21 @@ def budget_series(session) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Tahunan & dashboard
 # ---------------------------------------------------------------------------
-def _thematic_item(session):
+def _thematic_item(session, module: str = DEFAULT_MODULE):
     return session.scalar(
         select(IndicatorTaggingType)
         .where(
             IndicatorTaggingType.category == "tematik",
-            func.lower(IndicatorTaggingType.name).like("%stunting%"),
+            func.lower(IndicatorTaggingType.name).like(f"%{MODULES[module].keyword}%"),
         )
         .order_by(IndicatorTaggingType.year_end.desc())
         .limit(1)
     )
 
 
-def thematic_document(session):
-    """Dokumen tematik indikator pembangunan bernama 'Stunting' (bila ada)."""
-    item = _thematic_item(session)
+def thematic_document(session, module: str = DEFAULT_MODULE):
+    """Dokumen tematik Indikator Pembangunan untuk modul (nama memuat kata kunci modul), bila ada."""
+    item = _thematic_item(session, module)
     if item is None:
         return None
     return {"code": item.code, "name": item.name, "year_start": item.year_start, "year_end": item.year_end}
@@ -778,12 +782,12 @@ def annual_recap(session) -> list[dict[str, Any]]:
     return result
 
 
-def latest_public_files(session, limit: int = 5):
+def latest_public_files(session, limit: int = 5, module: str = DEFAULT_MODULE):
     return [
         file_json(item)
         for item in session.scalars(
             select(StuntingFile)
-            .where(StuntingFile.is_public.is_(True), StuntingFile.is_current.is_(True))
+            .where(StuntingFile.is_public.is_(True), StuntingFile.is_current.is_(True), StuntingFile.module == module)
             .order_by(StuntingFile.uploaded_at.desc(), StuntingFile.id.desc())
             .limit(limit)
         )
@@ -847,12 +851,12 @@ def dashboard_summary(session) -> dict[str, Any]:
     }
 
 
-def budget_notice(session, year: int) -> dict[str, Any]:
-    """Status anggaran stunting satu tahun untuk panel Kelengkapan admin."""
+def budget_notice(session, year: int, module: str = DEFAULT_MODULE) -> dict[str, Any]:
+    """Status anggaran modul satu tahun untuk panel Kelengkapan admin."""
     year_id = session.scalar(select(Year.id).where(Year.name == year))
     if year_id is None:
         return {"year": year, "state": "no_budget", "tagging": None, "subactivity_count": 0, "stage": None}
-    report = budget_report(session, year, None)
+    report = budget_report(session, year, None, module)
     stage = next((item["name"] for item in report["stages"] if item["id"] == report["stage_id"]), None)
     if not report["stages"]:
         state = "no_budget"

@@ -1,4 +1,8 @@
-"""Admin modul Stunting: wilayah & alias, impor data bulanan/semesteran, file, pengaturan anggaran."""
+"""Admin data tematik (Stunting, Kemiskinan): wilayah & alias, impor, file, pengaturan anggaran.
+
+Path tetap berprefiks `/api/admin/stunting` (kontrak lama); modul dipilih lewat parameter
+`module` (bawaan `stunting`) pada kelengkapan, file, dan pengaturan anggaran.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +22,10 @@ from ...models import (
     Year,
 )
 from ...stunting_catalog import (
+    DEFAULT_MODULE,
     DOCUMENT_CATEGORIES,
+    MODULES,
+    QUARTER_NAMES,
     MONTH_NAMES,
     SEMESTER_SOURCES,
     SOURCE_LABELS,
@@ -53,8 +60,9 @@ from ...stunting_reports import (
     replace_report_values,
     report_json,
     retire_current_files,
-    stunting_tagging_type,
+    module_tagging_type,
     sync_regions_with_units,
+    thematic_document,
 )
 from ..common import APIError, admin_required, current_admin_id, escape_like, get_session
 from . import admin_blueprint
@@ -114,6 +122,17 @@ def _upload(field: str = "file"):
     if not content:
         raise APIError(400, "File kosong.")
     return upload.filename, content
+
+
+def _module(values) -> str:
+    module = str(values.get("module", "") or DEFAULT_MODULE).strip()
+    if module not in MODULES:
+        raise APIError(400, "Modul tidak valid.")
+    return module
+
+
+def _modules_json():
+    return [{"code": item.code, "name": item.label} for item in MODULES.values()]
 
 
 def _bool(value) -> bool:
@@ -236,6 +255,9 @@ def _files_by_report(session, report_ids):
 @admin_required
 def get_stunting_overview():
     year = _int(request.args.get("year", date.today().year), "Tahun")
+    module = _module(request.args)
+    if module != "stunting":
+        return _thematic_overview(module, year)
     with get_session() as session:
         districts, _, _ = load_regions(session)
         reports = session.scalars(select(StuntingReport).where(StuntingReport.year == year)).all()
@@ -291,6 +313,52 @@ def get_stunting_overview():
                 "sources": [{"code": code, "name": name} for code, name in SOURCE_LABELS.items()],
                 "districts": [region_json(item) for item in districts],
                 "budget": budget_notice(session, year),
+                "module": "stunting",
+                "modules": _modules_json(),
+            }
+        )
+
+
+def _thematic_overview(module: str, year: int):
+    """Kelengkapan modul selain stunting: kisi triwulan, dokumen tematik, dan status anggaran.
+
+    Kemiskinan triwulanan (`poverty_bnba`) menunggu format rekap (P-E2); kisi tetap tampil kosong.
+    """
+    with get_session() as session:
+        reports = session.scalars(
+            select(StuntingReport).where(
+                StuntingReport.year == year,
+                StuntingReport.source == "poverty_bnba",
+                StuntingReport.period_type == "quarter",
+            )
+        ).all()
+        finals = final_report_ids(session, [report.id for report in reports])
+        by_quarter = {report.period: report for report in reports}
+        report_years = set(
+            session.scalars(select(StuntingReport.year).where(StuntingReport.source == "poverty_bnba").distinct())
+        )
+        file_years = set(
+            session.scalars(select(StuntingFile.year).where(StuntingFile.module == module, StuntingFile.year.is_not(None)).distinct())
+        )
+        years = sorted(report_years | file_years | {date.today().year}, reverse=True)
+        quarters = []
+        for number in range(1, 5):
+            report = by_quarter.get(number)
+            data = None
+            if report is not None:
+                data = report_json(report, report.id in finals)
+                data["has_data"] = report.row_count > 0
+            quarters.append({"quarter": number, "label": QUARTER_NAMES[number - 1], "report": data})
+        return jsonify(
+            {
+                "year": year,
+                "years": years,
+                "module": module,
+                "modules": _modules_json(),
+                "quarters": quarters,
+                "quarterly_ready": False,
+                "thematic": thematic_document(session, module),
+                "budget": budget_notice(session, year, module),
             }
         )
 
@@ -460,6 +528,9 @@ def upload_stunting_file():
     role = request.form.get("role", "")
     if role not in {"official_pdf", "document"}:
         raise APIError(400, "Jenis unggahan tidak valid.")
+    module = _module(request.form)
+    if role == "official_pdf" and module != "stunting":
+        raise APIError(400, "PDF resmi periode untuk modul ini belum tersedia; unggah sebagai dokumen.")
     with get_session() as session:
         try:
             if role == "official_pdf":
@@ -502,6 +573,7 @@ def upload_stunting_file():
                 item = store_file(
                     session, content, filename, kind,
                     role="document",
+                    module=module,
                     title=title,
                     category=category,
                     year=year,
@@ -528,7 +600,7 @@ def list_stunting_files():
     offset = _int(request.args.get("offset", "0"), "Offset")
     if limit not in {10, 25, 50, 100} or offset < 0:
         raise APIError(400, "Limit harus 10, 25, 50, atau 100.")
-    filters = []
+    filters = [StuntingFile.module == _module(request.args)]
     if role:
         # Satu jenis atau beberapa dipisah koma (mis. "source_data,official_pdf" untuk arsip laporan).
         roles = {item.strip() for item in role.split(",") if item.strip()}
@@ -625,14 +697,19 @@ def _send(item: StuntingFile):
 @admin_blueprint.get("/admin/stunting/budget-tagging")
 @admin_required
 def get_stunting_budget_tagging():
+    module = _module(request.args)
     with get_session() as session:
         years = []
         for year_name, year_id in session.execute(select(Year.name, Year.id).order_by(Year.name.desc())):
             types = session.execute(
                 select(TaggingType.id, TaggingType.name).where(TaggingType.year_id == year_id).order_by(TaggingType.name)
             ).all()
-            configured = session.scalar(select(StuntingBudgetTagging).where(StuntingBudgetTagging.year == year_name))
-            effective = stunting_tagging_type(session, year_name)
+            configured = session.scalar(
+                select(StuntingBudgetTagging).where(
+                    StuntingBudgetTagging.year == year_name, StuntingBudgetTagging.module == module
+                )
+            )
+            effective = module_tagging_type(session, year_name, module)
             years.append(
                 {
                     "year": year_name,
@@ -641,7 +718,7 @@ def get_stunting_budget_tagging():
                     "effective": {"id": effective.id, "name": effective.name} if effective else None,
                 }
             )
-    return jsonify({"years": years})
+    return jsonify({"module": module, "keyword": MODULES[module].keyword, "years": years})
 
 
 @admin_blueprint.put("/admin/stunting/budget-tagging")
@@ -650,20 +727,23 @@ def set_stunting_budget_tagging():
     payload = request.get_json(silent=True) or {}
     year = _int(payload.get("year"), "Tahun")
     tagging_type_id = payload.get("tagging_type_id")
+    module = _module(payload)
     with get_session() as session, session.begin():
         year_id = session.scalar(select(Year.id).where(Year.name == year))
         if year_id is None:
             raise APIError(404, "Tahun tidak tersedia.")
-        current = session.scalar(select(StuntingBudgetTagging).where(StuntingBudgetTagging.year == year))
+        current = session.scalar(
+            select(StuntingBudgetTagging).where(StuntingBudgetTagging.year == year, StuntingBudgetTagging.module == module)
+        )
         if tagging_type_id in (None, ""):
             if current is not None:
                 session.delete(current)
-            return jsonify({"year": year, "selected_id": None})
+            return jsonify({"module": module, "year": year, "selected_id": None})
         tagging = session.get(TaggingType, _int(tagging_type_id, "Jenis tagging"))
         if tagging is None or tagging.year_id != year_id:
             raise APIError(400, "Jenis tagging tidak ada pada tahun itu.")
         if current is None:
-            session.add(StuntingBudgetTagging(year=year, tagging_type_id=tagging.id))
+            session.add(StuntingBudgetTagging(module=module, year=year, tagging_type_id=tagging.id))
         else:
             current.tagging_type_id = tagging.id
-    return jsonify({"year": year, "selected_id": tagging.id})
+    return jsonify({"module": module, "year": year, "selected_id": tagging.id})

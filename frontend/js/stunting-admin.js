@@ -12,6 +12,20 @@ const DATA_EXTENSIONS = ["xlsx", "mhtml", "mht", "html", "htm"];
 const MAX_PDF_MB = 20;
 const FILE_PAGE_SIZE = 25;
 
+// Modul dari path: /admin/tematik/kemiskinan → poverty; /admin/stunting, /admin/tematik(/stunting) → stunting.
+const MODULE_INFO = {
+  stunting: { label: "Stunting", path: "/admin/tematik/stunting", publicPath: "/stunting", keyword: "stunting" },
+  poverty: { label: "Kemiskinan", path: "/admin/tematik/kemiskinan", publicPath: "", keyword: "miskin" },
+};
+const MODULE = window.location.pathname.replace(/\/+$/, "") === MODULE_INFO.poverty.path ? "poverty" : "stunting";
+const INFO = MODULE_INFO[MODULE];
+const LABEL = INFO.label.toLowerCase();
+
+function sectionAvailable(name) {
+  const section = $(`#section-${name}`);
+  return Boolean(section) && (!section.dataset.modules || section.dataset.modules.split(" ").includes(MODULE));
+}
+
 const state = {
   csrfToken: "", overview: null, checkedFile: null, districts: [], sources: [], villages: [],
   uploadMode: "data", preset: null, detectToken: 0,
@@ -37,7 +51,7 @@ function linkButton(label, onClick, danger = false) {
 
 function showSection(name) {
   const wanted = SECTION_ALIASES[name] || name;
-  const mode = SECTIONS.includes(wanted) ? wanted : "overview";
+  const mode = SECTIONS.includes(wanted) && sectionAvailable(wanted) ? wanted : "overview";
   $("#stunting-mode").value = mode;
   for (const section of SECTIONS) $(`#section-${section}`).hidden = section !== mode;
   window.history.replaceState(null, "", `#${mode}`);
@@ -159,10 +173,10 @@ function reportCell(report, onUpload, onPdf) {
 }
 
 const BUDGET_NOTICES = {
-  no_budget: (item) => `Belum ada data APBD tahun ${item.year}, jadi halaman Anggaran stunting masih kosong.`,
-  no_tagging_type: (item) => `Belum ada jenis tagging Stunting tahun ${item.year}. Buat jenis tagging yang namanya memuat "stunting" atau pilih di bagian Pengaturan anggaran.`,
+  no_budget: (item) => `Belum ada data APBD tahun ${item.year}, jadi halaman Anggaran ${LABEL} masih kosong.`,
+  no_tagging_type: (item) => `Belum ada jenis tagging ${INFO.label} tahun ${item.year}. Buat jenis tagging yang namanya memuat "${INFO.keyword}" atau pilih di bagian Pengaturan anggaran.`,
   no_tagged_subactivity: (item) => `Jenis tagging "${item.tagging.name}" sudah ada, tetapi belum ada sub kegiatan yang ditandai pada ${item.stage}. Isi di Tagging Sub Kegiatan agar halaman Anggaran berisi.`,
-  ok: (item) => `Anggaran stunting ${item.year}: ${S.num(item.subactivity_count)} sub kegiatan, ${S.rupiah(item.total, true)} (${item.stage}, tagging "${item.tagging.name}").`,
+  ok: (item) => `Anggaran ${LABEL} ${item.year}: ${S.num(item.subactivity_count)} sub kegiatan, ${S.rupiah(item.total, true)} (${item.stage}, tagging "${item.tagging.name}").`,
 };
 
 function renderBudgetNotice(item) {
@@ -185,10 +199,31 @@ function renderBudgetNotice(item) {
   box.replaceChildren(notice);
 }
 
+function renderPovertyOverview(data) {
+  const thematic = data.thematic;
+  const note = $("#overview-thematic");
+  note.replaceChildren(thematic
+    ? `Capaian tahunan diambil dari dokumen tematik "${thematic.name}" (${thematic.year_start}–${thematic.year_end}) di Indikator Pembangunan. `
+    : "Belum ada dokumen tematik Kemiskinan di Indikator Pembangunan; indikator tahunan disiapkan pada tahap berikutnya. ");
+  const link = S.el("a", "", "Buka Indikator Pembangunan →");
+  link.href = "/admin/indikator-pembangunan";
+  note.append(link);
+  $("#overview-quarters").replaceChildren(...data.quarters.map((item) => {
+    const cell = S.el("div", `stunting-month${item.report?.has_data ? "" : " is-empty"}`);
+    cell.append(S.el("strong", "", item.label));
+    cell.append(S.el("span", "", item.report?.has_data ? "Data ada" : "Belum ada data"));
+    return cell;
+  }));
+}
+
 function renderOverview() {
   const data = state.overview;
   const year = data.year;
   renderBudgetNotice(data.budget);
+  if (MODULE !== "stunting") {
+    renderPovertyOverview(data);
+    return;
+  }
   $("#overview-months").replaceChildren(...data.months.map((item) => {
     const report = item.report;
     const cell = S.el("div", `stunting-month${report?.has_data ? "" : " is-empty"}`);
@@ -234,7 +269,7 @@ function renderOverview() {
 async function loadOverview() {
   const year = $("#overview-year").value || new Date().getFullYear();
   try {
-    state.overview = await fetchJson(`/api/admin/stunting/overview?year=${year}`);
+    state.overview = await fetchJson(`/api/admin/stunting/overview?year=${year}&module=${MODULE}`);
     const select = $("#overview-year");
     select.replaceChildren(...state.overview.years.map((item) => S.option(item, item, item === state.overview.year)));
     renderOverview();
@@ -485,6 +520,7 @@ async function sendDocument(form) {
   const body = new FormData();
   body.append("file", $("#document-file").files[0]);
   body.append("role", "document");
+  body.append("module", MODULE);
   body.append("title", $("#document-title-input").value);
   body.append("category", $("#document-category").value);
   body.append("year", $("#document-year").value);
@@ -555,7 +591,7 @@ function createFileList(prefix, role, emptyText) {
   }
 
   list.load = async () => {
-    const query = new URLSearchParams({ role, limit: String(FILE_PAGE_SIZE), offset: String(list.offset) });
+    const query = new URLSearchParams({ module: MODULE, role, limit: String(FILE_PAGE_SIZE), offset: String(list.offset) });
     if (node("current").checked) query.set("current", "1");
     if (node("search").value.trim()) query.set("q", node("search").value.trim());
     try {
@@ -634,18 +670,19 @@ async function loadRegions() {
 // ---------------------------------------------------------------------------
 async function loadBudget() {
   try {
-    const data = await fetchJson("/api/admin/stunting/budget-tagging");
+    const data = await fetchJson(`/api/admin/stunting/budget-tagging?module=${MODULE}`);
+    $("#budget-help").textContent = `Halaman publik Anggaran ${LABEL} memakai jenis tagging sub kegiatan ini per tahun. Bila "Otomatis", dipakai jenis tagging yang namanya memuat kata "${data.keyword}".`;
     $("#budget-body").replaceChildren(...data.years.map((item) => {
       const row = S.el("tr");
       const select = S.el("select", "select-control");
-      select.setAttribute("aria-label", `Jenis tagging stunting tahun ${item.year}`);
-      select.append(S.option("", "Otomatis (nama memuat \"stunting\")", item.selected_id == null),
+      select.setAttribute("aria-label", `Jenis tagging ${LABEL} tahun ${item.year}`);
+      select.append(S.option("", `Otomatis (nama memuat "${data.keyword}")`, item.selected_id == null),
         ...item.tagging_types.map((type) => S.option(type.id, type.name, type.id === item.selected_id)));
       select.addEventListener("change", async () => {
         try {
           await fetchJson("/api/admin/stunting/budget-tagging", {
             method: "PUT",
-            body: JSON.stringify({ year: item.year, tagging_type_id: select.value || null }),
+            body: JSON.stringify({ module: MODULE, year: item.year, tagging_type_id: select.value || null }),
           });
           setStatus(`Pengaturan anggaran ${item.year} disimpan.`, "success");
           await loadBudget();
@@ -676,12 +713,14 @@ async function initialize() {
       return;
     }
     $("#admin-identity").textContent = `Login sebagai ${auth.username}`;
-    state.overview = await fetchJson(`/api/admin/stunting/overview?year=${new Date().getFullYear()}`);
-    state.districts = state.overview.districts;
-    state.villages = (await fetchJson("/api/admin/stunting/regions")).villages;
-    state.sources = state.overview.sources;
+    state.overview = await fetchJson(`/api/admin/stunting/overview?year=${new Date().getFullYear()}&module=${MODULE}`);
     $("#overview-year").replaceChildren(...state.overview.years.map((item) => S.option(item, item, item === state.overview.year)));
-    setupPeriodForm("upload");
+    if (MODULE === "stunting") {
+      state.districts = state.overview.districts;
+      state.villages = (await fetchJson("/api/admin/stunting/regions")).villages;
+      state.sources = state.overview.sources;
+      setupPeriodForm("upload");
+    }
     setStatus("");
     showSection(window.location.hash.slice(1));
   } catch (error) {
@@ -689,6 +728,27 @@ async function initialize() {
   }
 }
 
+function applyModule() {
+  document.title = `Data ${INFO.label} | PPM Tools`;
+  $("#module-heading").textContent = `Data ${INFO.label}`;
+  $("#module-select").value = MODULE;
+  const publicLink = $("#public-link");
+  publicLink.hidden = !INFO.publicPath;
+  if (INFO.publicPath) publicLink.href = INFO.publicPath;
+  for (const option of $("#stunting-mode").options) {
+    const modules = option.dataset.modules;
+    option.hidden = option.disabled = Boolean(modules) && !modules.split(" ").includes(MODULE);
+  }
+  $("#overview-stunting").hidden = MODULE !== "stunting";
+  $("#overview-poverty").hidden = MODULE === "stunting";
+}
+
+applyModule();
+$("#module-select").addEventListener("change", () => {
+  const target = MODULE_INFO[$("#module-select").value];
+  // Halaman dimuat ulang agar menu samping menandai modul yang benar; bagian yang sama dipertahankan.
+  if (target) window.location.assign(`${target.path}${window.location.hash}`);
+});
 $("#stunting-mode").addEventListener("change", () => showSection($("#stunting-mode").value));
 $("#overview-year").addEventListener("change", () => void loadOverview());
 $("#upload-form").addEventListener("submit", (event) => {

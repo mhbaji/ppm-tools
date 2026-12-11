@@ -76,6 +76,7 @@ def store_file(
     *,
     role: str,
     title: str,
+    module: str = "stunting",
     year: int | None,
     report_id: int | None = None,
     category: str | None = None,
@@ -100,6 +101,7 @@ def store_file(
     item = StuntingFile(
         report_id=report_id,
         role=role,
+        module=module,
         category=category,
         title=title,
         year=year,

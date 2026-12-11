@@ -111,3 +111,90 @@ def test_v7_adds_stunting_region_unit_code(tmp_path):
         assert connection.execute("SELECT count(*) FROM stunting_regions").fetchone()[0] == count == 31
     assert "unit_code" in columns
     assert get_schema_version(path) == LATEST_SCHEMA_VERSION
+
+
+V7_REPORTS = """CREATE TABLE stunting_reports (
+    id INTEGER NOT NULL, source TEXT NOT NULL, period_type TEXT NOT NULL, year INTEGER NOT NULL,
+    period INTEGER NOT NULL, scope_region_id INTEGER, source_title TEXT, data_pulled_at DATETIME,
+    row_count INTEGER DEFAULT 0 NOT NULL, note TEXT, created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL, PRIMARY KEY (id),
+    CONSTRAINT ck_stunting_reports_source CHECK (source IN ('nutrition_monthly', 'bangda_targets', 'bangda_support', 'bangda_services')),
+    CONSTRAINT ck_stunting_reports_period_type CHECK (period_type IN ('month', 'semester')),
+    CONSTRAINT ck_stunting_reports_period CHECK ((period_type = 'month' AND period BETWEEN 1 AND 12) OR (period_type = 'semester' AND period BETWEEN 1 AND 2)),
+    FOREIGN KEY(scope_region_id) REFERENCES stunting_regions (id) ON DELETE RESTRICT)"""
+
+
+V7_FILES = """CREATE TABLE stunting_files (
+    id INTEGER NOT NULL, report_id INTEGER, role TEXT NOT NULL, category TEXT, title TEXT NOT NULL,
+    year INTEGER, original_filename TEXT NOT NULL, stored_path TEXT NOT NULL, mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, is_public BOOLEAN DEFAULT 0 NOT NULL,
+    is_current BOOLEAN DEFAULT 1 NOT NULL, uploaded_by INTEGER, uploaded_at DATETIME NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_stunting_files_role CHECK (role IN ('source_data', 'official_pdf', 'document')),
+    FOREIGN KEY(report_id) REFERENCES stunting_reports (id) ON DELETE CASCADE, UNIQUE (stored_path),
+    FOREIGN KEY(uploaded_by) REFERENCES admin_users (id) ON DELETE SET NULL)"""
+
+
+def make_v7_thematic(path):
+    """DB bentuk v7: tabel tematik lama berisi laporan, angka, file, dan pengaturan anggaran."""
+    boot(path)
+    with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE stunting_reports")
+        connection.execute(V7_REPORTS)
+        connection.execute(
+            "CREATE UNIQUE INDEX uq_stunting_reports_scope ON stunting_reports "
+            "(source, year, period, coalesce(scope_region_id, 0))"
+        )
+        connection.execute("DROP TABLE stunting_files")
+        connection.execute(V7_FILES)
+        connection.execute("DROP TABLE stunting_budget_taggings")
+        connection.execute(
+            "CREATE TABLE stunting_budget_taggings (id INTEGER NOT NULL, year INTEGER NOT NULL, "
+            "tagging_type_id INTEGER NOT NULL, PRIMARY KEY (id), UNIQUE (year), "
+            "FOREIGN KEY(tagging_type_id) REFERENCES tagging_types (id) ON DELETE CASCADE)"
+        )
+        connection.execute(
+            "INSERT INTO stunting_reports (id, source, period_type, year, period, created_at, updated_at) "
+            "VALUES (5, 'nutrition_monthly', 'month', 2026, 2, '2026-03-01', '2026-03-01')"
+        )
+        village = connection.execute("SELECT id FROM stunting_regions WHERE level = 'village' LIMIT 1").fetchone()[0]
+        connection.execute(
+            "INSERT INTO stunting_values (report_id, region_id, metric_code, value) VALUES (5, ?, 'measured', 10)",
+            (village,),
+        )
+        connection.execute(
+            "INSERT INTO stunting_files (report_id, role, title, original_filename, stored_path, mime_type, "
+            "size_bytes, sha256, uploaded_at) VALUES (5, 'official_pdf', 'Feb', 'a.pdf', '2026/a.pdf', "
+            "'application/pdf', 1, 'x', '2026-03-01')"
+        )
+        connection.execute("UPDATE schema_version SET version = 7")
+
+
+def test_v8_makes_thematic_tables_multi_module(tmp_path):
+    path = tmp_path / "v7.sqlite3"
+    make_v7_thematic(path)
+    boot(path)
+    assert get_schema_version(path) == LATEST_SCHEMA_VERSION
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        assert connection.execute("SELECT count(*) FROM stunting_values WHERE report_id = 5").fetchone()[0] == 1
+        assert connection.execute("SELECT module FROM stunting_files").fetchall() == [("stunting",)]
+        assert "uq_stunting_reports_scope" in {row[1] for row in connection.execute('PRAGMA index_list("stunting_reports")')}
+        # Periode triwulan dan sumber kemiskinan kini diterima.
+        connection.execute(
+            "INSERT INTO stunting_reports (source, period_type, year, period, created_at, updated_at) "
+            "VALUES ('poverty_bnba', 'quarter', 2026, 4, '2026-12-01', '2026-12-01')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO stunting_reports (source, period_type, year, period, created_at, updated_at) "
+                "VALUES ('poverty_bnba', 'quarter', 2026, 5, '2026-12-01', '2026-12-01')"
+            )
+        # Pengaturan anggaran unik per (modul, tahun); CASCADE dari laporan ke angka & file tetap jalan.
+        tagging = connection.execute("SELECT id FROM tagging_types LIMIT 1").fetchone()
+        if tagging:
+            connection.execute("INSERT INTO stunting_budget_taggings (module, year, tagging_type_id) VALUES ('stunting', 2026, ?)", tagging)
+            connection.execute("INSERT INTO stunting_budget_taggings (module, year, tagging_type_id) VALUES ('poverty', 2026, ?)", tagging)
+        connection.execute("DELETE FROM stunting_reports WHERE id = 5")
+        assert connection.execute("SELECT count(*) FROM stunting_values").fetchone()[0] == 0
+        assert connection.execute("SELECT count(*) FROM stunting_files").fetchone()[0] == 0

@@ -251,7 +251,7 @@ def get_stunting_files():
         statement = (
             select(StuntingFile, StuntingReport.source)
             .outerjoin(StuntingReport, StuntingReport.id == StuntingFile.report_id)
-            .where(StuntingFile.is_public.is_(True), StuntingFile.is_current.is_(True))
+            .where(StuntingFile.is_public.is_(True), StuntingFile.is_current.is_(True), StuntingFile.module == "stunting")
         )
         if year:
             statement = statement.where(StuntingFile.year == year)
@@ -272,7 +272,9 @@ def get_stunting_files():
             {
                 value
                 for value in session.scalars(
-                    select(StuntingFile.year).where(StuntingFile.is_public.is_(True), StuntingFile.is_current.is_(True))
+                    select(StuntingFile.year).where(
+                        StuntingFile.is_public.is_(True), StuntingFile.is_current.is_(True), StuntingFile.module == "stunting"
+                    )
                 )
                 if value
             },
@@ -300,7 +302,7 @@ def download_stunting_file(file_id: int):
         return too_many_requests("Terlalu banyak unduhan. Coba lagi nanti.", retry_after)
     with get_session() as session:
         item = session.get(StuntingFile, file_id)
-        if item is None or not item.is_public or not item.is_current:
+        if item is None or not item.is_public or not item.is_current or item.module != "stunting":
             raise APIError(404, "File tidak ditemukan.")
         response = send_stored_file(item)
     if response is None:

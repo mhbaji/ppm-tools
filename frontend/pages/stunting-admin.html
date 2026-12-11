@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Pengelolaan data stunting oleh administrator.">
-    <title>Data Stunting | PPM Tools</title>
+    <meta name="description" content="Pengelolaan data tematik (stunting, kemiskinan) oleh administrator.">
+    <title>Data Tematik | PPM Tools</title>
     <link rel="stylesheet" href="/css/tokens.css">
     <link rel="stylesheet" href="/css/apbd.css">
     <link rel="stylesheet" href="/css/admin.css">
@@ -18,18 +18,23 @@
     <main class="admin-main">
       <header class="admin-heading">
         <div>
-          <p class="eyebrow">STUNTING</p>
-          <h1>Data Stunting</h1>
+          <p class="eyebrow">DATA TEMATIK</p>
+          <h1 id="module-heading">Data Stunting</h1>
           <p id="admin-identity" class="helper-text"></p>
         </div>
-        <a class="button button-secondary" href="/stunting" target="_blank" rel="noopener">Lihat halaman publik</a>
+        <a id="public-link" class="button button-secondary" href="/stunting" target="_blank" rel="noopener">Lihat halaman publik</a>
       </header>
 
-      <div class="link-hub-mode">
+      <div class="link-hub-mode thematic-pickers">
+        <label class="field-label" for="module-select">Modul</label>
+        <select id="module-select" class="select-control">
+          <option value="stunting">Stunting</option>
+          <option value="poverty">Kemiskinan</option>
+        </select>
         <label class="field-label" for="stunting-mode">Pilih bagian</label>
         <select id="stunting-mode" class="select-control">
           <option value="overview">Kelengkapan data</option>
-          <option value="upload">Unggah data dan PDF resmi</option>
+          <option value="upload" data-modules="stunting">Unggah data dan PDF resmi</option>
           <option value="document">Dokumen pendukung</option>
           <option value="regions">Wilayah</option>
           <option value="budget">Pengaturan anggaran</option>
@@ -43,15 +48,24 @@
           <label class="field-label">Tahun <select id="overview-year" class="select-control"></select></label>
         </div>
         <div id="overview-budget"></div>
+        <div id="overview-stunting">
         <h3>Bulanan: status gizi baduta</h3>
         <p class="helper-text">Tiap bulan butuh Excel (angka untuk dashboard) dan PDF bertanda tangan (dokumen resmi). Tanpa PDF, angka tampil berlabel "data sementara".</p>
         <div id="overview-months" class="stunting-month-grid"></div>
         <h3 class="stunting-stack">Semesteran: Aksi Konvergensi (Bangda)</h3>
         <p class="helper-text">Unggah per kecamatan (sesuai akun e-Monev) atau satu file untuk seluruh kota, jangan keduanya.</p>
         <div id="overview-semesters"></div>
+        </div>
+        <div id="overview-poverty" hidden>
+          <h3>Tahunan: indikator kemiskinan</h3>
+          <p id="overview-thematic" class="helper-text"></p>
+          <h3 class="stunting-stack">Triwulanan: rekap BNBA per kelurahan</h3>
+          <p class="helper-text">Unggah rekap triwulanan menyusul setelah format Excel rekap per kelurahan diterima. Data BNBA (nama/NIK) tidak diunggah.</p>
+          <div id="overview-quarters" class="stunting-month-grid"></div>
+        </div>
       </section>
 
-      <section id="section-upload" class="panel" aria-labelledby="upload-title" hidden>
+      <section id="section-upload" class="panel" data-modules="stunting" aria-labelledby="upload-title" hidden>
         <h2 id="upload-title">Unggah data dan PDF resmi</h2>
         <p class="helper-text">Pilih satu file: rekap status gizi bulanan dari Dinkes (<strong>.xlsx</strong>; file .xls simpan ulang sebagai .xlsx), form e-Monev Bangda (<strong>.xlsx</strong> atau halaman simpanan <strong>.mhtml</strong>), atau <strong>PDF</strong> bertanda tangan (maks. 20 MB). Jenis data dan periode dikenali dari file bila memungkinkan; pastikan isinya benar. File data: klik <strong>Periksa</strong> dulu, tidak ada yang berubah sampai Anda klik <strong>Terapkan</strong>. PDF: klik <strong>Unggah PDF resmi</strong> untuk periode yang dipilih; PDF menjadikan data berstatus final. Unggah ulang periode yang sama mengganti isinya; file lama disimpan sebagai riwayat privat.</p>
         <form id="upload-form" class="stunting-form stunting-stack">
@@ -86,7 +100,7 @@
 
       <section id="section-document" class="panel" aria-labelledby="document-title" hidden>
         <h2 id="document-title">Dokumen pendukung</h2>
-        <p class="helper-text">Dokumen lain untuk halaman Data Dukung: regulasi (Perwal, SK TPPS), laporan, atau data. PDF, Excel (.xlsx), atau Word (.docx), maks. 5 MB.</p>
+        <p class="helper-text">Dokumen lain untuk halaman Data Dukung modul ini: regulasi (Perwal, SK tim), laporan, atau data. PDF, Excel (.xlsx), atau Word (.docx), maks. 5 MB.</p>
         <form id="document-form" class="stunting-form stunting-stack">
           <label class="field-label is-wide">Judul<input id="document-title-input" class="text-control" maxlength="200" required></label>
           <label class="field-label">Kategori<select id="document-category" class="select-control">
@@ -126,8 +140,8 @@
       </section>
 
       <section id="section-budget" class="panel" aria-labelledby="budget-title" hidden>
-        <h2 id="budget-title">Pengaturan anggaran stunting</h2>
-        <p class="helper-text">Halaman publik Anggaran memakai jenis tagging sub kegiatan ini per tahun. Bila "Otomatis", dipakai jenis tagging yang namanya memuat kata "stunting".</p>
+        <h2 id="budget-title">Pengaturan anggaran</h2>
+        <p id="budget-help" class="helper-text">Halaman publik Anggaran memakai jenis tagging sub kegiatan ini per tahun.</p>
         <div class="stunting-table-scroll stunting-stack"><table class="stunting-table">
           <thead><tr><th>Tahun</th><th>Jenis tagging</th><th>Yang berlaku</th></tr></thead>
           <tbody id="budget-body"></tbody>

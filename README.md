@@ -72,11 +72,17 @@ Halaman baru: `/rincian-program` (tabel rincian anggaran yang dulu ada di Dashbo
 2. Deploy kode dan restart Gunicorn. Enam tabel `stunting_*` dibuat otomatis; master 4 kecamatan dan 27 kelurahan beserta puskesmasnya diisi sekali saat tabel masih kosong.
 3. Pastikan user layanan bisa menulis folder file stunting (bawaan `data/stunting_files/`, atau set `APBD_STUNTING_FILE_DIR`). **Folder ini wajib ikut dibackup** bersama database: DB hanya menyimpan path file Excel/PDF/dokumen.
 4. Bila memakai Nginx di depan Gunicorn, naikkan `client_max_body_size` ke minimal 21m agar PDF resmi 20 MB bisa diunggah.
-5. Buka **Admin → Data Stunting → Wilayah dan alias**, klik **Cocokkan dengan Perangkat Daerah**, lalu **Terapkan** agar 27 kelurahan dan 4 kecamatan terhubung ke sub unit Perangkat Daerah (migrasi v7 menambah kolom `unit_code` saat start).
-6. Isi data lewat **Admin → Data Stunting**: unggah Excel bulanan (`.xlsx`; file `.xls` dari Dinkes disimpan ulang sebagai `.xlsx`), lalu PDF bertanda tangan bulan yang sama. Data semesteran Bangda bisa diunggah per kecamatan (Excel atau halaman tersimpan `.mhtml`).
-7. Untuk halaman Anggaran, tandai sub kegiatan dengan jenis tagging yang namanya memuat "stunting" (atau pilih jenis tagging di Admin → Data Stunting → Pengaturan anggaran). Rekap tahunan dari survei dapat diisi sebagai dokumen tematik "Stunting" di Indikator Pembangunan.
+5. Daftar wilayah (4 kecamatan, 27 kelurahan, puskesmas) bisa dilihat di **Admin → Data Tematik → Wilayah** (baca saja). Nama kelurahan yang ditulis berbeda di file dikenali lewat alias dari hasil Periksa.
+6. Isi data lewat **Admin → Data Tematik → Stunting**: unggah Excel bulanan (`.xlsx`; file `.xls` dari Dinkes disimpan ulang sebagai `.xlsx`), lalu PDF bertanda tangan bulan yang sama. Data semesteran Bangda bisa diunggah per kecamatan (Excel atau halaman tersimpan `.mhtml`).
+7. Untuk halaman Anggaran, tandai sub kegiatan dengan jenis tagging yang namanya memuat "stunting" (atau pilih jenis tagging di Admin → Data Tematik → Stunting → Pengaturan anggaran). Rekap tahunan dari survei dapat diisi sebagai dokumen tematik "Stunting" di Indikator Pembangunan.
 
 Halaman baru: `/stunting`, `/stunting/statistik`, `/stunting/anggaran`, `/stunting/data-dukung`, dan `/admin/stunting`.
+
+### Deploy data tematik multi-modul (skema v8)
+
+1. Backup database **dan** folder file stunting (perintah di atas). Tidak ada dependensi baru.
+2. Deploy kode dan restart Gunicorn. Migrasi v8 berjalan sekali saat start (log: `Skema database diperbarui dari versi 7 ke 8.`): tabel `stunting_reports` dan `stunting_budget_taggings` disalin ulang (menerima periode triwulan dan sumber kemiskinan, pengaturan anggaran per modul), `stunting_files` mendapat kolom `module`. Data lama tetap dan otomatis tercatat sebagai modul Stunting.
+3. Admin: **Data Tematik → Stunting** (`/admin/tematik/stunting`, URL lama `/admin/stunting` tetap jalan) dan **Data Tematik → Kemiskinan** (`/admin/tematik/kemiskinan`). Anggaran kemiskinan otomatis memakai jenis tagging yang namanya memuat "miskin", atau pilih di Pengaturan anggaran modul Kemiskinan.
 
 ### Variabel lingkungan
 

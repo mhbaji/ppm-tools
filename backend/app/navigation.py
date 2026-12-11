@@ -64,7 +64,8 @@ ADMIN_MENU: tuple[Group, ...] = (
         Link("Indikator Pembangunan", "/admin/indikator-pembangunan"),
     )),
     Group("Data Tematik", "tematik", (
-        Link("Stunting", "/admin/stunting"),
+        Link("Stunting", "/admin/tematik/stunting", also=("/admin/stunting", "/admin/tematik")),
+        Link("Kemiskinan", "/admin/tematik/kemiskinan"),
     )),
     Group("Pengaturan", "pengaturan", (
         Link("Tahapan dan Jenis Tagging", "/admin/tahapan", also=("/admin/tagging-types",)),

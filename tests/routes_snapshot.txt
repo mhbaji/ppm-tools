@@ -11,12 +11,15 @@
 /admin/satuan GET pages.admin_master_catalog_page
 /admin/shortlinks GET pages.admin_shortlinks_page
 /admin/statistics GET pages.admin_statistics_page
-/admin/stunting GET pages.admin_stunting_page
+/admin/stunting GET pages.admin_thematic_page
 /admin/sub-kegiatan GET pages.admin_subactivity_page
 /admin/tagging-sub-kegiatan GET pages.tagging_subactivity_page
 /admin/tagging-types GET pages.admin_tagging_types_page
 /admin/tahapan GET pages.admin_stage_page
 /admin/tautan GET pages.admin_link_directory_page
+/admin/tematik GET pages.admin_thematic_page
+/admin/tematik/kemiskinan GET pages.admin_thematic_page
+/admin/tematik/stunting GET pages.admin_thematic_page
 /api/admin/catalog/<catalog> GET admin_api.get_admin_catalog
 /api/admin/catalog/<catalog> POST admin_api.create_admin_catalog_item
 /api/admin/catalog/<catalog>/<int:item_id> DELETE admin_api.delete_admin_catalog_item

@@ -934,10 +934,101 @@ def migrate_v7(connection: sqlite3.Connection) -> None:
         connection.execute("ALTER TABLE stunting_regions ADD COLUMN unit_code TEXT")
 
 
+# Skema tabel tematik pada v8 (dibekukan di sini; model boleh berubah di versi berikutnya).
+_V8_REPORTS_SQL = """
+CREATE TABLE stunting_reports_v8 (
+    id INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    period_type TEXT NOT NULL,
+    year INTEGER NOT NULL,
+    period INTEGER NOT NULL,
+    scope_region_id INTEGER,
+    source_title TEXT,
+    data_pulled_at DATETIME,
+    row_count INTEGER DEFAULT 0 NOT NULL,
+    note TEXT,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_stunting_reports_source CHECK (source IN ('nutrition_monthly', 'bangda_targets', 'bangda_support', 'bangda_services', 'poverty_bnba')),
+    CONSTRAINT ck_stunting_reports_period_type CHECK (period_type IN ('month', 'quarter', 'semester')),
+    CONSTRAINT ck_stunting_reports_period CHECK ((period_type = 'month' AND period BETWEEN 1 AND 12) OR (period_type = 'quarter' AND period BETWEEN 1 AND 4) OR (period_type = 'semester' AND period BETWEEN 1 AND 2)),
+    FOREIGN KEY(scope_region_id) REFERENCES stunting_regions (id) ON DELETE RESTRICT
+)"""
+_V8_REPORT_COLUMNS = (
+    "id, source, period_type, year, period, scope_region_id, source_title, "
+    "data_pulled_at, row_count, note, created_at, updated_at"
+)
+_V8_BUDGET_SQL = """
+CREATE TABLE stunting_budget_taggings_v8 (
+    id INTEGER NOT NULL,
+    module TEXT DEFAULT 'stunting' NOT NULL,
+    year INTEGER NOT NULL,
+    tagging_type_id INTEGER NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uq_stunting_budget_taggings_module_year UNIQUE (module, year),
+    CONSTRAINT ck_stunting_budget_taggings_module CHECK (module IN ('stunting', 'poverty')),
+    FOREIGN KEY(tagging_type_id) REFERENCES tagging_types (id) ON DELETE CASCADE
+)"""
+
+
+def _rebuild_table(connection: sqlite3.Connection, table: str, create_sql: str,
+                   columns: str, select_columns: str | None = None) -> None:
+    """Ganti tabel lewat salin-ulang (cara SQLite mengubah CHECK/UNIQUE).
+
+    Koneksi migrasi tidak menyalakan foreign_keys, jadi DROP tabel induk tidak memicu
+    CASCADE ke `stunting_values`/`stunting_files`; referensi mereka memakai nama tabel
+    dan tetap sah setelah tabel baru diberi nama lama.
+    """
+    if connection.execute("PRAGMA foreign_keys").fetchone()[0]:
+        raise RuntimeError("Migrasi v8 harus berjalan dengan foreign_keys mati.")
+    connection.execute(create_sql)
+    connection.execute(
+        f"INSERT INTO {table}_v8 ({columns}) SELECT {select_columns or columns} FROM {table}"
+    )
+    connection.execute(f"DROP TABLE {table}")
+    connection.execute(f"ALTER TABLE {table}_v8 RENAME TO {table}")
+
+
+def _table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
+    return {row[1] for row in connection.execute(f'PRAGMA table_info("{table}")')}
+
+
+def migrate_v8(connection: sqlite3.Connection) -> None:
+    """Data tematik multi-modul (Stunting, Kemiskinan).
+
+    - `stunting_reports`: sumber `poverty_bnba` dan periode `quarter` (1–4).
+    - `stunting_files.module` (bawaan 'stunting').
+    - `stunting_budget_taggings.module`, unik per (module, year).
+    DB tanpa tabel stunting dilewati; `create_all` membuatnya lengkap.
+    """
+    if not _has_table(connection, "stunting_reports"):
+        return
+    _rebuild_table(connection, "stunting_reports", _V8_REPORTS_SQL, _V8_REPORT_COLUMNS)
+    connection.execute(
+        "CREATE UNIQUE INDEX uq_stunting_reports_scope ON stunting_reports "
+        "(source, year, period, coalesce(scope_region_id, 0))"
+    )
+    if "module" not in _table_columns(connection, "stunting_files"):
+        connection.execute(
+            "ALTER TABLE stunting_files ADD COLUMN module TEXT DEFAULT 'stunting' NOT NULL "
+            "CONSTRAINT ck_stunting_files_module CHECK (module IN ('stunting', 'poverty'))"
+        )
+    if "module" not in _table_columns(connection, "stunting_budget_taggings"):
+        _rebuild_table(
+            connection, "stunting_budget_taggings", _V8_BUDGET_SQL,
+            "id, module, year, tagging_type_id", "id, 'stunting', year, tagging_type_id",
+        )
+    problems = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if problems:
+        raise RuntimeError(f"Migrasi v8: referensi rusak {problems[:5]}")
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
     (6, migrate_v6),
     (7, migrate_v7),
+    (8, migrate_v8),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

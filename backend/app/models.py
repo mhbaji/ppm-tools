@@ -777,8 +777,11 @@ def full_budget_detail_statement() -> Any:
 
 
 # ---------------------------------------------------------------------------
-# Modul Stunting (dev-stunting)
+# Modul data tematik (Stunting, Kemiskinan). Nama tabel tetap `stunting_*` (K7);
+# modul dibedakan lewat sumber laporan dan kolom `module`.
 # ---------------------------------------------------------------------------
+
+THEMATIC_MODULES = ("stunting", "poverty")
 
 STUNTING_REGION_LEVELS = ("district", "village")
 STUNTING_SOURCES = (
@@ -786,8 +789,9 @@ STUNTING_SOURCES = (
     "bangda_targets",
     "bangda_support",
     "bangda_services",
+    "poverty_bnba",  # rekap BNBA kemiskinan per kelurahan (triwulanan; parser menyusul P-E2)
 )
-STUNTING_PERIOD_TYPES = ("month", "semester")
+STUNTING_PERIOD_TYPES = ("month", "quarter", "semester")
 STUNTING_FILE_ROLES = ("source_data", "official_pdf", "document")
 
 
@@ -851,6 +855,7 @@ class StuntingReport(Base):
         ),
         CheckConstraint(
             "(period_type = 'month' AND period BETWEEN 1 AND 12)"
+            " OR (period_type = 'quarter' AND period BETWEEN 1 AND 4)"
             " OR (period_type = 'semester' AND period BETWEEN 1 AND 2)",
             name="ck_stunting_reports_period",
         ),
@@ -925,6 +930,9 @@ class StuntingFile(Base):
         CheckConstraint(
             _in_values("role", STUNTING_FILE_ROLES), name="ck_stunting_files_role"
         ),
+        CheckConstraint(
+            _in_values("module", THEMATIC_MODULES), name="ck_stunting_files_module"
+        ),
         Index("ix_stunting_files_report", "report_id"),
     )
 
@@ -933,6 +941,10 @@ class StuntingFile(Base):
         ForeignKey("stunting_reports.id", ondelete="CASCADE")
     )
     role: Mapped[str] = mapped_column(Text, nullable=False)
+    # Modul pemilik file (arsip & Data Dukung terpisah per modul).
+    module: Mapped[str] = mapped_column(
+        Text, nullable=False, default="stunting", server_default=text("'stunting'")
+    )
     category: Mapped[str | None] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     year: Mapped[int | None] = mapped_column(Integer)
@@ -959,12 +971,21 @@ class StuntingFile(Base):
 
 
 class StuntingBudgetTagging(Base):
-    """Jenis tagging anggaran yang dianggap 'stunting' untuk satu tahun anggaran."""
+    """Jenis tagging anggaran yang dipakai satu modul tematik untuk satu tahun anggaran."""
 
     __tablename__ = "stunting_budget_taggings"
+    __table_args__ = (
+        UniqueConstraint("module", "year", name="uq_stunting_budget_taggings_module_year"),
+        CheckConstraint(
+            _in_values("module", THEMATIC_MODULES), name="ck_stunting_budget_taggings_module"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    year: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    module: Mapped[str] = mapped_column(
+        Text, nullable=False, default="stunting", server_default=text("'stunting'")
+    )
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
     tagging_type_id: Mapped[int] = mapped_column(
         ForeignKey("tagging_types.id", ondelete="CASCADE"), nullable=False
     )
