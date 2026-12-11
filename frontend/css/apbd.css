@@ -1579,3 +1579,5 @@ a.button-export[aria-disabled="true"] { pointer-events: none; opacity: 0.5; }
 .col-name { min-width: 16rem; white-space: normal; overflow-wrap: anywhere; }
 .col-action { text-align: right; }
 .table-fit { width: auto; max-width: 100%; }
+/* Lebar 1% hanya berarti "selebar isinya" pada layout auto; tabel global memakai layout fixed. */
+table:has(> thead .col-no, > thead .col-num, > thead .col-status, > thead .col-action) { min-width: 0; table-layout: auto; }

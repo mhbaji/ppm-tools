@@ -351,12 +351,10 @@ def _header_match(source: str, header_text: str) -> str | None:
     return None
 
 
-def parse_bangda_file(file_bytes: bytes, filename: str, source: str) -> ParsedTable:
-    """Baca satu form Bangda. Tabel dipilih yang header-nya memuat 'Nama Desa' dan punya data."""
-    table = ParsedTable(source)
+def _bangda_table(file_bytes: bytes, filename: str) -> tuple[list[list[Any]], int]:
+    """Tabel Bangda (baris + indeks header): yang header-nya memuat 'Nama Desa' dan barisnya terbanyak."""
     kind = _detect_kind(file_bytes, filename)
     candidates = [_xlsx_rows(file_bytes)] if kind == "xlsx" else _html_rows(file_bytes)
-
     best = None
     for rows in candidates:
         for index, row in enumerate(rows[:30]):
@@ -368,7 +366,38 @@ def parse_bangda_file(file_bytes: bytes, filename: str, source: str) -> ParsedTa
                 break
     if best is None:
         raise ValueError("Tabel dengan kolom 'Nama Desa' tidak ditemukan di file.")
-    rows, header_index, _ = best
+    return best[0], best[1]
+
+
+def guess_source(file_bytes: bytes, filename: str) -> dict[str, Any]:
+    """Tebak jenis data dari isi file untuk form unggah (tanpa menyimpan apa pun).
+
+    Rekap bulanan dikenali dari header PUSKESMAS + Desa/Kelurahan (bulan/tahun dari judul);
+    form Bangda dari jumlah kolom yang cocok dengan katalog tiap form.
+    """
+    if file_bytes[:2] == b"PK":
+        try:
+            table = parse_nutrition_workbook(file_bytes)
+        except ValueError:
+            table = None
+        if table is not None:
+            return {"source": "nutrition_monthly", "year": table.year, "month": table.month, "title": table.title}
+    rows, header_index = _bangda_table(file_bytes, filename)
+    scores = {}
+    for source in ("bangda_targets", "bangda_support", "bangda_services"):
+        scores[source] = sum(
+            1 for value in rows[header_index] if _header_match(source, _cell_text(value)) is not None
+        )
+    best = max(scores, key=scores.get)
+    if not scores[best]:
+        raise ValueError("Jenis form tidak dikenali dari kolom file. Pilih jenis data secara manual.")
+    return {"source": best, "matched_columns": scores[best]}
+
+
+def parse_bangda_file(file_bytes: bytes, filename: str, source: str) -> ParsedTable:
+    """Baca satu form Bangda. Tabel dipilih yang header-nya memuat 'Nama Desa' dan punya data."""
+    table = ParsedTable(source)
+    rows, header_index = _bangda_table(file_bytes, filename)
     header = rows[header_index]
 
     name_column = next(

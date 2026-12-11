@@ -35,6 +35,7 @@ from ...stunting_files import (
 )
 from ...stunting_importing import (
     MAX_REPORTED_ERRORS,
+    guess_source,
     match_villages,
     parse_bangda_file,
     parse_nutrition_workbook,
@@ -327,6 +328,25 @@ def clear_stunting_report_values(report_id: int):
 # ---------------------------------------------------------------------------
 # Impor angka (Excel bulanan / form Bangda)
 # ---------------------------------------------------------------------------
+@admin_blueprint.post("/admin/stunting/detect")
+@admin_required
+def detect_stunting_file():
+    """Kenali file unggahan untuk mengisi form otomatis: PDF, atau jenis data + periode dari judul.
+
+    Tidak menyimpan apa pun. Respons: ``{"kind": "pdf"}`` atau
+    ``{"kind": "data", "source", "source_label", "year"?, "month"?, "title"?}``; file tak dikenal → 400.
+    """
+    filename, content = _upload()
+    try:
+        kind = detect_file_kind(content, filename, {"pdf", "xlsx", "mhtml", "html"})
+        if kind == "pdf":
+            return jsonify({"kind": "pdf"})
+        guess = guess_source(content, filename)
+    except ValueError as error:
+        raise APIError(400, str(error)) from error
+    return jsonify({"kind": "data", "source_label": SOURCE_LABELS[guess["source"]], **guess})
+
+
 @admin_blueprint.post("/admin/stunting/import")
 @admin_required
 def import_stunting_file():
@@ -510,9 +530,11 @@ def list_stunting_files():
         raise APIError(400, "Limit harus 10, 25, 50, atau 100.")
     filters = []
     if role:
-        if role not in {"source_data", "official_pdf", "document"}:
+        # Satu jenis atau beberapa dipisah koma (mis. "source_data,official_pdf" untuk arsip laporan).
+        roles = {item.strip() for item in role.split(",") if item.strip()}
+        if not roles or not roles <= {"source_data", "official_pdf", "document"}:
             raise APIError(400, "Jenis file tidak valid.")
-        filters.append(StuntingFile.role == role)
+        filters.append(StuntingFile.role.in_(sorted(roles)))
     if request.args.get("year"):
         filters.append(StuntingFile.year == _int(request.args["year"], "Tahun"))
     if request.args.get("current") == "1":

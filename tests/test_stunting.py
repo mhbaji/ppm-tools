@@ -543,3 +543,49 @@ def test_sync_regions_with_departments(client, admin_headers, app):
     again = client.post("/api/admin/stunting/regions/sync", json={}, headers=admin_headers).get_json()
     assert again["changes"] == [] and again["created"] == []
 
+
+
+def post_detect(client, headers, content, filename):
+    return client.post(
+        "/api/admin/stunting/detect", data={"file": (BytesIO(content), filename)}, headers=headers
+    )
+
+
+def test_detect_recognises_files_without_saving(client, admin_headers, app):
+    monthly = post_detect(client, admin_headers, make_monthly_workbook("MARET", 2026), "rekap.xlsx")
+    assert monthly.status_code == 200
+    assert monthly.get_json() | {"title": None} == {
+        "kind": "data", "source": "nutrition_monthly", "source_label": monthly.get_json()["source_label"],
+        "year": 2026, "month": 3, "title": None,
+    }
+    bangda = post_detect(client, admin_headers, BANGDA_HTML.encode(), "Data Sasaran.mhtml").get_json()
+    assert (bangda["kind"], bangda["source"]) == ("data", "bangda_targets")
+    assert post_detect(client, admin_headers, b"%PDF-1.4\n%uji\n", "resmi.pdf").get_json() == {"kind": "pdf"}
+    unknown = post_detect(client, admin_headers, b"bukan apa-apa", "catatan.txt")
+    assert unknown.status_code == 400
+    # Tidak ada laporan atau file yang tersimpan.
+    assert client.get("/api/admin/stunting/files?limit=10").get_json()["total"] == 0
+
+
+def test_detect_requires_admin(client):
+    response = client.post(
+        "/api/admin/stunting/detect",
+        data={"file": (BytesIO(b"%PDF-1.4"), "a.pdf")},
+        headers={"X-CSRF-Token": csrf_token(client)},
+    )
+    assert response.status_code == 401
+
+
+def test_files_list_accepts_several_roles(client, admin_headers):
+    post_import(client, admin_headers, make_monthly_workbook(), dry_run="0")
+    client.post(
+        "/api/admin/stunting/files",
+        data={"role": "document", "title": "Perwal", "category": "regulasi", "is_public": "1",
+              "file": (BytesIO(b"%PDF-1.4\n%uji\n"), "perwal.pdf")},
+        headers=admin_headers,
+    )
+    reports = client.get("/api/admin/stunting/files?role=source_data,official_pdf&limit=10").get_json()
+    assert {item["role"] for item in reports["items"]} == {"source_data"}
+    documents = client.get("/api/admin/stunting/files?role=document&limit=10").get_json()
+    assert [item["title"] for item in documents["items"]] == ["Perwal"]
+    assert client.get("/api/admin/stunting/files?role=source_data,salah").status_code == 400

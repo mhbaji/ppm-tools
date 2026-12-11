@@ -66,6 +66,7 @@
 /api/admin/stunting/aliases/<int:alias_id> DELETE admin_api.delete_stunting_region_alias
 /api/admin/stunting/budget-tagging GET admin_api.get_stunting_budget_tagging
 /api/admin/stunting/budget-tagging PUT admin_api.set_stunting_budget_tagging
+/api/admin/stunting/detect POST admin_api.detect_stunting_file
 /api/admin/stunting/files GET admin_api.list_stunting_files
 /api/admin/stunting/files POST admin_api.upload_stunting_file
 /api/admin/stunting/files/<int:file_id> DELETE admin_api.delete_stunting_file

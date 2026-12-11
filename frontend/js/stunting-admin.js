@@ -1,13 +1,21 @@
 "use strict";
 
-// Halaman admin Data Stunting: kelengkapan, unggah data/PDF/dokumen, arsip file, wilayah & alias, pengaturan anggaran.
+// Halaman admin Data Stunting: kelengkapan, unggah data & PDF (satu form, jenis dari ekstensi/isi file),
+// dokumen pendukung (form + daftar), wilayah (tabel baca saja), pengaturan anggaran.
 (() => {
 const S = window.Stunting;
 const $ = (selector) => document.querySelector(selector);
-const SECTIONS = ["overview", "upload", "pdf", "document", "files", "regions", "budget"];
+const SECTIONS = ["overview", "upload", "document", "regions", "budget"];
+// Hash lama tetap dikenali setelah bagian digabung.
+const SECTION_ALIASES = { pdf: "upload", files: "upload" };
+const DATA_EXTENSIONS = ["xlsx", "mhtml", "mht", "html", "htm"];
+const MAX_PDF_MB = 20;
 const FILE_PAGE_SIZE = 25;
 
-const state = { csrfToken: "", overview: null, checkedFile: null, fileOffset: 0, fileTotal: 0, districts: [], sources: [], villages: [] };
+const state = {
+  csrfToken: "", overview: null, checkedFile: null, districts: [], sources: [], villages: [],
+  uploadMode: "data", preset: null, detectToken: 0,
+};
 
 function fetchJson(url, options = {}) {
   return window.PPM.fetchJson(url, { ...options, csrfToken: state.csrfToken, loginRedirect: true });
@@ -28,11 +36,13 @@ function linkButton(label, onClick, danger = false) {
 }
 
 function showSection(name) {
-  const mode = SECTIONS.includes(name) ? name : "overview";
+  const wanted = SECTION_ALIASES[name] || name;
+  const mode = SECTIONS.includes(wanted) ? wanted : "overview";
   $("#stunting-mode").value = mode;
   for (const section of SECTIONS) $(`#section-${section}`).hidden = section !== mode;
   window.history.replaceState(null, "", `#${mode}`);
-  if (mode === "files") void loadFiles();
+  if (mode === "upload") void fileLists.reports.load();
+  if (mode === "document") void fileLists.documents.load();
   if (mode === "regions") void loadRegions();
   if (mode === "budget") void loadBudget();
   if (mode === "overview") void loadOverview();
@@ -55,7 +65,7 @@ async function postForm(url, body) {
 }
 
 // ---------------------------------------------------------------------------
-// Form periode (dipakai bagian Unggah data dan PDF)
+// Form periode unggah
 // ---------------------------------------------------------------------------
 function setupPeriodForm(prefix) {
   const source = $(`#${prefix}-source`);
@@ -88,6 +98,19 @@ function presetForm(prefix, source, year, period, district = "") {
   $(`#${prefix}-year`).value = String(year);
   $(`#${prefix}-period`).value = String(period);
   $(`#${prefix}-district`).value = district;
+}
+
+// Dari sel Kelengkapan: isi periode, buka bagian unggah, dan ingat bahwa periode dipilih admin
+// (tebakan dari file tidak menimpanya, hanya memberi peringatan bila berbeda).
+function openUpload(source, year, period, district, expect) {
+  presetForm("upload", source, year, period, district);
+  state.preset = { source, year: String(year), period: String(period) };
+  resetUploadFile();
+  showSection("upload");
+  showDetected(expect === "pdf"
+    ? "Pilih file PDF bertanda tangan untuk periode ini."
+    : "Pilih file data (Excel/.mhtml) untuk periode ini.");
+  $("#upload-file").focus();
 }
 
 function periodFields(prefix, body) {
@@ -173,8 +196,8 @@ function renderOverview() {
     if (report?.data_pulled_at) cell.append(S.el("span", "", `ditarik ${report.data_pulled_at}`));
     cell.append(...reportCell(
       report,
-      () => { presetForm("upload", "nutrition_monthly", year, item.month); showSection("upload"); },
-      () => { presetForm("pdf", "nutrition_monthly", year, item.month); showSection("pdf"); },
+      () => openUpload("nutrition_monthly", year, item.month, "", "data"),
+      () => openUpload("nutrition_monthly", year, item.month, "", "pdf"),
     ));
     return cell;
   }));
@@ -194,8 +217,8 @@ function renderOverview() {
         const cell = S.el("td");
         cell.append(...reportCell(
           report,
-          () => { presetForm("upload", source, year, semester.semester, scope.district); showSection("upload"); },
-          () => { presetForm("pdf", source, year, semester.semester, scope.district); showSection("pdf"); },
+          () => openUpload(source, year, semester.semester, scope.district, "data"),
+          () => openUpload(source, year, semester.semester, scope.district, "pdf"),
         ));
         row.append(cell);
       }
@@ -324,9 +347,9 @@ async function sendUpload(dryRun) {
       state.checkedFile = file;
       $("#upload-apply").disabled = false;
     } else {
-      resetUploadCheck();
-      $("#upload-file").value = "";
-      setStatus("Data tersimpan. Lihat kelengkapan untuk mengunggah PDF resmi.", "success");
+      resetUploadFile();
+      setStatus("Data tersimpan. Unggah PDF resmi periode ini dengan form yang sama.", "success");
+      void fileLists.reports.load();
     }
   } catch (error) {
     renderUploadReport({ error: error.message }, false);
@@ -337,12 +360,138 @@ async function sendUpload(dryRun) {
 }
 
 // ---------------------------------------------------------------------------
-// PDF resmi & dokumen
+// Satu form unggah: jenis ditentukan dari ekstensi, lalu ditebak dari isi file
 // ---------------------------------------------------------------------------
-async function sendFile(form, body, label) {
+function showDetected(message, kind = "") {
+  const node = $("#upload-detected");
+  node.hidden = !message;
+  node.textContent = message || "";
+  node.className = `stunting-detected is-wide${kind ? ` is-${kind}` : ""}`;
+}
+
+function setUploadMode(mode) {
+  state.uploadMode = mode;
+  $("#upload-check").hidden = mode !== "data";
+  $("#upload-apply").hidden = mode !== "data";
+  $("#upload-pdf").hidden = mode !== "pdf";
+}
+
+function resetUploadFile() {
+  $("#upload-file").value = "";
+  resetUploadCheck();
+  setUploadMode("data");
+  showDetected("");
+  $("#upload-report").hidden = true;
+}
+
+function periodText() {
+  const option = $("#upload-period").selectedOptions[0];
+  const district = $("#upload-district-label").hidden ? "" : $("#upload-district").selectedOptions[0]?.textContent;
+  return `${$("#upload-source").selectedOptions[0]?.textContent} ${option?.textContent} ${$("#upload-year").value}${district ? ` (${district})` : ""}`;
+}
+
+async function onFileChosen() {
+  resetUploadCheck();
+  $("#upload-report").hidden = true;
+  const file = $("#upload-file").files[0];
+  const token = ++state.detectToken;
+  if (!file) {
+    setUploadMode("data");
+    showDetected("");
+    return;
+  }
+  const extension = file.name.includes(".") ? file.name.split(".").pop().toLowerCase() : "";
+  if (extension === "pdf") {
+    setUploadMode("pdf");
+    showDetected(file.size > MAX_PDF_MB * 1024 * 1024
+      ? `PDF lebih dari ${MAX_PDF_MB} MB dan akan ditolak. Kecilkan dulu (mis. simpan ulang dengan kompresi).`
+      : `PDF resmi untuk ${periodText()}. Pastikan periode di bawah sudah benar, lalu klik Unggah PDF resmi.`,
+    file.size > MAX_PDF_MB * 1024 * 1024 ? "error" : "");
+    return;
+  }
+  setUploadMode("data");
+  if (!DATA_EXTENSIONS.includes(extension)) {
+    showDetected(extension === "xls"
+      ? "File .xls lama tidak didukung. Buka di Excel/WPS lalu simpan ulang sebagai .xlsx."
+      : "Jenis file tidak didukung. Gunakan .xlsx, .mhtml/.html, atau .pdf.", "error");
+    return;
+  }
+  showDetected("Mengenali isi file...");
+  const body = new FormData();
+  body.append("file", file);
+  try {
+    const { response, data } = await postForm("/api/admin/stunting/detect", body);
+    if (token !== state.detectToken) return;
+    if (!response.ok) {
+      showDetected(`${data.error || "File tidak dikenali."} Pilih jenis data dan periode secara manual.`, "warning");
+      return;
+    }
+    const guessed = {
+      source: data.source,
+      year: data.year ? String(data.year) : null,
+      period: data.month ? String(data.month) : null,
+    };
+    const preset = state.preset;
+    const differs = preset && (preset.source !== guessed.source
+      || (guessed.year && preset.year !== guessed.year)
+      || (guessed.period && preset.period !== guessed.period));
+    const label = `${data.source_label}${data.month ? `, ${S.MONTHS[data.month - 1]} ${data.year}` : ""}`;
+    if (preset && differs) {
+      showDetected(`File tampaknya berisi ${label}, berbeda dengan periode yang dipilih (${periodText()}). Periksa lagi sebelum melanjutkan.`, "warning");
+      return;
+    }
+    if (!preset) {
+      $("#upload-source").value = guessed.source;
+      $("#upload-source").dispatchEvent(new Event("change"));
+      if (guessed.year) $("#upload-year").value = guessed.year;
+      if (guessed.period) $("#upload-period").value = guessed.period;
+    }
+    const needsDistrict = guessed.source !== "nutrition_monthly";
+    showDetected(`Terdeteksi: ${label}${data.month ? " (dari judul file)" : ""}.`
+      + (needsDistrict ? " Pilih semester dan kecamatan sesuai akun e-Monev." : "")
+      + " Klik Periksa.", "ok");
+  } catch (error) {
+    if (token === state.detectToken) showDetected(`${error.message} Pilih jenis data dan periode secara manual.`, "warning");
+  }
+}
+
+async function sendPdf() {
+  const file = $("#upload-file").files[0];
+  if (!file) return;
+  const body = new FormData();
+  body.append("file", file);
+  body.append("role", "official_pdf");
+  periodFields("upload", body);
+  const button = $("#upload-pdf");
+  button.disabled = true;
+  setStatus("Mengunggah PDF...");
+  try {
+    const { response, data } = await postForm("/api/admin/stunting/files", body);
+    if (!response.ok) {
+      setStatus(data.error || `Unggahan gagal (${response.status}).`, "error");
+      return;
+    }
+    resetUploadFile();
+    setStatus(`${data.title} tersimpan.`, "success");
+    void fileLists.reports.load();
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function sendDocument(form) {
+  const body = new FormData();
+  body.append("file", $("#document-file").files[0]);
+  body.append("role", "document");
+  body.append("title", $("#document-title-input").value);
+  body.append("category", $("#document-category").value);
+  body.append("year", $("#document-year").value);
+  body.append("is_public", $("#document-public").checked ? "1" : "0");
   const button = form.querySelector("button[type=submit]");
   button.disabled = true;
-  setStatus(`Mengunggah ${label}...`);
+  setStatus("Mengunggah dokumen...");
   try {
     const { response, data } = await postForm("/api/admin/stunting/files", body);
     if (!response.ok) {
@@ -351,7 +500,7 @@ async function sendFile(form, body, label) {
     }
     form.reset();
     setStatus(`${data.title} tersimpan.`, "success");
-    if (form.id === "pdf-form") $("#pdf-year").value = String(new Date().getFullYear());
+    void fileLists.documents.load();
   } catch (error) {
     setStatus(error.message, "error");
   } finally {
@@ -360,209 +509,123 @@ async function sendFile(form, body, label) {
 }
 
 // ---------------------------------------------------------------------------
-// Arsip file
+// Daftar file (di bawah form unggah dan form dokumen)
 // ---------------------------------------------------------------------------
-async function loadFiles() {
-  const query = new URLSearchParams({ limit: String(FILE_PAGE_SIZE), offset: String(state.fileOffset) });
-  if ($("#files-role").value) query.set("role", $("#files-role").value);
-  if ($("#files-current").checked) query.set("current", "1");
-  if ($("#files-search").value.trim()) query.set("q", $("#files-search").value.trim());
-  const body = $("#files-body");
-  try {
-    const data = await fetchJson(`/api/admin/stunting/files?${query}`);
-    state.fileTotal = data.total;
-    if (!data.items.length) {
-      const row = S.el("tr");
-      const cell = S.el("td", "stunting-empty", "Belum ada file.");
-      cell.colSpan = 6;
-      row.append(cell);
-      body.replaceChildren(row);
-    } else {
-      body.replaceChildren(...data.items.map((item) => {
-        const row = S.el("tr");
-        const title = S.el("td");
-        title.append(S.el("strong", "", item.title), S.el("span", "pct", `${item.filename} · ${S.fileSize(item.size_bytes)}${item.is_current ? "" : " · versi lama"}${item.missing ? " · FILE HILANG dari storage" : ""}`));
-        const publicCell = S.el("td");
-        const toggle = S.el("input");
-        toggle.type = "checkbox";
-        toggle.checked = item.is_public;
-        toggle.disabled = !item.is_current;
-        toggle.setAttribute("aria-label", `Tampilkan ${item.title} di halaman publik`);
-        toggle.addEventListener("change", async () => {
-          try {
-            await fetchJson(`/api/admin/stunting/files/${item.id}`, { method: "PATCH", body: JSON.stringify({ is_public: toggle.checked }) });
-            setStatus(toggle.checked ? "File ditampilkan di publik." : "File disembunyikan dari publik.", "success");
-          } catch (error) {
-            toggle.checked = !toggle.checked;
-            setStatus(error.message, "error");
-          }
-        });
-        publicCell.append(toggle);
-        const actions = S.el("td");
-        const download = S.el("a", "stunting-link-button", "Unduh");
-        download.href = item.download_url;
-        actions.append(download, document.createTextNode(" "), linkButton("Hapus", async () => {
-          if (!window.confirm(`Hapus file "${item.title}" secara permanen?`)) return;
-          try {
-            await fetchJson(`/api/admin/stunting/files/${item.id}`, { method: "DELETE" });
-            setStatus("File dihapus.", "success");
-            await loadFiles();
-          } catch (error) {
-            setStatus(error.message, "error");
-          }
-        }, true));
-        row.append(title, S.el("td", "", item.category_label || item.role_label), S.el("td", "", item.year ? String(item.year) : "–"),
-          S.el("td", "", item.uploaded_at), publicCell, actions);
-        return row;
-      }));
-    }
-    const page = Math.floor(state.fileOffset / FILE_PAGE_SIZE) + 1;
-    const pages = Math.max(1, Math.ceil(state.fileTotal / FILE_PAGE_SIZE));
-    $("#files-page").textContent = `Halaman ${page} dari ${pages} (${state.fileTotal} file)`;
-    $("#files-prev").disabled = state.fileOffset === 0;
-    $("#files-next").disabled = state.fileOffset + FILE_PAGE_SIZE >= state.fileTotal;
-  } catch (error) {
-    setStatus(error.message, "error");
+function createFileList(prefix, role, emptyText) {
+  const list = { offset: 0, total: 0 };
+  const node = (name) => $(`#${prefix}-${name}`);
+
+  function fileRow(item) {
+    const row = S.el("tr");
+    const title = S.el("td", "col-name");
+    title.append(S.el("strong", "", item.title), S.el("span", "pct", `${item.filename} · ${S.fileSize(item.size_bytes)}${item.is_current ? "" : " · versi lama"}${item.missing ? " · FILE HILANG dari storage" : ""}`));
+    const publicCell = S.el("td", "col-status");
+    const toggle = S.el("input");
+    toggle.type = "checkbox";
+    toggle.checked = item.is_public;
+    toggle.disabled = !item.is_current;
+    toggle.setAttribute("aria-label", `Tampilkan ${item.title} di halaman publik`);
+    toggle.addEventListener("change", async () => {
+      try {
+        await fetchJson(`/api/admin/stunting/files/${item.id}`, { method: "PATCH", body: JSON.stringify({ is_public: toggle.checked }) });
+        setStatus(toggle.checked ? "File ditampilkan di publik." : "File disembunyikan dari publik.", "success");
+      } catch (error) {
+        toggle.checked = !toggle.checked;
+        setStatus(error.message, "error");
+      }
+    });
+    publicCell.append(toggle);
+    const actions = S.el("td", "col-action");
+    const download = S.el("a", "stunting-link-button", "Unduh");
+    download.href = item.download_url;
+    actions.append(download, document.createTextNode(" "), linkButton("Hapus", async () => {
+      if (!window.confirm(`Hapus file "${item.title}" secara permanen?`)) return;
+      try {
+        await fetchJson(`/api/admin/stunting/files/${item.id}`, { method: "DELETE" });
+        setStatus("File dihapus.", "success");
+        await list.load();
+        if (role !== "document") void loadOverview();
+      } catch (error) {
+        setStatus(error.message, "error");
+      }
+    }, true));
+    row.append(title, S.el("td", "col-status", item.category_label || item.role_label),
+      S.el("td", "col-num", item.year ? String(item.year) : "–"), S.el("td", "col-status", item.uploaded_at), publicCell, actions);
+    return row;
   }
+
+  list.load = async () => {
+    const query = new URLSearchParams({ role, limit: String(FILE_PAGE_SIZE), offset: String(list.offset) });
+    if (node("current").checked) query.set("current", "1");
+    if (node("search").value.trim()) query.set("q", node("search").value.trim());
+    try {
+      const data = await fetchJson(`/api/admin/stunting/files?${query}`);
+      list.total = data.total;
+      if (!data.items.length) {
+        const row = S.el("tr");
+        const cell = S.el("td", "stunting-empty", emptyText);
+        cell.colSpan = 6;
+        row.append(cell);
+        node("body").replaceChildren(row);
+      } else {
+        node("body").replaceChildren(...data.items.map(fileRow));
+      }
+      const page = Math.floor(list.offset / FILE_PAGE_SIZE) + 1;
+      const pages = Math.max(1, Math.ceil(list.total / FILE_PAGE_SIZE));
+      node("page").textContent = `Halaman ${page} dari ${pages} (${list.total} file)`;
+      node("prev").disabled = list.offset === 0;
+      node("next").disabled = list.offset + FILE_PAGE_SIZE >= list.total;
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  };
+
+  node("current").addEventListener("change", () => { list.offset = 0; void list.load(); });
+  let timer = 0;
+  node("search").addEventListener("input", () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => { list.offset = 0; void list.load(); }, 300);
+  });
+  node("prev").addEventListener("click", () => { list.offset = Math.max(0, list.offset - FILE_PAGE_SIZE); void list.load(); });
+  node("next").addEventListener("click", () => { list.offset += FILE_PAGE_SIZE; void list.load(); });
+  return list;
 }
 
+const fileLists = {
+  reports: createFileList("reportfiles", "source_data,official_pdf", "Belum ada file data atau PDF."),
+  documents: createFileList("documents", "document", "Belum ada dokumen pendukung."),
+};
+
 // ---------------------------------------------------------------------------
-// Wilayah & alias
+// Wilayah (baca saja; nama mengikuti sub unit Perangkat Daerah)
 // ---------------------------------------------------------------------------
+function compactName(value) {
+  return String(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
 async function loadRegions() {
   try {
     const data = await fetchJson("/api/admin/stunting/regions");
     state.villages = data.villages;
-    const all = [...data.districts, ...data.villages];
-    const linked = all.filter((item) => item.unit_code).length;
-    $("#regions-sync-status").textContent = linked === all.length
-      ? `Semua ${all.length} wilayah (${data.districts.length} kecamatan, ${data.villages.length} kelurahan) terhubung ke Perangkat Daerah.`
-      : `${all.length - linked} dari ${all.length} wilayah belum terhubung ke Perangkat Daerah. Klik Cocokkan untuk melihat usulan perubahan.`;
     const districts = new Map(data.districts.map((item) => [item.id, item.name]));
-    $("#regions-body").replaceChildren(...data.villages.map((village) => {
+    const rows = data.villages.map((village, index) => {
       const row = S.el("tr");
-      const name = S.el("input", "text-control");
-      name.value = village.name;
-      name.setAttribute("aria-label", `Nama kelurahan ${village.name}`);
-      const healthCenter = S.el("input", "text-control");
-      healthCenter.value = village.health_center || "";
-      healthCenter.setAttribute("aria-label", `Puskesmas ${village.name}`);
-      const aliases = S.el("div", "stunting-alias-list");
-      for (const alias of village.aliases) {
-        const chip = S.el("span", "stunting-alias", alias.alias);
-        const remove = S.el("button", "", "×");
-        remove.type = "button";
-        remove.setAttribute("aria-label", `Hapus alias ${alias.alias}`);
-        remove.addEventListener("click", async () => {
-          try {
-            await fetchJson(`/api/admin/stunting/aliases/${alias.id}`, { method: "DELETE" });
-            await loadRegions();
-          } catch (error) {
-            setStatus(error.message, "error");
-          }
-        });
-        chip.append(remove);
-        aliases.append(chip);
+      const name = S.el("td");
+      name.append(document.createTextNode(village.name));
+      // Alias otomatis (nama tanpa spasi/huruf besar) tidak perlu ditampilkan.
+      const extra = village.aliases.filter((item) => compactName(item.alias) !== compactName(village.name));
+      if (extra.length) {
+        const badge = S.el("span", "stunting-alias-count", `${extra.length} alias`);
+        badge.title = extra.map((item) => item.alias).join(", ");
+        name.append(" ", badge);
       }
-      const aliasForm = S.el("form", "stunting-inline-form");
-      const aliasInput = S.el("input", "text-control");
-      aliasInput.placeholder = "Alias baru";
-      aliasInput.setAttribute("aria-label", `Alias baru untuk ${village.name}`);
-      const aliasButton = S.el("button", "button button-secondary", "Tambah");
-      aliasButton.type = "submit";
-      aliasForm.append(aliasInput, aliasButton);
-      aliasForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        if (!aliasInput.value.trim()) return;
-        try {
-          await fetchJson(`/api/admin/stunting/regions/${village.id}/aliases`, { method: "POST", body: JSON.stringify({ alias: aliasInput.value }) });
-          setStatus("Alias ditambahkan.", "success");
-          await loadRegions();
-        } catch (error) {
-          setStatus(error.message, "error");
-        }
-      });
-      const aliasCell = S.el("td");
-      aliasCell.append(aliases, aliasForm);
-      const save = S.el("td");
-      save.append(linkButton("Simpan", async () => {
-        try {
-          await fetchJson(`/api/admin/stunting/regions/${village.id}`, {
-            method: "PUT",
-            body: JSON.stringify({ name: name.value, health_center: healthCenter.value }),
-          });
-          setStatus(`${name.value} disimpan.`, "success");
-          await loadRegions();
-        } catch (error) {
-          setStatus(error.message, "error");
-        }
-      }));
-      const nameCell = S.el("td");
-      nameCell.append(name);
-      const healthCell = S.el("td");
-      healthCell.append(healthCenter);
-      const unitCell = S.el("td");
-      unitCell.append(village.unit_code
-        ? S.el("span", "stunting-check is-ok", `✓ ${village.unit_code}`)
-        : S.el("span", "stunting-check", "belum terhubung"));
-      row.append(nameCell, S.el("td", "", districts.get(village.parent_id) || "–"), unitCell, healthCell, aliasCell, save);
+      row.append(S.el("td", "col-no", String(index + 1)), S.el("td", "", village.health_center || "–"), name,
+        S.el("td", "", districts.get(village.parent_id) || "–"));
       return row;
-    }));
+    });
+    $("#regions-body").replaceChildren(...rows);
   } catch (error) {
     setStatus(error.message, "error");
-  }
-}
-
-async function syncRegions(apply) {
-  const box = $("#regions-sync-report");
-  const button = $("#regions-sync");
-  button.disabled = true;
-  try {
-    const data = await fetchJson("/api/admin/stunting/regions/sync", { method: "POST", body: JSON.stringify({ dry_run: !apply }) });
-    const pending = data.changes.length + data.created.length;
-    box.hidden = false;
-    box.className = `stunting-report ${data.missing.length ? "is-error" : "is-success"}`;
-    const title = apply
-      ? `Selesai: ${data.changes.length} perubahan dan ${data.created.length} kelurahan baru diterapkan dari Perangkat Daerah ${data.year}.`
-      : pending
-        ? `Usulan dari Perangkat Daerah ${data.year}: ${data.changes.length} perubahan, ${data.created.length} kelurahan baru. Belum ada yang diubah.`
-        : `Master wilayah sudah sama dengan Perangkat Daerah ${data.year}.`;
-    const nodes = [S.el("strong", "", title)];
-    if (data.changes.length) {
-      // Pengisian kode sub unit pertama kali diringkas; perubahan nama/kecamatan/kode ditampilkan satu per satu.
-      const firstLinks = data.changes.filter((item) => item.field === "kode sub unit" && item.old == null);
-      const others = data.changes.filter((item) => !firstLinks.includes(item));
-      const list = S.el("ul");
-      if (firstLinks.length) {
-        list.append(S.el("li", "", `${firstLinks.length} wilayah ${apply ? "dihubungkan" : "akan dihubungkan"} ke kode sub unit Perangkat Daerah.`));
-      }
-      for (const item of others) {
-        list.append(S.el("li", "", `${item.region}: ${item.field} ${item.old ?? "(kosong)"} → ${item.new}`));
-      }
-      nodes.push(list);
-    }
-    if (data.created.length) {
-      const list = S.el("ul");
-      for (const item of data.created) list.append(S.el("li", "", `Kelurahan baru: ${item.name} (${item.unit}${item.district ? `, Kec. ${item.district}` : ""})`));
-      nodes.push(list);
-    }
-    if (data.missing.length) {
-      const list = S.el("ul");
-      for (const item of data.missing) list.append(S.el("li", "is-warning", `${item.unit}: ${item.reason}`));
-      nodes.push(list);
-    }
-    if (!apply && pending) {
-      const confirm = S.el("button", "button button-primary", "Terapkan");
-      confirm.type = "button";
-      confirm.addEventListener("click", () => void syncRegions(true));
-      nodes.push(confirm);
-    }
-    box.replaceChildren(...nodes);
-    if (apply) await loadRegions();
-  } catch (error) {
-    setStatus(error.message, "error");
-  } finally {
-    button.disabled = false;
   }
 }
 
@@ -619,7 +682,6 @@ async function initialize() {
     state.sources = state.overview.sources;
     $("#overview-year").replaceChildren(...state.overview.years.map((item) => S.option(item, item, item === state.overview.year)));
     setupPeriodForm("upload");
-    setupPeriodForm("pdf");
     setStatus("");
     showSection(window.location.hash.slice(1));
   } catch (error) {
@@ -629,42 +691,27 @@ async function initialize() {
 
 $("#stunting-mode").addEventListener("change", () => showSection($("#stunting-mode").value));
 $("#overview-year").addEventListener("change", () => void loadOverview());
-$("#upload-form").addEventListener("submit", (event) => { event.preventDefault(); void sendUpload(true); });
+$("#upload-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (state.uploadMode === "pdf") void sendPdf();
+  else void sendUpload(true);
+});
 $("#upload-apply").addEventListener("click", () => {
   if (state.checkedFile && state.checkedFile === $("#upload-file").files[0]) void sendUpload(false);
 });
-for (const id of ["#upload-file", "#upload-source", "#upload-year", "#upload-period", "#upload-district"]) {
-  $(id).addEventListener("change", resetUploadCheck);
+$("#upload-pdf").addEventListener("click", () => void sendPdf());
+$("#upload-file").addEventListener("change", () => void onFileChosen());
+for (const id of ["#upload-source", "#upload-year", "#upload-period", "#upload-district"]) {
+  $(id).addEventListener("change", (event) => {
+    resetUploadCheck();
+    // Perubahan manual oleh admin: periode tidak lagi dianggap dari Kelengkapan.
+    if (event.isTrusted) state.preset = null;
+  });
 }
-$("#pdf-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const body = new FormData();
-  body.append("file", $("#pdf-file").files[0]);
-  body.append("role", "official_pdf");
-  periodFields("pdf", body);
-  void sendFile($("#pdf-form"), body, "PDF");
-});
 $("#document-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const body = new FormData();
-  body.append("file", $("#document-file").files[0]);
-  body.append("role", "document");
-  body.append("title", $("#document-title-input").value);
-  body.append("category", $("#document-category").value);
-  body.append("year", $("#document-year").value);
-  body.append("is_public", $("#document-public").checked ? "1" : "0");
-  void sendFile($("#document-form"), body, "dokumen");
+  void sendDocument(event.currentTarget);
 });
-$("#regions-sync").addEventListener("click", () => void syncRegions(false));
-$("#files-role").addEventListener("change", () => { state.fileOffset = 0; void loadFiles(); });
-$("#files-current").addEventListener("change", () => { state.fileOffset = 0; void loadFiles(); });
-let searchTimer = 0;
-$("#files-search").addEventListener("input", () => {
-  window.clearTimeout(searchTimer);
-  searchTimer = window.setTimeout(() => { state.fileOffset = 0; void loadFiles(); }, 300);
-});
-$("#files-prev").addEventListener("click", () => { state.fileOffset = Math.max(0, state.fileOffset - FILE_PAGE_SIZE); void loadFiles(); });
-$("#files-next").addEventListener("click", () => { state.fileOffset += FILE_PAGE_SIZE; void loadFiles(); });
 $("#logout-button").addEventListener("click", async () => {
   try {
     await fetchJson("/api/auth/logout", { method: "POST" });

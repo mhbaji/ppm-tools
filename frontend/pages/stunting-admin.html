@@ -29,11 +29,9 @@
         <label class="field-label" for="stunting-mode">Pilih bagian</label>
         <select id="stunting-mode" class="select-control">
           <option value="overview">Kelengkapan data</option>
-          <option value="upload">Unggah data (Excel / Bangda)</option>
-          <option value="pdf">Unggah PDF resmi</option>
+          <option value="upload">Unggah data dan PDF resmi</option>
           <option value="document">Dokumen pendukung</option>
-          <option value="files">Arsip file</option>
-          <option value="regions">Wilayah dan alias</option>
+          <option value="regions">Wilayah</option>
           <option value="budget">Pengaturan anggaran</option>
         </select>
       </div>
@@ -54,38 +52,41 @@
       </section>
 
       <section id="section-upload" class="panel" aria-labelledby="upload-title" hidden>
-        <h2 id="upload-title">Unggah data</h2>
-        <p class="helper-text">Data bulanan: Excel rekap status gizi baduta dari Dinkes (<strong>.xlsx</strong>; file .xls simpan ulang sebagai .xlsx). Data semesteran: Excel ekspor atau halaman simpanan (.mhtml) e-Monev Bangda. Klik <strong>Periksa</strong> dulu; tidak ada data yang berubah sampai Anda klik <strong>Terapkan</strong>. Unggah ulang periode yang sama mengganti angkanya; file lama disimpan sebagai riwayat.</p>
+        <h2 id="upload-title">Unggah data dan PDF resmi</h2>
+        <p class="helper-text">Pilih satu file: rekap status gizi bulanan dari Dinkes (<strong>.xlsx</strong>; file .xls simpan ulang sebagai .xlsx), form e-Monev Bangda (<strong>.xlsx</strong> atau halaman simpanan <strong>.mhtml</strong>), atau <strong>PDF</strong> bertanda tangan (maks. 20 MB). Jenis data dan periode dikenali dari file bila memungkinkan; pastikan isinya benar. File data: klik <strong>Periksa</strong> dulu, tidak ada yang berubah sampai Anda klik <strong>Terapkan</strong>. PDF: klik <strong>Unggah PDF resmi</strong> untuk periode yang dipilih; PDF menjadikan data berstatus final. Unggah ulang periode yang sama mengganti isinya; file lama disimpan sebagai riwayat privat.</p>
         <form id="upload-form" class="stunting-form stunting-stack">
+          <label class="field-label is-wide">File<input id="upload-file" class="text-control" type="file" accept=".xlsx,.mhtml,.mht,.html,.htm,.pdf" required></label>
+          <p id="upload-detected" class="stunting-detected is-wide" role="status" aria-live="polite" hidden></p>
           <label class="field-label">Jenis data<select id="upload-source" class="select-control"></select></label>
           <label class="field-label">Tahun<input id="upload-year" class="text-control" type="number" min="2000" required></label>
           <label class="field-label" id="upload-period-label">Bulan<select id="upload-period" class="select-control"></select></label>
           <label class="field-label" id="upload-district-label">Kecamatan<select id="upload-district" class="select-control"></select></label>
-          <label class="field-label is-wide">File<input id="upload-file" class="text-control" type="file" accept=".xlsx,.mhtml,.mht,.html,.htm" required></label>
           <div class="stunting-form-actions">
             <button id="upload-check" class="button button-secondary" type="submit">Periksa</button>
             <button id="upload-apply" class="button button-primary" type="button" disabled>Terapkan</button>
+            <button id="upload-pdf" class="button button-primary" type="button" hidden>Unggah PDF resmi</button>
           </div>
         </form>
         <div id="upload-report" class="stunting-report" role="status" aria-live="polite" hidden></div>
-      </section>
-
-      <section id="section-pdf" class="panel" aria-labelledby="pdf-title" hidden>
-        <h2 id="pdf-title">Unggah PDF resmi</h2>
-        <p class="helper-text">PDF bertanda tangan pimpinan perangkat daerah untuk satu periode. Tampil di Data Dukung dan menjadikan status data "final". PDF baru menggantikan yang lama (yang lama disimpan sebagai riwayat privat).</p>
-        <form id="pdf-form" class="stunting-form stunting-stack">
-          <label class="field-label">Jenis data<select id="pdf-source" class="select-control"></select></label>
-          <label class="field-label">Tahun<input id="pdf-year" class="text-control" type="number" min="2000" required></label>
-          <label class="field-label" id="pdf-period-label">Bulan<select id="pdf-period" class="select-control"></select></label>
-          <label class="field-label" id="pdf-district-label">Kecamatan<select id="pdf-district" class="select-control"></select></label>
-          <label class="field-label is-wide">File PDF (maks. 20 MB)<input id="pdf-file" class="text-control" type="file" accept=".pdf,application/pdf" required></label>
-          <div class="stunting-form-actions"><button class="button button-primary" type="submit">Unggah PDF</button></div>
-        </form>
+        <h3 class="stunting-stack">File data dan PDF yang sudah diunggah</h3>
+        <div class="stunting-filters stunting-stack">
+          <label class="field-label">Cari<input id="reportfiles-search" class="text-control" type="search" autocomplete="off" placeholder="Judul atau nama file"></label>
+          <label class="field-label stunting-check-label"><span><input id="reportfiles-current" type="checkbox" checked> Versi terbaru saja</span></label>
+        </div>
+        <div class="stunting-table-scroll"><table class="stunting-table">
+          <thead><tr><th class="col-name">Judul</th><th class="col-status">Jenis</th><th class="col-num">Tahun</th><th class="col-status">Diunggah</th><th class="col-status">Publik</th><th class="col-action">Aksi</th></tr></thead>
+          <tbody id="reportfiles-body"><tr><td colspan="6" class="stunting-empty">Memuat...</td></tr></tbody>
+        </table></div>
+        <div class="indicator-pager stunting-stack">
+          <button id="reportfiles-prev" class="button button-secondary" type="button">Sebelumnya</button>
+          <span id="reportfiles-page" class="helper-text"></span>
+          <button id="reportfiles-next" class="button button-secondary" type="button">Berikutnya</button>
+        </div>
       </section>
 
       <section id="section-document" class="panel" aria-labelledby="document-title" hidden>
         <h2 id="document-title">Dokumen pendukung</h2>
-        <p class="helper-text">Dokumen lain untuk halaman Data Dukung: regulasi (Perwal, SK TPPS), laporan, atau data. PDF, Excel (.xlsx), atau Word (.docx).</p>
+        <p class="helper-text">Dokumen lain untuk halaman Data Dukung: regulasi (Perwal, SK TPPS), laporan, atau data. PDF, Excel (.xlsx), atau Word (.docx), maks. 5 MB.</p>
         <form id="document-form" class="stunting-form stunting-stack">
           <label class="field-label is-wide">Judul<input id="document-title-input" class="text-control" maxlength="200" required></label>
           <label class="field-label">Kategori<select id="document-category" class="select-control">
@@ -95,46 +96,32 @@
             <option value="lainnya">Lainnya</option>
           </select></label>
           <label class="field-label">Tahun (opsional)<input id="document-year" class="text-control" type="number" min="2000" max="2100"></label>
-          <label class="field-label"><span><input id="document-public" type="checkbox" checked> Tampil di halaman publik</span></label>
+          <label class="field-label stunting-check-label"><span><input id="document-public" type="checkbox" checked> Tampil di halaman publik</span></label>
           <label class="field-label is-wide">File<input id="document-file" class="text-control" type="file" accept=".pdf,.xlsx,.docx" required></label>
           <div class="stunting-form-actions"><button class="button button-primary" type="submit">Unggah dokumen</button></div>
         </form>
-      </section>
-
-      <section id="section-files" class="panel" aria-labelledby="files-title" hidden>
-        <h2 id="files-title">Arsip file</h2>
+        <h3 class="stunting-stack">Daftar dokumen pendukung</h3>
         <div class="stunting-filters stunting-stack">
-          <label class="field-label">Jenis<select id="files-role" class="select-control">
-            <option value="">Semua</option>
-            <option value="source_data">File sumber data</option>
-            <option value="official_pdf">PDF resmi</option>
-            <option value="document">Dokumen</option>
-          </select></label>
-          <label class="field-label"><span><input id="files-current" type="checkbox" checked> Versi terbaru saja</span></label>
-          <label class="field-label">Cari<input id="files-search" class="text-control" type="search" autocomplete="off"></label>
+          <label class="field-label">Cari<input id="documents-search" class="text-control" type="search" autocomplete="off" placeholder="Judul atau nama file"></label>
+          <label class="field-label stunting-check-label"><span><input id="documents-current" type="checkbox" checked> Versi terbaru saja</span></label>
         </div>
         <div class="stunting-table-scroll"><table class="stunting-table">
-          <thead><tr><th>Judul</th><th>Jenis</th><th>Tahun</th><th>Diunggah</th><th>Publik</th><th>Aksi</th></tr></thead>
-          <tbody id="files-body"><tr><td colspan="6" class="stunting-empty">Memuat...</td></tr></tbody>
+          <thead><tr><th class="col-name">Judul</th><th class="col-status">Jenis</th><th class="col-num">Tahun</th><th class="col-status">Diunggah</th><th class="col-status">Publik</th><th class="col-action">Aksi</th></tr></thead>
+          <tbody id="documents-body"><tr><td colspan="6" class="stunting-empty">Memuat...</td></tr></tbody>
         </table></div>
         <div class="indicator-pager stunting-stack">
-          <button id="files-prev" class="button button-secondary" type="button">Sebelumnya</button>
-          <span id="files-page" class="helper-text"></span>
-          <button id="files-next" class="button button-secondary" type="button">Berikutnya</button>
+          <button id="documents-prev" class="button button-secondary" type="button">Sebelumnya</button>
+          <span id="documents-page" class="helper-text"></span>
+          <button id="documents-next" class="button button-secondary" type="button">Berikutnya</button>
         </div>
       </section>
 
       <section id="section-regions" class="panel" aria-labelledby="regions-title" hidden>
-        <h2 id="regions-title">Wilayah dan alias</h2>
-        <p class="helper-text">Kelurahan dan kecamatan dihubungkan ke sub unit Perangkat Daerah (Kecamatan …/Kelurahan …) supaya nama dan induknya mengikuti data resmi. Alias dipakai untuk mencocokkan nama di file (huruf besar/kecil, awalan "Kel."/"Desa" dan tanda baca diabaikan). Bila Periksa menyebut kelurahan tidak dikenal, tambahkan namanya sebagai alias di sini.</p>
-        <div class="stunting-sync stunting-stack">
-          <p id="regions-sync-status" class="helper-text"></p>
-          <button id="regions-sync" class="button button-secondary" type="button">Cocokkan dengan Perangkat Daerah</button>
-        </div>
-        <div id="regions-sync-report" class="stunting-report" role="status" aria-live="polite" hidden></div>
-        <div class="stunting-table-scroll stunting-stack"><table class="stunting-table">
-          <thead><tr><th>Kelurahan</th><th>Kecamatan</th><th>Sub unit Perangkat Daerah</th><th>Puskesmas</th><th>Alias</th><th>Aksi</th></tr></thead>
-          <tbody id="regions-body"></tbody>
+        <h2 id="regions-title">Wilayah</h2>
+        <p id="regions-status" class="helper-text">Kelurahan, kecamatan, dan puskesmas mengikuti sub unit Perangkat Daerah. Nama kelurahan yang ditulis berbeda di file (mis. huruf besar atau awalan "Kel.") dikenali lewat alias; bila Periksa menemukan nama yang tidak dikenal, pakai tombol <strong>Jadikan alias</strong> di hasil Periksa.</p>
+        <div class="stunting-table-scroll stunting-stack"><table class="stunting-table table-fit">
+          <thead><tr><th class="col-no" scope="col">No</th><th scope="col">Puskesmas</th><th scope="col">Kelurahan</th><th scope="col">Kecamatan</th></tr></thead>
+          <tbody id="regions-body"><tr><td colspan="4" class="stunting-empty">Memuat...</td></tr></tbody>
         </table></div>
       </section>
 

@@ -55,6 +55,7 @@
 .stunting-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; }
 .stunting-grid > .panel { min-width: 0; }
 .stunting-stack { display: grid; gap: 14px; margin-top: 14px; }
+.indicator-pager.stunting-stack { display: flex; flex-wrap: wrap; }
 .stunting-panel-head {
   display: flex;
   flex-wrap: wrap;
@@ -186,19 +187,6 @@
 .stunting-report ul,
 .stunting-report ol { margin: 8px 0 0; padding-left: 20px; }
 .stunting-report .is-warning { color: var(--fg-orange-29); }
-.stunting-alias-list { display: flex; flex-wrap: wrap; gap: 4px; }
-.stunting-alias {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px 2px 8px;
-  border-radius: 999px;
-  background: var(--bg-neutral-95-2);
-  font-size: 11px;
-}
-.stunting-alias button { padding: 0 5px; border: 0; border-radius: 999px; background: none; cursor: pointer; }
-.stunting-inline-form { display: flex; gap: 6px; margin-top: 6px; }
-.stunting-inline-form .text-control { min-width: 0; max-width: 180px; min-height: 32px; font-size: 12px; }
 
 @media (max-width: 900px) {
   .stunting-grid { grid-template-columns: minmax(0, 1fr); }
@@ -233,6 +221,30 @@
 @media (max-width: 620px) {
   .stunting-table tbody th.sticky-col { min-width: 150px; font-size: 12px; }
 }
-.stunting-sync { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.stunting-sync .helper-text { margin: 0; }
 .stunting-report .button { margin-top: 10px; }
+
+/* Form unggah tunggal (admin): hasil pengenalan file */
+.stunting-detected {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-blue-99);
+  color: var(--ink);
+  font-size: 13px;
+}
+.stunting-detected.is-ok { border-color: var(--line-green-76); background: var(--bg-green-91); color: var(--fg-green-20); }
+.stunting-detected.is-warning { border-color: var(--line-amber-75); background: var(--bg-amber-95); color: var(--fg-amber-22); }
+.stunting-detected.is-error { border-color: var(--line-red-84); background: var(--bg-red-98-3); color: var(--fg-red-35); }
+.stunting-check-label { align-self: end; min-height: 42px; display: flex; align-items: center; }
+.stunting-alias-count {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--soft-blue);
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: help;
+}
