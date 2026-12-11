@@ -56,6 +56,16 @@ Sebelum setiap deploy, backup database (migrasi berjalan saat aplikasi start). D
 python3 -c "import sqlite3; s=sqlite3.connect('data/ppm_tools.sqlite3'); d=sqlite3.connect('backup-$(date +%F).sqlite3'); s.backup(d)"
 ```
 
+### Deploy fitur Indikator Pembangunan (dev1)
+
+Tidak ada variabel lingkungan atau dependensi baru. Langkahnya:
+1. Backup database dengan perintah di atas.
+2. Deploy kode, lalu restart Gunicorn. Lima tabel baru (`indicator_tagging_types`, `development_indicators`, `indicator_taggings`, `indicator_targets`, `indicator_achievements`) dibuat otomatis saat start; data lama tidak diubah.
+3. Isi data lewat **Admin → Indikator Pembangunan**: buat dokumen (RPJMD dulu, lalu RKPD dengan acuan RPJMD), tambah indikator, isi target dan capaian di tabel atau lewat **Impor Excel** (unduh template → Periksa → Terapkan).
+4. Cek `/indikator` dan panel Ringkasan Indikator di Dashboard. Renja tampil otomatis bila data Realisasi memuat target kinerja tingkat Program.
+
+Halaman baru: `/rincian-program` (tabel rincian anggaran yang dulu ada di Dashboard), `/indikator`, dan `/admin/indikator-pembangunan`. Versi aset (`?v=`) sudah dinaikkan, jadi browser pengunjung otomatis memuat CSS/JS baru.
+
 ### Variabel lingkungan
 
 | Variabel | Fungsi | Default |
