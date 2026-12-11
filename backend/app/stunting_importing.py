@@ -45,6 +45,7 @@ class ParsedTable:
     pulled_at: datetime | None = None
     totals: dict[str, float] | None = None
     checks: list[dict[str, Any]] = field(default_factory=list)  # cek silang per baris
+    unknown_names: list[dict[str, Any]] = field(default_factory=list)  # {line, name} untuk "jadikan alias"
 
 
 # ---------------------------------------------------------------------------
@@ -425,6 +426,7 @@ def match_villages(table: ParsedTable, villages, aliases: dict[str, int], distri
     for row in table.rows:
         region_id = aliases.get(normalize_name(row["name"]))
         if region_id is None or region_id not in by_id:
+            table.unknown_names.append({"line": row["line"], "name": row["name"]})
             table.errors.append(
                 f"Baris {row['line']}: kelurahan '{row['name']}' tidak dikenal. "
                 "Tambahkan alias di bagian Wilayah, lalu periksa lagi."

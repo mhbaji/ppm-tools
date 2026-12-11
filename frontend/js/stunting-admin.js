@@ -7,7 +7,7 @@ const $ = (selector) => document.querySelector(selector);
 const SECTIONS = ["overview", "upload", "pdf", "document", "files", "regions", "budget"];
 const FILE_PAGE_SIZE = 25;
 
-const state = { csrfToken: "", overview: null, checkedFile: null, fileOffset: 0, fileTotal: 0, districts: [], sources: [] };
+const state = { csrfToken: "", overview: null, checkedFile: null, fileOffset: 0, fileTotal: 0, districts: [], sources: [], villages: [] };
 
 function fetchJson(url, options = {}) {
   return window.PPM.fetchJson(url, { ...options, csrfToken: state.csrfToken, loginRedirect: true });
@@ -135,9 +135,37 @@ function reportCell(report, onUpload, onPdf) {
   return [box, actions];
 }
 
+const BUDGET_NOTICES = {
+  no_budget: (item) => `Belum ada data APBD tahun ${item.year}, jadi halaman Anggaran stunting masih kosong.`,
+  no_tagging_type: (item) => `Belum ada jenis tagging Stunting tahun ${item.year}. Buat jenis tagging yang namanya memuat "stunting" atau pilih di bagian Pengaturan anggaran.`,
+  no_tagged_subactivity: (item) => `Jenis tagging "${item.tagging.name}" sudah ada, tetapi belum ada sub kegiatan yang ditandai pada ${item.stage}. Isi di Tagging Sub Kegiatan agar halaman Anggaran berisi.`,
+  ok: (item) => `Anggaran stunting ${item.year}: ${S.num(item.subactivity_count)} sub kegiatan, ${S.rupiah(item.total, true)} (${item.stage}, tagging "${item.tagging.name}").`,
+};
+
+function renderBudgetNotice(item) {
+  const box = $("#overview-budget");
+  if (!item) {
+    box.replaceChildren();
+    return;
+  }
+  const notice = S.el("p", `stunting-notice${item.state === "ok" ? " is-ok" : ""}`, BUDGET_NOTICES[item.state](item));
+  if (item.state !== "ok" && item.state !== "no_budget") {
+    const link = S.el("a", "", item.state === "no_tagging_type" ? " Buka Pengaturan anggaran →" : " Buka Tagging Sub Kegiatan →");
+    if (item.state === "no_tagging_type") {
+      link.href = "#budget";
+      link.addEventListener("click", (event) => { event.preventDefault(); showSection("budget"); });
+    } else {
+      link.href = "/admin/tagging-sub-kegiatan";
+    }
+    notice.append(link);
+  }
+  box.replaceChildren(notice);
+}
+
 function renderOverview() {
   const data = state.overview;
   const year = data.year;
+  renderBudgetNotice(data.budget);
   $("#overview-months").replaceChildren(...data.months.map((item) => {
     const report = item.report;
     const cell = S.el("div", `stunting-month${report?.has_data ? "" : " is-empty"}`);
@@ -222,6 +250,35 @@ function renderUploadReport(report, ok) {
       }
     }
     nodes.push(list);
+  }
+  if (report.unknown_names?.length && state.villages.length) {
+    const box = S.el("div", "stunting-stack");
+    box.append(S.el("strong", "", "Nama kelurahan tidak dikenal: pilih kelurahan yang dimaksud lalu jadikan alias, kemudian klik Periksa lagi."));
+    for (const item of report.unknown_names) {
+      const row = S.el("div", "stunting-unknown");
+      const select = S.el("select", "select-control");
+      select.setAttribute("aria-label", `Kelurahan untuk nama "${item.name}"`);
+      select.append(S.option("", "Pilih kelurahan..."), ...state.villages.map((village) => S.option(village.id, village.name)));
+      const button = S.el("button", "button button-secondary", "Jadikan alias");
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        if (!select.value) {
+          select.focus();
+          return;
+        }
+        button.disabled = true;
+        try {
+          await fetchJson(`/api/admin/stunting/regions/${select.value}/aliases`, { method: "POST", body: JSON.stringify({ alias: item.name }) });
+          row.replaceChildren(S.el("span", "", `✓ "${item.name}" sekarang alias ${select.selectedOptions[0].textContent}.`));
+        } catch (error) {
+          button.disabled = false;
+          row.append(S.el("span", "is-warning", error.message));
+        }
+      });
+      row.append(S.el("span", "", `Baris ${item.line}: "${item.name}" →`), select, button);
+      box.append(row);
+    }
+    nodes.push(box);
   }
   if (report.warnings?.length) {
     const list = S.el("ul");
@@ -375,6 +432,7 @@ async function loadFiles() {
 async function loadRegions() {
   try {
     const data = await fetchJson("/api/admin/stunting/regions");
+    state.villages = data.villages;
     const districts = new Map(data.districts.map((item) => [item.id, item.name]));
     $("#regions-body").replaceChildren(...data.villages.map((village) => {
       const row = S.el("tr");
@@ -495,6 +553,7 @@ async function initialize() {
     $("#admin-identity").textContent = `Login sebagai ${auth.username}`;
     state.overview = await fetchJson(`/api/admin/stunting/overview?year=${new Date().getFullYear()}`);
     state.districts = state.overview.districts;
+    state.villages = (await fetchJson("/api/admin/stunting/regions")).villages;
     state.sources = state.overview.sources;
     $("#overview-year").replaceChildren(...state.overview.years.map((item) => S.option(item, item, item === state.overview.year)));
     setupPeriodForm("upload");

@@ -42,6 +42,7 @@ from ...stunting_importing import (
 from ...stunting_reports import (
     CITY_NAME,
     aggregate,
+    budget_notice,
     file_json,
     final_report_ids,
     find_report,
@@ -274,6 +275,7 @@ def get_stunting_overview():
                 ],
                 "sources": [{"code": code, "name": name} for code, name in SOURCE_LABELS.items()],
                 "districts": [region_json(item) for item in districts],
+                "budget": budget_notice(session, year),
             }
         )
 
@@ -368,6 +370,7 @@ def import_stunting_file():
                 "warnings": table.warnings[:MAX_REPORTED_ERRORS],
                 "errors": table.errors[:MAX_REPORTED_ERRORS],
                 "error_count": len(table.errors),
+                "unknown_names": table.unknown_names[:MAX_REPORTED_ERRORS],
             }
             if table.errors or not matched:
                 if not table.errors:

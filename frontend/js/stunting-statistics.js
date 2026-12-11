@@ -407,6 +407,8 @@ async function initialize() {
   for (const id of ["#semester-period", "#semester-source", "#semester-district"]) {
     $(id).addEventListener("change", () => void loadSemester());
   }
+  // Cetak tabel bulanan; pilih "Simpan sebagai PDF" di dialog cetak browser. Aturan @media print menyembunyikan navigasi & filter.
+  $("#monthly-print").addEventListener("click", () => window.print());
   for (const form of [$("#monthly-filters"), $("#semester-filters")]) {
     form.addEventListener("submit", (event) => event.preventDefault());
   }

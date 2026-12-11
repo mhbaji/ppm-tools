@@ -17,11 +17,33 @@ function card(label, value, notes = [], primary = false) {
   return node;
 }
 
-function renderLatest(latest) {
+function targetValue(entry, unit) {
+  if (!entry) return "–";
+  if (entry.value != null) return `${S.num(entry.value)}${unit === "%" || unit === "persen" ? "%" : unit ? ` ${unit}` : ""}`;
+  return entry.text || "–";
+}
+
+// Kartu target tahunan dari dokumen tematik "Stunting" (Indikator Pembangunan). Sumbernya survei, bukan e-PPGBM.
+function targetCard(info) {
+  if (!info || !info.target) return null;
+  const node = card(`Target ${info.year}: ${info.indicator}`, targetValue(info.target, info.unit), [
+    info.achievement ? `Capaian ${info.achievement.year}: ${targetValue(info.achievement, info.unit)}${info.achievement.note ? ` (${info.achievement.note})` : ""}` : "Capaian belum diisi",
+  ]);
+  node.classList.add("is-target");
+  const link = S.el("a", "stunting-card-note", `${info.document.name} →`);
+  link.href = `/indikator?tagging=${encodeURIComponent(info.document.code)}&tahun=all`;
+  node.append(link);
+  return node;
+}
+
+function renderLatest(latest, target = null) {
   const status = $("#stunting-status");
   if (!latest) {
     status.textContent = "Belum ada data status gizi bulanan yang dipublikasikan.";
-    $("#stunting-cards").replaceChildren(S.el("p", "stunting-empty-box", "Data bulanan akan tampil setelah diunggah admin."));
+    $("#stunting-cards").replaceChildren(
+      S.el("p", "stunting-empty-box", "Data bulanan akan tampil setelah diunggah admin."),
+      ...[targetCard(target)].filter(Boolean),
+    );
     return;
   }
   const report = latest.report;
@@ -46,6 +68,7 @@ function renderLatest(latest) {
     card("Wasting", S.pct(derived.wasting.percent), [`${S.num(derived.wasting.count)} baduta`,
       previous && S.delta(derived.wasting.percent, previous.wasting.percent, latest.previous.label)]),
     card("Gizi buruk (BB/TB)", S.pct(derived.severe_wasting.percent), [`${S.num(derived.severe_wasting.count)} baduta`]),
+    ...[targetCard(target)].filter(Boolean),
   );
   const top = latest.top_villages;
   $("#top-villages").replaceChildren(
@@ -135,7 +158,7 @@ function renderFiles(files) {
 async function initialize() {
   try {
     const data = await S.getJson("/api/stunting/summary");
-    renderLatest(data.latest);
+    renderLatest(data.latest, data.thematic_target);
     renderTrend(data.trend);
     renderBudget(data.budget);
     renderSemester(data.semester, data.thematic);

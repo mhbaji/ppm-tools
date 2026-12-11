@@ -31,7 +31,7 @@
 
 .stunting-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -212,9 +212,22 @@
   .stunting-filters .stunting-actions { margin-left: 0; }
 }
 @media print {
-  .stunting-header, .stunting-filters, .stunting-tabs, .site-footer { display: none !important; }
+  .stunting-header, .stunting-filters, .stunting-tabs, .site-footer, .stunting-actions,
+  [role="tabpanel"][hidden], #monthly-trend, #monthly-trend-title { display: none !important; }
+  body { background: #fff; }
+  .panel { border: 0; box-shadow: none; padding: 0; }
   .stunting-table-scroll { max-height: none; overflow: visible; border: 0; }
+  .stunting-table { font-size: 10px; }
+  .stunting-table .sticky-col { position: static; }
+  .stunting-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  @page { size: A4 landscape; margin: 12mm; }
 }
+.stunting-card.is-target { border-color: #c7d7f0; background: #f5f8fd; }
+.stunting-card.is-target a { color: var(--blue); font-weight: 700; }
+.stunting-notice { margin: 0 0 16px; padding: 12px 14px; border: 1px solid #f3d38b; border-radius: 10px; background: #fff8e6; color: #6b4a07; font-size: 13px; }
+.stunting-notice.is-ok { border-color: #bfe3cc; background: #effaf3; color: #14532d; }
+.stunting-unknown { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.stunting-unknown .select-control { min-height: 32px; max-width: 220px; font-size: 12px; }
 .stunting-chart-figure { margin: 0; }
 .stunting-table tbody th.sticky-col { min-width: 240px; max-width: 360px; font-size: 13px; font-weight: 600; line-height: 1.35; }
 @media (max-width: 620px) {

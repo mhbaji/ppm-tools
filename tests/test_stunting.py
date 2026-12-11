@@ -7,6 +7,12 @@ from openpyxl import Workbook
 
 from app.models import (
     BudgetDetail,
+    DevelopmentIndicator,
+    IndicatorAchievement,
+    IndicatorTagging,
+    IndicatorTaggingType,
+    IndicatorTarget,
+    Unit,
     Department,
     Activity,
     Affair,
@@ -50,7 +56,7 @@ def village_counts(index):
 
 
 def make_monthly_workbook(month_name="FEBRUARI", year=2026, villages=VILLAGES, break_total=False,
-                          wrong_percent=False, drop_column=None):
+                          wrong_percent=False, drop_column=None, bad_value=None):
     workbook = Workbook()
     sheet = workbook.active
     sheet.append([f"HASIL PENIMBANGAN BADUTA (0-23 BULAN) BULAN {month_name} {year} "
@@ -71,6 +77,8 @@ def make_monthly_workbook(month_name="FEBRUARI", year=2026, villages=VILLAGES, b
         target, bbu, tbu, bbtb, measured = village_counts(index)
         values = [target, *bbu, *tbu, *bbtb, measured]
         totals = [a + b for a, b in zip(totals, values)]
+        if bad_value is not None and index == 1:
+            values[2] = bad_value  # kolom BB/U Kurang
         stunting = tbu[0] + tbu[1]
         percent = stunting / measured + (0.01 if wrong_percent and index == 2 else 0)
         sheet.append([index + 1, health_center, name, *values, measured / target,
@@ -401,3 +409,67 @@ def test_delete_report_removes_files(client, admin_headers, app):
 def test_public_pages_served(client):
     for path in ("/stunting", "/stunting/statistik", "/stunting/anggaran", "/stunting/data-dukung", "/admin/stunting"):
         assert client.get(path).status_code == 200, path
+
+
+@pytest.mark.parametrize("bad_value, message", [("sembilan", "bukan angka"), (-3, "negatif"), (2.5, "bilangan bulat")])
+def test_monthly_rejects_bad_numbers(client, admin_headers, bad_value, message):
+    response = post_import(client, admin_headers, make_monthly_workbook(bad_value=bad_value))
+    assert response.status_code == 400
+    assert any(message in error and "Baris" in error for error in response.get_json()["errors"])
+
+
+def test_unknown_names_listed_for_alias(client, admin_headers):
+    villages = list(VILLAGES)
+    villages[3] = ("BANDUNG", "KALINYAMAT WTN")
+    response = post_import(client, admin_headers, make_monthly_workbook(villages=villages))
+    assert response.status_code == 400
+    unknown = response.get_json()["unknown_names"]
+    assert [item["name"] for item in unknown] == ["KALINYAMAT WTN"] and unknown[0]["line"] > 4
+    regions = client.get("/api/admin/stunting/regions").get_json()["villages"]
+    target = next(item for item in regions if item["name"] == "Kalinyamat Wetan")
+    response = client.post(
+        f"/api/admin/stunting/regions/{target['id']}/aliases", json={"alias": unknown[0]["name"]}, headers=admin_headers
+    )
+    assert response.status_code == 201
+    response = post_import(client, admin_headers, make_monthly_workbook(villages=villages))
+    assert response.status_code == 200 and response.get_json()["unknown_names"] == []
+
+
+def test_overview_budget_notice(client, admin_headers, app):
+    notice = client.get("/api/admin/stunting/overview?year=2026").get_json()["budget"]
+    assert notice["state"] == "no_budget"
+    seed_budget(app, tag_name="Prioritas Daerah")
+    notice = client.get("/api/admin/stunting/overview?year=2026").get_json()["budget"]
+    assert notice["state"] == "no_tagging_type"
+    with app.extensions["apbd_session_factory"].begin() as session:
+        year_id = session.query(Year.id).filter(Year.name == 2026).scalar()
+        session.add(TaggingType(code=12, name="Stunting", year_id=year_id))
+    notice = client.get("/api/admin/stunting/overview?year=2026").get_json()["budget"]
+    assert notice["state"] == "no_tagged_subactivity" and notice["stage"] == "Penetapan APBD"
+
+
+def test_summary_thematic_target(client, app):
+    assert client.get("/api/stunting/summary").get_json()["thematic_target"] is None
+    with app.extensions["apbd_session_factory"].begin() as session:
+        unit = Unit(name="persen")
+        document = IndicatorTaggingType(code="STUNTING", name="Tematik Stunting", category="tematik",
+                                        year_start=2025, year_end=2029)
+        other = DevelopmentIndicator(code="IND-1", name="Cakupan imunisasi", unit=unit, level="daerah",
+                                     polarity="positif")
+        main = DevelopmentIndicator(code="IND-2", name="Prevalensi stunting (SSGI/SKI)", unit=unit, level="daerah",
+                                    polarity="negatif")
+        session.add_all([unit, document, other, main])
+        session.flush()
+        session.add_all([
+            IndicatorTagging(indicator_id=other.id, tagging_type_id=document.id, sort_order=1),
+            IndicatorTagging(indicator_id=main.id, tagging_type_id=document.id, sort_order=2),
+            IndicatorTarget(indicator_id=main.id, tagging_type_id=document.id, year=2025, value=18),
+            IndicatorTarget(indicator_id=main.id, tagging_type_id=document.id, year=2026, value=16.5),
+            IndicatorAchievement(indicator_id=main.id, year=2024, value=19.8, note="SKI 2024"),
+        ])
+    target = client.get("/api/stunting/summary").get_json()["thematic_target"]
+    assert target["indicator"] == "Prevalensi stunting (SSGI/SKI)"
+    assert target["year"] == 2026 and target["target"]["value"] == 16.5
+    assert target["achievement"] == {"year": 2024, "value": 19.8, "text": None, "note": "SKI 2024"}
+    assert target["document"]["code"] == "STUNTING"
+

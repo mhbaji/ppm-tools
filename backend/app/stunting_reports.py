@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from flask import current_app
@@ -12,6 +12,10 @@ from sqlalchemy import and_, delete, func, or_, select
 from .models import (
     BudgetDetail,
     Department,
+    DevelopmentIndicator,
+    IndicatorAchievement,
+    IndicatorTagging,
+    IndicatorTarget,
     IndicatorTaggingType,
     OrganizationalUnit,
     Program,
@@ -25,6 +29,7 @@ from .models import (
     Subactivity,
     SubactivityTagging,
     TaggingType,
+    Unit,
     Year,
 )
 from .stunting_catalog import (
@@ -630,9 +635,8 @@ def budget_series(session) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Tahunan & dashboard
 # ---------------------------------------------------------------------------
-def thematic_document(session):
-    """Dokumen tematik indikator pembangunan bernama 'Stunting' (bila ada)."""
-    item = session.scalar(
+def _thematic_item(session):
+    return session.scalar(
         select(IndicatorTaggingType)
         .where(
             IndicatorTaggingType.category == "tematik",
@@ -641,9 +645,79 @@ def thematic_document(session):
         .order_by(IndicatorTaggingType.year_end.desc())
         .limit(1)
     )
+
+
+def thematic_document(session):
+    """Dokumen tematik indikator pembangunan bernama 'Stunting' (bila ada)."""
+    item = _thematic_item(session)
     if item is None:
         return None
     return {"code": item.code, "name": item.name, "year_start": item.year_start, "year_end": item.year_end}
+
+
+def _number(value):
+    return float(value) if value is not None else None
+
+
+def thematic_target(session, year: int | None = None) -> dict[str, Any] | None:
+    """Target tahun berjalan untuk kartu Dashboard, dari dokumen tematik "Stunting".
+
+    Indikator dipilih: nama memuat "prevalensi" dan "stunting", lalu nama memuat "stunting",
+    lalu indikator pertama dokumen. Target diambil langsung dari dokumen tematik (tanpa pewarisan).
+    """
+    document = _thematic_item(session)
+    if document is None:
+        return None
+    rows = session.execute(
+        select(DevelopmentIndicator.id, DevelopmentIndicator.name, DevelopmentIndicator.polarity, Unit.name)
+        .join(IndicatorTagging, IndicatorTagging.indicator_id == DevelopmentIndicator.id)
+        .join(Unit, Unit.id == DevelopmentIndicator.unit_id)
+        .where(IndicatorTagging.tagging_type_id == document.id)
+        .order_by(IndicatorTagging.sort_order, DevelopmentIndicator.id)
+    ).all()
+    if not rows:
+        return None
+
+    def rank(row):
+        name = row[1].lower()
+        return (0 if "prevalensi" in name and "stunting" in name else 1 if "stunting" in name else 2)
+
+    indicator_id, name, polarity, unit = min(rows, key=rank)
+    year = year or date.today().year
+    targets = {
+        item.year: item
+        for item in session.scalars(
+            select(IndicatorTarget).where(
+                IndicatorTarget.indicator_id == indicator_id,
+                IndicatorTarget.tagging_type_id == document.id,
+            )
+        )
+    }
+    target_year = year if year in targets else max((item for item in targets if item <= year), default=None)
+    target = targets.get(target_year)
+    achievement = session.scalar(
+        select(IndicatorAchievement)
+        .where(
+            IndicatorAchievement.indicator_id == indicator_id,
+            or_(IndicatorAchievement.value.is_not(None), IndicatorAchievement.text_value.is_not(None)),
+        )
+        .order_by(IndicatorAchievement.year.desc())
+        .limit(1)
+    )
+    return {
+        "document": {"code": document.code, "name": document.name},
+        "indicator": name,
+        "unit": unit,
+        "polarity": polarity,
+        "year": target_year,
+        "target": {"value": _number(target.value), "text": target.text_value} if target else None,
+        "achievement": (
+            {"year": achievement.year, "value": _number(achievement.value), "text": achievement.text_value,
+             "note": achievement.note}
+            if achievement
+            else None
+        ),
+    }
 
 
 def annual_recap(session) -> list[dict[str, Any]]:
@@ -743,5 +817,32 @@ def dashboard_summary(session) -> dict[str, Any]:
         "semester": semester[0] if semester else None,
         "budget": budget,
         "thematic": thematic_document(session),
+        "thematic_target": thematic_target(session),
         "files": latest_public_files(session, 5),
     }
+
+
+def budget_notice(session, year: int) -> dict[str, Any]:
+    """Status anggaran stunting satu tahun untuk panel Kelengkapan admin."""
+    year_id = session.scalar(select(Year.id).where(Year.name == year))
+    if year_id is None:
+        return {"year": year, "state": "no_budget", "tagging": None, "subactivity_count": 0, "stage": None}
+    report = budget_report(session, year, None)
+    stage = next((item["name"] for item in report["stages"] if item["id"] == report["stage_id"]), None)
+    if not report["stages"]:
+        state = "no_budget"
+    elif not report["tagging"]:
+        state = "no_tagging_type"
+    elif not report["subactivity_count"]:
+        state = "no_tagged_subactivity"
+    else:
+        state = "ok"
+    return {
+        "year": year,
+        "state": state,
+        "tagging": report["tagging"],
+        "stage": stage,
+        "subactivity_count": report["subactivity_count"],
+        "total": report["total"],
+    }
+
