@@ -8,7 +8,7 @@ import pytest
 from conftest import create_app
 
 PAGES_DIR = Path(__file__).resolve().parent.parent / "frontend" / "pages"
-PAGE_URLS = ["/", "/rincian-program", "/tagging", "/realisasi", "/tautan", "/perbandingan-anggaran", "/login",
+PAGE_URLS = ["/", "/rincian-program", "/indikator", "/tagging", "/realisasi", "/tautan", "/perbandingan-anggaran", "/login",
              "/admin/dashboard", "/admin/tagging-sub-kegiatan", "/admin/sub-kegiatan",
              "/admin/indikator-pembangunan"]
 

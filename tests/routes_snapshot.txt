@@ -90,6 +90,10 @@
 /api/auth/login POST admin_api.login
 /api/auth/logout POST admin_api.logout
 /api/auth/session GET admin_api.get_auth_session
+/api/indikator GET public_api.get_public_indicators
+/api/indikator/detail/<path:code> GET public_api.get_public_indicator_detail
+/api/indikator/options GET public_api.get_public_indicator_options
+/api/indikator/renja-units GET public_api.get_public_renja_units
 /api/link-directory GET public_api.get_public_link_directory
 /api/perbandingan-anggaran GET public_api.get_budget_comparison
 /api/realisasi GET public_api.get_public_realization
@@ -102,6 +106,7 @@
 /api/tagging-types GET public_api.get_public_tagging_types
 /api/tahapan GET public_api.get_stage
 /api/years GET public_api.get_years
+/indikator GET pages.public_indicator_page
 /login GET pages.login_page
 /perbandingan-anggaran GET pages.public_budget_comparison_page
 /realisasi GET pages.public_realization_page

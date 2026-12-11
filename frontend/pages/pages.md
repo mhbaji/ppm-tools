@@ -25,6 +25,13 @@
 - [x] Menampilkan capaian hanya pada level Program dan Sub Unit.
 - [x] Periode otomatis memilih periode terbaru yang sudah berisi data pada tahun terpilih; admin `/admin/realisasi` juga, untuk tampilan data (form unggah tetap manual).
 
+## Publik / Indikator Pembangunan (`/indikator`, `public-indicators.html` + `public-indicators.js`)
+- [x] Pilih dokumen (kelompok: Dokumen perencanaan, Tematik, Renja) dan tahun; bawaan RPJMD yang mencakup tahun berjalan. Renja meminta perangkat daerah/sub unit dan tidak punya mode series.
+- [x] Mode tahun: indikator per kelompok dengan target (tanda bila mengacu dokumen lain), capaian, % capaian, dan status berwarna + teks (skala Permendagri 86/2017). Mode "Semua tahun (series)": baseline, target/capaian tiap tahun, sparkline tren, status terakhir.
+- [x] Kartu ringkasan: jumlah, baik (≥ 76%), perlu perhatian, belum dapat dinilai.
+- [x] Pencarian, dialog detail (grafik SVG target vs capaian per dokumen + tabel), ekspor Excel dan PDF (jendela cetak). Status filter disimpan di URL (`?tagging=&tahun=&unit=&q=`).
+- [x] Tautan "Indikator" di navigasi semua halaman publik (setelah Realisasi); di ≥ 621 px tombol navigasi dirapatkan agar 8 tombol tetap satu baris di 1280 px. `apbd.css?v=36`, `public-indicators.js?v=1`.
+
 ## Publik / Tautan
 - [x] `/tautan` dan `/shortlink` menyajikan halaman gabungan **Tautan dan Pendekin** dengan dropdown mode; URL lama memilih mode awal yang sesuai.
 - [x] Mode Shortlink tetap menggunakan token, waktu minimum, honeypot, dan proteksi pembuatan publik yang sama.

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Target dan capaian indikator pembangunan daerah per dokumen perencanaan.">
+    <title>Indikator Pembangunan | PPM Tools</title>
+    <link rel="stylesheet" href="/css/apbd.css?v=36">
+    <script src="/js/common.js?v=2" defer></script>
+    <script src="/js/public-indicators.js?v=1" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="PPM Tools">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span><strong>PPM Tools</strong><small>Portal data publik</small></span>
+      </a>
+      <nav class="public-navigation" aria-label="Navigasi publik">
+        <a class="button button-secondary" href="/">Dashboard</a>
+        <a class="button button-secondary" href="/rincian-program">Rincian Program</a>
+        <a class="button button-secondary" href="/tagging">Tagging</a>
+        <a class="button button-secondary" href="/realisasi">Realisasi dan Capaian</a>
+        <a class="button button-secondary" href="/indikator" aria-current="page">Indikator</a>
+        <a class="button button-secondary" href="/tautan">Tautan dan Pendekin</a>
+        <a class="button button-secondary" href="/perbandingan-anggaran">Perbandingan Anggaran</a>
+        <a class="button button-secondary" href="/login">Admin</a>
+      </nav>
+    </header>
+    <main class="page-shell">
+      <section class="page-heading" aria-labelledby="page-title">
+        <h1 id="page-title">Indikator Pembangunan</h1>
+        <p class="page-description">Target dan capaian indikator per dokumen perencanaan. Status capaian memakai skala Permendagri 86/2017: ≥ 91% sangat tinggi, 76–90% tinggi, 66–75% sedang, 51–65% rendah, ≤ 50% sangat rendah.</p>
+        <div class="public-data-filters indicator-filters">
+          <label class="field-label" for="indicator-document">Dokumen
+            <select id="indicator-document" class="select-control" disabled></select>
+          </label>
+          <label class="field-label" for="indicator-unit" id="indicator-unit-field" hidden>Perangkat daerah / sub unit
+            <select id="indicator-unit" class="select-control"></select>
+          </label>
+          <label class="field-label" for="indicator-year">Tahun
+            <select id="indicator-year" class="select-control" disabled></select>
+          </label>
+        </div>
+        <p id="indicator-document-note" class="helper-text"></p>
+        <p id="indicator-status" class="helper-text" role="status">Memuat data...</p>
+        <section id="indicator-summary" class="summary-grid summary-count-row" aria-label="Ringkasan capaian indikator"></section>
+      </section>
+      <section class="panel" aria-labelledby="indicator-table-title">
+        <div class="data-toolbar">
+          <div>
+            <h2 id="indicator-table-title">Daftar indikator</h2>
+            <p id="indicator-count" class="helper-text"></p>
+          </div>
+          <form id="indicator-search-form" class="search-form" role="search">
+            <label class="visually-hidden" for="indicator-search">Cari indikator</label>
+            <input id="indicator-search" class="text-control" type="search" placeholder="Cari indikator..." autocomplete="off">
+            <button class="button button-primary" type="submit">Cari</button>
+            <button id="indicator-clear-search" class="button button-secondary" type="button" hidden>Hapus</button>
+            <a id="indicator-export-excel" class="button button-export" aria-disabled="true">Excel</a>
+            <button id="indicator-export-pdf" class="button button-export" type="button" disabled>PDF</button>
+          </form>
+        </div>
+        <div class="table-scroll">
+          <table id="indicator-table" class="indicator-public-table">
+            <thead id="indicator-head"></thead>
+            <tbody id="indicator-rows">
+              <tr><td>Memuat data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <dialog id="indicator-dialog" class="indicator-dialog" aria-labelledby="indicator-dialog-title">
+      <div class="indicator-dialog-head">
+        <div>
+          <p id="indicator-dialog-code" class="eyebrow"></p>
+          <h2 id="indicator-dialog-title">Detail indikator</h2>
+        </div>
+        <button id="indicator-dialog-close" class="button button-secondary" type="button">Tutup</button>
+      </div>
+      <div id="indicator-dialog-body"><p class="helper-text">Memuat...</p></div>
+    </dialog>
+    <footer class="site-footer">Data indikator pembangunan daerah</footer>
+  </body>
+</html>

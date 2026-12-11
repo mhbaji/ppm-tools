@@ -35,6 +35,11 @@ def pages_blueprint(frontend_dir: Path) -> Blueprint:
         """Serve the public dashboard page."""
         return send_from_directory(pages_dir, "index.html")
 
+    @blueprint.get("/indikator")
+    def public_indicator_page():
+        """Serve the public development-indicator page."""
+        return send_from_directory(pages_dir, "public-indicators.html")
+
     @blueprint.get("/rincian-program")
     def public_budget_details_page():
         """Serve the public budget hierarchy (program details) page."""
