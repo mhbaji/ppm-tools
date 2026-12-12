@@ -20,7 +20,8 @@ PUBLIC_PATHS = [
 ADMIN_PATHS = [
     "/admin", "/admin/dashboard", "/admin/statistics", "/admin/tautan", "/admin/shortlinks",
     "/admin/sub-kegiatan", "/admin/tagging-sub-kegiatan", "/admin/realisasi",
-    "/admin/indikator-pembangunan", "/admin/stunting", "/admin/tematik/kemiskinan", "/admin/tahapan",
+    "/admin/indikator-pembangunan", "/admin/stunting", "/admin/tematik", "/admin/tematik/stunting",
+    "/admin/tematik/kemiskinan", "/admin/tahapan",
     "/admin/tagging-types", "/admin/perangkat-daerah", "/admin/level-pekerjaan",
     "/admin/referensi", "/admin/indikator", "/admin/satuan",
 ]
@@ -167,3 +168,14 @@ def test_collapsible_group_with_current_page_is_open(client, admin):
     assert groups["Anggaran"] == " open" and groups["Pengaturan"] == ""
     groups, _ = _admin_groups(admin.get("/admin/perangkat-daerah").get_data(as_text=True))
     assert groups["Pengaturan"] == " open" and groups["Anggaran"] == ""
+
+
+def test_admin_has_single_thematic_menu_and_tabs_instead_of_section_select(client, admin):
+    for path in ("/admin/tematik", "/admin/tematik/stunting", "/admin/tematik/kemiskinan", "/admin/stunting"):
+        html = admin.get(path).get_data(as_text=True)
+        nav = re.search(r'<nav class="admin-navigation".*?</nav>', html, re.S).group(0)
+        assert nav.count('href="/admin/tematik') == 1 and "Kemiskinan</a>" not in nav
+        assert nav.count('aria-current="page"') == 1
+        assert 'id="stunting-mode"' not in html and 'role="tablist"' in html
+        for section in ("overview", "upload", "document", "regions", "budget"):
+            assert f'data-section="{section}"' in html and f'role="tabpanel" aria-labelledby="tab-{section}"' in html

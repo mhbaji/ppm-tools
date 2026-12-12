@@ -72,8 +72,9 @@ ADMIN_MENU: tuple[Group, ...] = (
         Link("Indikator Pembangunan", "/admin/indikator-pembangunan"),
     )),
     Group("Data Tematik", "tematik", (
-        Link("Stunting", "/admin/tematik/stunting", also=("/admin/stunting", "/admin/tematik")),
-        Link("Kemiskinan", "/admin/tematik/kemiskinan"),
+        # Satu menu: pilihan Stunting/Kemiskinan ada di dalam halaman (dropdown modul).
+        Link("Tematik", "/admin/tematik",
+             also=("/admin/stunting", "/admin/tematik/stunting", "/admin/tematik/kemiskinan")),
     )),
     Group("Pengaturan", "pengaturan", (
         Link("Tahapan dan Jenis Tagging", "/admin/tahapan", also=("/admin/tagging-types",)),

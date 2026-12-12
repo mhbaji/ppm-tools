@@ -249,11 +249,10 @@
   cursor: help;
 }
 
-/* Admin data tematik: pemilih modul dan bagian berdampingan */
-.thematic-pickers { grid-template-columns: repeat(2, minmax(180px, 280px)); grid-template-rows: auto auto; grid-auto-flow: column; column-gap: 14px; }
-@media (max-width: 560px) {
-  .thematic-pickers { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
-}
+/* Admin data tematik: pemilih tematik, lalu tab bagian */
+.thematic-pickers { grid-template-columns: minmax(180px, 280px); margin-bottom: 14px; }
+.admin-tabs { margin-top: 4px; }
+.admin-tabs .stunting-tab[hidden] { display: none; }
 .stunting-admin-page .helper-text a { color: var(--accent); font-weight: 600; }
 
 /* Kemiskinan: garis target pada grafik */

@@ -26,23 +26,22 @@
       </header>
 
       <div class="link-hub-mode thematic-pickers">
-        <label class="field-label" for="module-select">Modul</label>
+        <label class="field-label" for="module-select">Tematik</label>
         <select id="module-select" class="select-control">
           <option value="stunting">Stunting</option>
           <option value="poverty">Kemiskinan</option>
         </select>
-        <label class="field-label" for="stunting-mode">Pilih bagian</label>
-        <select id="stunting-mode" class="select-control">
-          <option value="overview">Kelengkapan data</option>
-          <option value="upload" data-modules="stunting">Unggah data dan PDF resmi</option>
-          <option value="document">Dokumen pendukung</option>
-          <option value="regions">Wilayah</option>
-          <option value="budget">Pengaturan anggaran</option>
-        </select>
+      </div>
+      <div id="stunting-tabs" class="stunting-tabs admin-tabs" role="tablist" aria-label="Bagian data tematik">
+        <button class="stunting-tab" type="button" role="tab" id="tab-overview" aria-controls="section-overview" data-section="overview">Kelengkapan data</button>
+        <button class="stunting-tab" type="button" role="tab" id="tab-upload" aria-controls="section-upload" data-section="upload" data-modules="stunting">Unggah data dan PDF resmi</button>
+        <button class="stunting-tab" type="button" role="tab" id="tab-document" aria-controls="section-document" data-section="document">Dokumen pendukung</button>
+        <button class="stunting-tab" type="button" role="tab" id="tab-regions" aria-controls="section-regions" data-section="regions">Wilayah</button>
+        <button class="stunting-tab" type="button" role="tab" id="tab-budget" aria-controls="section-budget" data-section="budget">Pengaturan anggaran</button>
       </div>
       <p id="page-status" class="form-status" role="status" aria-live="polite">Memuat data...</p>
 
-      <section id="section-overview" class="panel" aria-labelledby="overview-title" hidden>
+      <section id="section-overview" class="panel" role="tabpanel" aria-labelledby="tab-overview" aria-labelledby="overview-title" hidden>
         <div class="stunting-panel-head">
           <h2 id="overview-title">Kelengkapan data</h2>
           <label class="field-label">Tahun <select id="overview-year" class="select-control"></select></label>
@@ -66,7 +65,7 @@
         </div>
       </section>
 
-      <section id="section-upload" class="panel" data-modules="stunting" aria-labelledby="upload-title" hidden>
+      <section id="section-upload" class="panel" role="tabpanel" aria-labelledby="tab-upload" data-modules="stunting" aria-labelledby="upload-title" hidden>
         <h2 id="upload-title">Unggah data dan PDF resmi</h2>
         <p class="helper-text">Pilih satu file: rekap status gizi bulanan dari Dinkes (<strong>.xlsx</strong>; file .xls simpan ulang sebagai .xlsx), form e-Monev Bangda (<strong>.xlsx</strong> atau halaman simpanan <strong>.mhtml</strong>), atau <strong>PDF</strong> bertanda tangan (maks. 20 MB). Jenis data dan periode dikenali dari file bila memungkinkan; pastikan isinya benar. File data: klik <strong>Periksa</strong> dulu, tidak ada yang berubah sampai Anda klik <strong>Terapkan</strong>. PDF: klik <strong>Unggah PDF resmi</strong> untuk periode yang dipilih; PDF menjadikan data berstatus final. Unggah ulang periode yang sama mengganti isinya; file lama disimpan sebagai riwayat privat.</p>
         <form id="upload-form" class="stunting-form stunting-stack">
@@ -99,7 +98,7 @@
         </div>
       </section>
 
-      <section id="section-document" class="panel" aria-labelledby="document-title" hidden>
+      <section id="section-document" class="panel" role="tabpanel" aria-labelledby="tab-document" aria-labelledby="document-title" hidden>
         <h2 id="document-title">Dokumen pendukung</h2>
         <p class="helper-text">Dokumen lain untuk halaman Data Dukung modul ini: regulasi (Perwal, SK tim), laporan, atau data. PDF, Excel (.xlsx), atau Word (.docx), maks. 5 MB.</p>
         <form id="document-form" class="stunting-form stunting-stack">
@@ -131,7 +130,7 @@
         </div>
       </section>
 
-      <section id="section-regions" class="panel" aria-labelledby="regions-title" hidden>
+      <section id="section-regions" class="panel" role="tabpanel" aria-labelledby="tab-regions" aria-labelledby="regions-title" hidden>
         <h2 id="regions-title">Wilayah</h2>
         <p id="regions-status" class="helper-text">Kelurahan, kecamatan, dan puskesmas mengikuti sub unit Perangkat Daerah. Nama kelurahan yang ditulis berbeda di file (mis. huruf besar atau awalan "Kel.") dikenali lewat alias; bila Periksa menemukan nama yang tidak dikenal, pakai tombol <strong>Jadikan alias</strong> di hasil Periksa.</p>
         <div class="stunting-table-scroll stunting-stack"><table class="stunting-table table-fit">
@@ -140,7 +139,7 @@
         </table></div>
       </section>
 
-      <section id="section-budget" class="panel" aria-labelledby="budget-title" hidden>
+      <section id="section-budget" class="panel" role="tabpanel" aria-labelledby="tab-budget" aria-labelledby="budget-title" hidden>
         <h2 id="budget-title">Pengaturan anggaran</h2>
         <p id="budget-help" class="helper-text">Halaman publik Anggaran memakai jenis tagging sub kegiatan ini per tahun.</p>
         <div class="stunting-table-scroll stunting-stack"><table class="stunting-table">

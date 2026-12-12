@@ -52,7 +52,11 @@ function linkButton(label, onClick, danger = false) {
 function showSection(name) {
   const wanted = SECTION_ALIASES[name] || name;
   const mode = SECTIONS.includes(wanted) && sectionAvailable(wanted) ? wanted : "overview";
-  $("#stunting-mode").value = mode;
+  for (const tab of document.querySelectorAll("#stunting-tabs [data-section]")) {
+    const active = tab.dataset.section === mode;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
   for (const section of SECTIONS) $(`#section-${section}`).hidden = section !== mode;
   window.history.replaceState(null, "", `#${mode}`);
   if (mode === "upload") void fileLists.reports.load();
@@ -783,9 +787,9 @@ function applyModule() {
   const publicLink = $("#public-link");
   publicLink.hidden = !INFO.publicPath;
   if (INFO.publicPath) publicLink.href = INFO.publicPath;
-  for (const option of $("#stunting-mode").options) {
-    const modules = option.dataset.modules;
-    option.hidden = option.disabled = Boolean(modules) && !modules.split(" ").includes(MODULE);
+  for (const tab of document.querySelectorAll("#stunting-tabs [data-section]")) {
+    const modules = tab.dataset.modules;
+    tab.hidden = Boolean(modules) && !modules.split(" ").includes(MODULE);
   }
   $("#overview-stunting").hidden = MODULE !== "stunting";
   $("#overview-poverty").hidden = MODULE === "stunting";
@@ -797,7 +801,19 @@ $("#module-select").addEventListener("change", () => {
   // Halaman dimuat ulang agar menu samping menandai modul yang benar; bagian yang sama dipertahankan.
   if (target) window.location.assign(`${target.path}${window.location.hash}`);
 });
-$("#stunting-mode").addEventListener("change", () => showSection($("#stunting-mode").value));
+for (const tab of document.querySelectorAll("#stunting-tabs [data-section]")) {
+  tab.addEventListener("click", () => showSection(tab.dataset.section));
+  tab.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const tabs = [...document.querySelectorAll("#stunting-tabs [data-section]")].filter((item) => !item.hidden);
+    const index = tabs.indexOf(tab);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+      : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    showSection(tabs[next].dataset.section);
+    tabs[next].focus();
+  });
+}
 $("#overview-year").addEventListener("change", () => void loadOverview());
 $("#upload-form").addEventListener("submit", (event) => {
   event.preventDefault();
