@@ -247,7 +247,25 @@
     rebuild();
   }
 
+  /**
+   * Angka berformat Indonesia (titik ribuan, koma desimal).
+   *  - fraction: batas angka desimal (bawaan: bawaan Intl, 3).
+   *  - empty: nilai pengganti untuk null/undefined (bila tidak diisi, null ikut diformat Intl).
+   */
+  const numberFormats = new Map();
+  function formatNumber(value, { fraction = null, empty } = {}) {
+    if ((value === null || value === undefined) && empty !== undefined) return empty;
+    if (!numberFormats.has(fraction)) {
+      numberFormats.set(
+        fraction,
+        new Intl.NumberFormat("id-ID", fraction === null ? {} : { maximumFractionDigits: fraction }),
+      );
+    }
+    return numberFormats.get(fraction).format(value);
+  }
+
   ppm.fetchJson = fetchJson;
+  ppm.formatNumber = formatNumber;
   ppm.enhanceMultiSelect = enhanceMultiSelect;
   window.PPM = ppm;
 

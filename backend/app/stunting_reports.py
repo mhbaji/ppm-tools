@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from datetime import date, datetime
 from typing import Any
@@ -44,7 +43,6 @@ from .stunting_catalog import (
     SEMESTER_SOURCES,
     SOURCE_LABELS,
     metric_json,
-    normalize_name,
     period_label,
 )
 
@@ -874,111 +872,3 @@ def budget_notice(session, year: int, module: str = DEFAULT_MODULE) -> dict[str,
         "subactivity_count": report["subactivity_count"],
         "total": report["total"],
     }
-
-
-# ---------------------------------------------------------------------------
-# Sinkronisasi wilayah dengan Perangkat Daerah
-# ---------------------------------------------------------------------------
-_UNIT_PREFIX = re.compile(r"^\s*(kecamatan|kelurahan|desa)\s+", re.IGNORECASE)
-
-
-def _unit_kind(name: str) -> str | None:
-    match = _UNIT_PREFIX.match(name or "")
-    if not match:
-        return None
-    return "district" if match.group(1).lower() == "kecamatan" else "village"
-
-
-def _slug(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
-
-
-def sync_regions_with_units(session, apply: bool = False) -> dict[str, Any]:
-    """Cocokkan master wilayah stunting dengan sub unit Perangkat Daerah "Kecamatan …"/"Kelurahan …".
-
-    Sumber: tahun anggaran terbaru yang punya sub unit kecamatan. Kelurahan dicocokkan lewat kode
-    yang sudah tersimpan, lalu lewat alias; kecamatan lewat kode lalu nama. Nama, kecamatan induk,
-    dan kode sub unit mengikuti Perangkat Daerah. Kelurahan yang belum ada di master ditambahkan.
-    Wilayah master yang tidak ditemukan di Perangkat Daerah hanya dilaporkan.
-    """
-    year = session.execute(
-        select(Year.id, Year.name)
-        .join(OrganizationalUnit, OrganizationalUnit.year_id == Year.id)
-        .where(func.lower(OrganizationalUnit.name).like("kecamatan %"))
-        .order_by(Year.name.desc())
-        .limit(1)
-    ).first()
-    result: dict[str, Any] = {"year": year.name if year else None, "changes": [], "created": [], "missing": [],
-                              "linked": 0, "applied": apply}
-    if year is None:
-        return result
-    units = [
-        (code, name, _unit_kind(name))
-        for code, name in session.execute(
-            select(OrganizationalUnit.code, OrganizationalUnit.name)
-            .where(OrganizationalUnit.year_id == year.id)
-            .order_by(OrganizationalUnit.code)
-        )
-        if _unit_kind(name)
-    ]
-    districts, villages, aliases = load_regions(session)
-    by_code = {region.unit_code: region for region in [*districts, *villages] if region.unit_code}
-    district_by_name = {normalize_name(region.name): region for region in districts}
-    village_by_id = {region.id: region for region in villages}
-    district_for_code: dict[str, StuntingRegion] = {}
-    matched: set[int] = set()
-    order = max([region.sort_order for region in [*districts, *villages]] or [0])
-
-    field_labels = {"unit_code": "kode sub unit", "name": "nama"}
-
-    def change(region, field, old, new):
-        if old == new:
-            return
-        result["changes"].append({"region": region.name, "field": field_labels[field], "old": old, "new": new})
-        if apply:
-            setattr(region, field, new)
-
-    for code, unit_name, kind in sorted(units, key=lambda item: (item[2] != "district", item[0])):
-        official = _UNIT_PREFIX.sub("", unit_name).strip()
-        if kind == "district":
-            region = by_code.get(code) or district_by_name.get(normalize_name(official))
-            if region is None or region.level != "district":
-                result["missing"].append({"unit": f"{code} {unit_name}", "reason": "kecamatan belum ada di master"})
-                continue
-            district_for_code[code] = region
-        else:
-            region = by_code.get(code) or village_by_id.get(aliases.get(normalize_name(official)))
-            parent = district_for_code.get(code.rsplit(".", 1)[0] + ".0000")
-            if region is None:
-                order += 1
-                entry = {"unit": f"{code} {unit_name}", "name": official, "district": parent.name if parent else None}
-                result["created"].append(entry)
-                if apply:
-                    region = StuntingRegion(level="village", code=f"kel-{_slug(official)}-{code.rsplit('.', 1)[-1]}",
-                                            name=official, parent_id=parent.id if parent else None,
-                                            unit_code=code, sort_order=order)
-                    session.add(region)
-                    session.flush()
-                    session.add(StuntingRegionAlias(region_id=region.id, alias=normalize_name(official)))
-                continue
-            if parent is not None and region.parent_id != parent.id:
-                old_parent = next((item.name for item in districts if item.id == region.parent_id), None)
-                result["changes"].append({"region": region.name, "field": "kecamatan", "old": old_parent, "new": parent.name})
-                if apply:
-                    region.parent_id = parent.id
-        matched.add(region.id)
-        change(region, "unit_code", region.unit_code, code)
-        if region.name != official:
-            alias = normalize_name(official)
-            change(region, "name", region.name, official)
-            if apply and alias not in aliases:
-                session.add(StuntingRegionAlias(region_id=region.id, alias=alias))
-                aliases[alias] = region.id
-    for region in [*districts, *villages]:
-        if region.id not in matched:
-            result["missing"].append({"unit": region.name, "reason": "tidak ditemukan di Perangkat Daerah"})
-    result["linked"] = len(matched)
-    if apply:
-        session.flush()
-    return result
-

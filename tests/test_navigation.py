@@ -9,7 +9,7 @@ from app.navigation import ADMIN_MENU, PUBLIC_MENU, Group, render_partial
 
 PAGES_DIR = Path(__file__).resolve().parent.parent / "frontend" / "pages"
 # Halaman pengalih lama tanpa menu (tidak didaftarkan di pages.py).
-REDIRECT_STUBS = {"link-admin.html", "shortlink.html"}
+REDIRECT_STUBS: set[str] = set()
 
 PUBLIC_PATHS = [
     "/", "/rincian-program", "/tagging", "/perbandingan-anggaran", "/realisasi",

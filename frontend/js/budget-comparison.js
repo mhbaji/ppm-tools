@@ -42,7 +42,7 @@ function fetchJson(url, options = {}) {
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value ?? 0);
+  return PPM.formatNumber(value, { fraction: 2, empty: "0" });
 }
 
 function formatCurrency(value) {

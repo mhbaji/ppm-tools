@@ -52,7 +52,7 @@ function fetchJson(url, options = {}) {
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat("id-ID").format(value);
+  return PPM.formatNumber(value);
 }
 
 function setStatus(message, isError = false) {

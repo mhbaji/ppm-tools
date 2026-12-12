@@ -63,7 +63,6 @@ from ...stunting_reports import (
     report_json,
     retire_current_files,
     module_tagging_type,
-    sync_regions_with_units,
     thematic_document,
 )
 from ..common import APIError, admin_required, current_admin_id, escape_like, get_session
@@ -161,19 +160,6 @@ def get_stunting_regions():
                 "villages": [region_json(item, aliases.get(item.id, [])) for item in villages],
             }
         )
-
-
-@admin_blueprint.post("/admin/stunting/regions/sync")
-@admin_required
-def sync_stunting_regions():
-    """Cocokkan wilayah dengan sub unit Perangkat Daerah. `dry_run` (bawaan true) hanya melaporkan."""
-    payload = request.get_json(silent=True) or {}
-    apply = payload.get("dry_run", True) in (False, 0, "0", "false")
-    with get_session() as session, session.begin():
-        result = sync_regions_with_units(session, apply=apply)
-    if result["year"] is None:
-        raise APIError(404, "Belum ada sub unit Kecamatan/Kelurahan di data Perangkat Daerah.")
-    return jsonify(result)
 
 
 @admin_blueprint.put("/admin/stunting/regions/<int:region_id>")

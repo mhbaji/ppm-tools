@@ -24,7 +24,7 @@ function fetchJson(url, options = {}) {
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat("id-ID").format(value);
+  return PPM.formatNumber(value);
 }
 
 function formatBucket(value, resolution) {

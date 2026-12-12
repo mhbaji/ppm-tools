@@ -26,7 +26,7 @@ function setStatus(message, isError = false) {
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat("id-ID").format(value ?? 0);
+  return PPM.formatNumber(value, { empty: "0" });
 }
 
 function renderSummary(summary) {

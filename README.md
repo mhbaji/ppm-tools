@@ -86,6 +86,8 @@ Halaman baru: `/kemiskinan`, `/kemiskinan/statistik`, `/kemiskinan/anggaran`, `/
 4. Admin: **Data Tematik → Stunting** (`/admin/tematik/stunting`, URL lama `/admin/stunting` tetap jalan) dan **Data Tematik → Kemiskinan** (`/admin/tematik/kemiskinan`). Anggaran kemiskinan otomatis memakai jenis tagging yang namanya memuat "miskin", atau pilih di Pengaturan anggaran modul Kemiskinan.
 5. Modul Kemiskinan: buka **Admin → Data Tematik → Kemiskinan → Kelengkapan data**, klik **Siapkan indikator kemiskinan** (membuat 8 indikator KMS-01..08), lalu isi capaian tahunan BPS di **Indikator Pembangunan**.
 
+Catatan P-H: endpoint `POST /api/admin/stunting/regions/sync` sudah dihapus (wilayah kini hanya-baca di admin; ubah lewat nama/alias bila perlu). Tidak ada migrasi atau dependensi baru.
+
 ### Variabel lingkungan
 
 | Variabel | Fungsi | Default |
