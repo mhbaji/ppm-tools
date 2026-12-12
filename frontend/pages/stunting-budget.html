@@ -8,7 +8,10 @@
     <link rel="stylesheet" href="/css/tokens.css">
     <link rel="stylesheet" href="/css/apbd.css">
     <link rel="stylesheet" href="/css/stunting.css">
+    <script src="/js/export-dialog.js" defer></script>
+    <script src="/js/excel-export.js" defer></script>
     <script src="/js/common.js" defer></script>
+    <script src="/js/tagging-view.js" defer></script>
     <script src="/js/stunting-common.js" defer></script>
     <script src="/js/stunting-budget.js" defer></script>
   </head>
@@ -19,33 +22,88 @@
       <section class="stunting-hero" aria-labelledby="page-title">
         <p class="eyebrow">ANGGARAN</p>
         <h1 id="page-title">Anggaran Stunting</h1>
-        <p class="page-description">Pagu sub kegiatan yang ditandai (tagging) sebagai kegiatan percepatan penurunan stunting dalam APBD Kota Tegal.</p>
+        <p class="page-description">Pagu sub kegiatan yang ditandai (tagging) sebagai kegiatan percepatan penurunan stunting dalam APBD Kota Tegal, menurut tahapan Penetapan APBD.</p>
       </section>
-      <form id="budget-filters" class="stunting-filters">
-        <label class="field-label">Tahun<select id="budget-year" class="select-control"></select></label>
-        <label class="field-label">Tahapan<select id="budget-stage" class="select-control"></select></label>
-        <div class="stunting-actions">
-          <a id="budget-tagging-link" class="button button-secondary" href="/tagging">Lihat di halaman Tagging</a>
-          <a id="budget-excel" class="button button-export" aria-disabled="true">Excel</a>
-        </div>
-      </form>
       <p id="budget-status" class="stunting-status" role="status">Memuat data...</p>
-      <section id="budget-cards" class="stunting-cards" aria-label="Ringkasan anggaran stunting"></section>
-      <div class="stunting-grid">
-        <section class="panel" aria-labelledby="dept-title">
-          <h2 id="dept-title">Per perangkat daerah</h2>
-          <div id="budget-departments" class="stunting-stack"></div>
+      <p id="budget-empty" class="stunting-empty-box" hidden></p>
+      <div id="budget-content" hidden>
+        <section id="tagging-summary" class="tagging-public-summary" aria-label="Ringkasan anggaran stunting"></section>
+        <section class="panel stunting-stack" aria-labelledby="dept-title">
+          <h2 id="dept-title">Anggaran per perangkat daerah</h2>
+          <div id="budget-departments" class="stunting-scroll-10"></div>
         </section>
-        <section class="panel" aria-labelledby="series-title">
-          <h2 id="series-title">Perkembangan antar tahun</h2>
-          <p class="helper-text">Tahapan terbaru tiap tahun.</p>
-          <div id="budget-series"></div>
+        <section class="panel tagging-public-panel stunting-stack" aria-labelledby="list-title">
+          <div class="tagging-public-toolbar">
+            <div>
+              <h2 id="list-title">Daftar tagging sub kegiatan/paket pekerjaan</h2>
+              <p id="tagging-count" class="helper-text"></p>
+              <p id="tagging-status" class="helper-text" role="status"></p>
+            </div>
+            <div class="tagging-public-actions">
+              <form id="tagging-search-form" class="tagging-search-form" role="search">
+                <label class="visually-hidden" for="tagging-search">Cari daftar tagging</label>
+                <input id="tagging-search" class="text-control" type="search"
+                  placeholder="Cari perangkat daerah, sub kegiatan, paket..." autocomplete="off">
+                <button id="tagging-search-button" class="button button-primary" type="submit">Cari</button>
+                <button id="tagging-clear-search" class="button button-secondary" type="button" hidden>Hapus</button>
+              </form>
+              <button id="tagging-toggle-all" class="button button-secondary" type="button" disabled hidden>
+                Buka semua paket/kelompok
+              </button>
+              <label class="hierarchy-level-filter">
+                Tampilkan
+                <select id="tagging-level-filter" class="select-control compact-select">
+                  <option value="sub_unit">Sub Unit</option>
+                  <option value="sub_kegiatan">Sub Kegiatan</option>
+                  <option value="paket">Paket/Kelompok</option>
+                </select>
+              </label>
+              <div class="field-label export-subunit-picker">
+                <span id="tagging-export-subunits-label">Subunit untuk unduhan (kosong = semua)</span>
+                <select id="tagging-export-subunits" class="select-control" multiple disabled
+                  data-multi-picker="subunit" aria-labelledby="tagging-export-subunits-label"></select>
+              </div>
+              <button id="tagging-export-excel" class="button button-export" type="button" disabled>
+                Unduh Excel
+              </button>
+              <button id="tagging-export-pdf" class="button button-export" type="button" disabled
+                title="Buka dialog cetak; pilih Simpan sebagai PDF">
+                Unduh PDF
+              </button>
+            </div>
+          </div>
+          <div class="tagging-public-list-wrap">
+            <table class="tagging-public-table">
+              <thead>
+                <tr>
+                  <th scope="col">Kode</th>
+                  <th scope="col">Sub Unit / Sub Kegiatan / Paket/Kelompok</th>
+                  <th scope="col" class="numeric-cell">Anggaran</th>
+                  <th scope="col" class="numeric-cell">Realisasi Total</th>
+                  <th scope="col" class="numeric-cell">Triwulan I</th>
+                  <th scope="col" class="numeric-cell">Triwulan II</th>
+                  <th scope="col" class="numeric-cell">Triwulan III</th>
+                  <th scope="col" class="numeric-cell">Triwulan IV</th>
+                </tr>
+              </thead>
+              <tbody id="tagging-rows">
+                <tr><td colspan="8">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <nav class="pagination-controls" aria-label="Halaman daftar tagging">
+            <span id="tagging-page-indicator" class="helper-text"></span>
+            <div class="page-navigation">
+              <button id="tagging-previous" class="button button-secondary" type="button" disabled>
+                Sebelumnya
+              </button>
+              <button id="tagging-next" class="button button-secondary" type="button" disabled>
+                Berikutnya
+              </button>
+            </div>
+          </nav>
         </section>
       </div>
-      <section class="panel stunting-stack" aria-labelledby="program-title">
-        <h2 id="program-title">Rincian program dan sub kegiatan</h2>
-        <div id="budget-table" class="stunting-table-scroll stunting-stack"></div>
-      </section>
     </main>
     <footer class="site-footer">Data stunting Kota Tegal · PPM Tools</footer>
   </body>

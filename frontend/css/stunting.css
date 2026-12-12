@@ -261,3 +261,7 @@
 .stunting-chart .series-line.series-target { stroke-dasharray: 5 4; }
 .stunting-legend .is-target { background: var(--fg-neutral-40); }
 .stunting-chart-figure.is-compact .stunting-chart { min-width: 0; }
+
+/* Daftar per perangkat daerah: tinggi 10 baris, selebihnya digulir. */
+.stunting-scroll-10 { max-height: 412px; overflow-y: auto; padding-right: 6px; }
+.stunting-scroll-10 .stunting-bar { min-height: 34px; }

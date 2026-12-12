@@ -24,3 +24,12 @@ def test_tagging_summary_without_tagging_is_empty(client, app):
     summary = data["summary"]
     assert summary["budget"] == 0 and summary["department_count"] == 0 and summary["program_count"] == 0
     assert summary["share_percent"] == 0.0
+
+
+def test_thematic_budget_pages_use_shared_tagging_view(client):
+    for path in ("/stunting/anggaran", "/kemiskinan/anggaran"):
+        html = client.get(path).get_data(as_text=True)
+        assert "tagging-view.js" in html and 'id="tagging-summary"' in html and 'id="tagging-rows"' in html
+        # Tanpa pilihan tahun/tahapan dan tanpa perkembangan antar tahun.
+        for removed in ('id="budget-year"', 'id="budget-stage"', 'id="budget-series"', "Perkembangan antar tahun"):
+            assert removed not in html
