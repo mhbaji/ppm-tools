@@ -23,9 +23,22 @@ window.initAdminUploadList = function initAdminUploadList(options) {
     return `${(size / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  function appendCell(row, value) {
+  const TYPE_LABELS = [
+    [/spreadsheetml|ms-excel|csv/i, "Excel"],
+    [/pdf/i, "PDF"],
+    [/wordprocessingml|msword/i, "Word"],
+    [/presentationml|powerpoint/i, "PowerPoint"],
+    [/^image\//i, "Gambar"],
+  ];
+  function typeLabel(type) {
+    const match = TYPE_LABELS.find(([pattern]) => pattern.test(type || ""));
+    return match ? match[1] : type || "-";
+  }
+
+  function appendCell(row, value, className = "") {
     const cell = document.createElement("td");
     cell.textContent = value;
+    if (className) cell.className = className;
     row.append(cell);
     return cell;
   }
@@ -57,14 +70,15 @@ window.initAdminUploadList = function initAdminUploadList(options) {
       for (const file of result.items) {
         const row = document.createElement("tr");
         appendCell(row, file.filename);
-        appendCell(row, file.file_type);
-        appendCell(row, formatSize(file.file_size));
+        appendCell(row, typeLabel(file.file_type), "col-fit").title = file.file_type || "";
+        appendCell(row, formatSize(file.file_size), "col-fit col-size");
         appendCell(
           row,
           new Date(file.uploaded_at.replace(" ", "T")).toLocaleString("id-ID"),
+          "col-fit",
         );
         const actions = document.createElement("td");
-        actions.className = "uploaded-file-actions";
+        actions.className = "uploaded-file-actions col-fit";
         const download = document.createElement("a");
         download.className = "button button-secondary";
         download.href = file.download_url;

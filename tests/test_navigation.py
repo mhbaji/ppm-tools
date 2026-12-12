@@ -58,6 +58,8 @@ def test_public_pages_render_menu_with_one_current_link(client, path):
 def test_admin_pages_render_sidebar_with_one_current_link(client, path):
     html = client.get(path).get_data(as_text=True)
     assert "partial:" not in html
+    # Menu admin terlipat di HP lewat kotak centang (tanpa JS): label harus menunjuk ke kotaknya.
+    assert 'id="admin-menu-state"' in html and 'for="admin-menu-state"' in html
     nav = re.search(r'<nav class="admin-navigation".*?</nav>', html, re.S).group(0)
     assert nav.count('aria-current="page"') == 1
     assert 'id="logout-button"' in html

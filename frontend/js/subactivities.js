@@ -299,17 +299,19 @@ async function loadImportHistory(year) {
   }
   result.imports.forEach((item, index) => {
     const row = document.createElement("tr");
-    for (const value of [
-      index + 1,
-      item.year,
-      `${item.code} — ${item.name}`,
-      item.updated_at,
+    for (const [value, className] of [
+      [index + 1, "col-fit"],
+      [item.year, "col-fit"],
+      [`${item.code} — ${item.name}`, ""],
+      [item.updated_at, "col-fit"],
     ]) {
       const cell = document.createElement("td");
       cell.textContent = String(value);
+      if (className) cell.className = className;
       row.append(cell);
     }
     const actionCell = document.createElement("td");
+    actionCell.className = "col-fit";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button button-danger";

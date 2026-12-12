@@ -193,6 +193,9 @@ def admin_sidebar(path: str) -> str:
         '<a class="brand" href="/" aria-label="PPM Tools">'
         '<span class="brand-mark" aria-hidden="true">P</span>'
         "<span><strong>PPM Tools</strong><small>Panel admin</small></span></a>"
+        '<input type="checkbox" id="admin-menu-state" class="admin-menu-state">'
+        '<label for="admin-menu-state" class="button button-secondary admin-menu-toggle">'
+        '<span aria-hidden="true">☰</span> Menu admin</label>'
         '<nav class="admin-navigation" aria-label="Navigasi admin">'
         f'{"".join(groups)}</nav>'
         + THEME_TOGGLE.format(cls="button button-secondary admin-theme-toggle")
