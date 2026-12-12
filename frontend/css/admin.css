@@ -51,6 +51,7 @@
 .admin-menu-state, .admin-menu-toggle { display: none; }
 .admin-navigation { display: grid; flex: 1 1 auto; align-content: start; gap: 14px; min-height: 0; margin: 0 -6px; padding: 0 6px; overflow-y: auto; }
 .admin-nav-group { display: grid; gap: 2px; }
+.admin-nav-links { display: grid; gap: 2px; }
 .admin-nav-heading {
   margin: 0 0 4px;
   padding: 0 12px;
@@ -60,6 +61,33 @@
   letter-spacing: .06em;
   text-transform: uppercase;
 }
+/* Grup terlipat (lebih dari 2 tautan): judul menjadi tombol buka/tutup. */
+.admin-nav-group.is-collapsible { display: block; }
+.admin-nav-group.is-collapsible > .admin-nav-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.admin-nav-group.is-collapsible > .admin-nav-heading::-webkit-details-marker { display: none; }
+.admin-nav-group.is-collapsible > .admin-nav-heading:hover { background: var(--bg-neutral-97); color: var(--accent-strong); }
+.admin-nav-group.is-collapsible > .admin-nav-heading:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.admin-nav-group.is-collapsible > .admin-nav-links { margin-top: 2px; }
+.admin-nav-caret {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.admin-nav-group.is-collapsible[open] > .admin-nav-heading .admin-nav-caret { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .admin-nav-caret { transition: none; } }
 .admin-navigation a {
   display: flex;
   min-height: 36px;
@@ -385,8 +413,7 @@
   .admin-menu-state:focus-visible + .admin-menu-toggle { outline: 2px solid var(--blue); outline-offset: 2px; }
   .admin-menu-state:checked + .admin-menu-toggle { background: var(--bg-neutral-97); }
   .admin-menu-state:not(:checked) ~ .admin-navigation { display: none; }
-  .admin-nav-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .admin-nav-heading { grid-column: 1 / -1; }
+  .admin-nav-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .logout-button { position: absolute; top: 15px; right: 4vw; min-height: 34px; }
   .admin-main { padding: 24px 4vw 44px; }
   .admin-heading { align-items: flex-start; flex-direction: column; }

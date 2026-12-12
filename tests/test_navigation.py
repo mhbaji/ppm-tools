@@ -139,3 +139,31 @@ def test_dark_theme_covers_every_light_token():
              if not value.startswith("rgba(")}
     dark = set(re.findall(r"^\s*(--[\w-]+):", dark_block, re.M))
     assert light - dark == set()
+
+
+def _admin_groups(html):
+    nav = re.search(r'<nav class="admin-navigation".*?</nav>', html, re.S).group(0)
+    return {
+        match.group(2): match.group(1) or ""
+        for match in re.finditer(r'<details class="admin-nav-group is-collapsible"( open)?><summary[^>]*>([^<]+)', nav)
+    }, nav
+
+
+def test_admin_groups_with_more_than_two_links_are_collapsible(client, admin):
+    html = admin.get("/admin/dashboard").get_data(as_text=True)
+    groups, nav = _admin_groups(html)
+    expected = {group.label for group in ADMIN_MENU if len(group.links) > 2}
+    assert set(groups) == expected and expected  # Anggaran dan Pengaturan
+    # Grup kecil tetap terbuka tanpa <details>.
+    for group in ADMIN_MENU:
+        if len(group.links) <= 2:
+            assert f'<p class="admin-nav-heading">{group.label}</p>' in nav
+    # Halaman Dashboard tidak berada di grup terlipat: semuanya tertutup.
+    assert all(state == "" for state in groups.values())
+
+
+def test_collapsible_group_with_current_page_is_open(client, admin):
+    groups, _ = _admin_groups(admin.get("/admin/sub-kegiatan").get_data(as_text=True))
+    assert groups["Anggaran"] == " open" and groups["Pengaturan"] == ""
+    groups, _ = _admin_groups(admin.get("/admin/perangkat-daerah").get_data(as_text=True))
+    assert groups["Pengaturan"] == " open" and groups["Anggaran"] == ""

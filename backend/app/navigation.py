@@ -32,6 +32,13 @@ class Group:
     key: str
     links: tuple[Link, ...] = field(default_factory=tuple)
 
+    @property
+    def collapsible(self) -> bool:
+        """Grup dengan lebih dari 2 tautan terlipat di menu admin (klik judulnya untuk membuka)."""
+        return len(self.links) > COLLAPSE_AFTER
+
+
+COLLAPSE_AFTER = 2
 
 PUBLIC_MENU: tuple[Link | Group, ...] = (
     Link("Beranda", "/"),
@@ -179,15 +186,27 @@ def poverty_nav(path: str) -> str:
     )
 
 
-def admin_sidebar(path: str) -> str:
-    groups = []
-    for group in ADMIN_MENU:
-        links = "".join(_link_html(link, path, "") for link in group.links)
-        links = links.replace('<a class="" ', "<a ")
-        groups.append(
-            f'<div class="admin-nav-group"><p class="admin-nav-heading">{escape(group.label)}</p>'
-            f"{links}</div>"
+def _admin_group(group: Group, path: str) -> str:
+    links = "".join(_link_html(link, path, "") for link in group.links)
+    links = links.replace('<a class="" ', "<a ")
+    label = escape(group.label)
+    if not group.collapsible:
+        return (
+            f'<div class="admin-nav-group"><p class="admin-nav-heading">{label}</p>'
+            f'<div class="admin-nav-links">{links}</div></div>'
         )
+    # Grup yang berisi halaman aktif terbuka; yang lain tertutup sampai judulnya diklik.
+    opened = " open" if any(_matches(link, path) for link in group.links) else ""
+    return (
+        f'<details class="admin-nav-group is-collapsible"{opened}>'
+        f'<summary class="admin-nav-heading">{label}'
+        f'<span class="admin-nav-caret" aria-hidden="true"></span></summary>'
+        f'<div class="admin-nav-links">{links}</div></details>'
+    )
+
+
+def admin_sidebar(path: str) -> str:
+    groups = [_admin_group(group, path) for group in ADMIN_MENU]
     return (
         '<aside class="admin-sidebar">'
         '<a class="brand" href="/" aria-label="PPM Tools">'
