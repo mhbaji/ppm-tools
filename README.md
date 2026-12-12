@@ -74,7 +74,7 @@ Halaman baru: `/rincian-program` (tabel rincian anggaran yang dulu ada di Dashbo
 4. Bila memakai Nginx di depan Gunicorn, naikkan `client_max_body_size` ke minimal 21m agar PDF resmi 20 MB bisa diunggah.
 5. Daftar wilayah (4 kecamatan, 27 kelurahan, puskesmas) bisa dilihat di **Admin → Data Tematik → Wilayah** (baca saja). Nama kelurahan yang ditulis berbeda di file dikenali lewat alias dari hasil Periksa.
 6. Isi data lewat **Admin → Data Tematik → Stunting**: unggah Excel bulanan (`.xlsx`; file `.xls` dari Dinkes disimpan ulang sebagai `.xlsx`), lalu PDF bertanda tangan bulan yang sama. Data semesteran Bangda bisa diunggah per kecamatan (Excel atau halaman tersimpan `.mhtml`).
-7. Untuk halaman Anggaran, tandai sub kegiatan dengan jenis tagging yang namanya memuat "stunting" (atau pilih jenis tagging di Admin → Data Tematik → Stunting → Pengaturan anggaran). Rekap tahunan dari survei dapat diisi sebagai dokumen tematik "Stunting" di Indikator Pembangunan.
+7. Untuk halaman Anggaran, tandai sub kegiatan dengan jenis tagging yang namanya memuat "stunting" (atau pilih jenis tagging di Admin → Tematik → Stunting → Pengaturan anggaran). Rekap tahunan dari survei dapat diisi sebagai dokumen tematik "Stunting" di Indikator Pembangunan.
 
 Halaman baru: `/kemiskinan`, `/kemiskinan/statistik`, `/kemiskinan/anggaran`, `/kemiskinan/data-dukung` (`/poverty` dialihkan ke sini), `/stunting`, `/stunting/statistik`, `/stunting/anggaran`, `/stunting/data-dukung`, dan `/admin/stunting`.
 
@@ -83,10 +83,18 @@ Halaman baru: `/kemiskinan`, `/kemiskinan/statistik`, `/kemiskinan/anggaran`, `/
 1. Backup database **dan** folder file stunting (perintah di atas). Tidak ada dependensi baru.
 2. Deploy kode dan restart Gunicorn. Migrasi v8 berjalan sekali saat start (log: `Skema database diperbarui dari versi 7 ke 9.` bila langsung dari v7): tabel `stunting_reports` dan `stunting_budget_taggings` disalin ulang (menerima periode triwulan dan sumber kemiskinan, pengaturan anggaran per modul), `stunting_files` mendapat kolom `module`. Data lama tetap dan otomatis tercatat sebagai modul Stunting.
 3. Migrasi v9 (polaritas indikator `netral`) ikut berjalan pada start yang sama dan menyalin ulang tabel `development_indicators`; backup tetap wajib.
-4. Admin: **Data Tematik → Stunting** (`/admin/tematik/stunting`, URL lama `/admin/stunting` tetap jalan) dan **Data Tematik → Kemiskinan** (`/admin/tematik/kemiskinan`). Anggaran kemiskinan otomatis memakai jenis tagging yang namanya memuat "miskin", atau pilih di Pengaturan anggaran modul Kemiskinan.
+4. Admin: **Tematik → Stunting** (`/admin/tematik/stunting`, URL lama `/admin/stunting` tetap jalan) dan **Tematik → Kemiskinan** (`/admin/tematik/kemiskinan`). Anggaran kemiskinan otomatis memakai jenis tagging yang namanya memuat "miskin", atau pilih di Pengaturan anggaran modul Kemiskinan.
 5. Modul Kemiskinan: buka **Admin → Data Tematik → Kemiskinan → Kelengkapan data**, klik **Siapkan indikator kemiskinan** (membuat 8 indikator KMS-01..08), lalu isi capaian tahunan BPS di **Indikator Pembangunan**.
 
 Catatan P-H: endpoint `POST /api/admin/stunting/regions/sync` sudah dihapus (wilayah kini hanya-baca di admin; ubah lewat nama/alias bila perlu). Tidak ada migrasi atau dependensi baru.
+
+### Deploy perbaikan tampilan dev2
+
+Tidak ada migrasi, variabel lingkungan, atau dependensi baru; cukup deploy kode dan restart Gunicorn (versi aset otomatis).
+- Halaman **Anggaran** stunting dan kemiskinan kini tanpa pilihan tahun/tahapan: tampil otomatis dari tahapan bernama persis **"Penetapan APBD"** pada tahun terbesar yang punya sub kegiatan bertanda. Periksa nama tahapan di Admin → Pengaturan → Tahapan dan Jenis Tagging bila halaman menampilkan "belum ada tahapan Penetapan APBD".
+- Rangkuman halaman **Tagging** berubah (Perangkat Daerah, Program, Sub Kegiatan, Porsi dari total APBD).
+- Admin: menu **Tematik** tunggal dengan tab bagian; grup menu Anggaran dan Pengaturan terlipat.
+- Dashboard: kartu **Data Kemiskinan** di bawah kartu Data Stunting.
 
 ### Variabel lingkungan
 
