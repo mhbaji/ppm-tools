@@ -174,6 +174,7 @@ function reportCell(report, onUpload, onPdf) {
 
 const BUDGET_NOTICES = {
   no_budget: (item) => `Belum ada data APBD tahun ${item.year}, jadi halaman Anggaran ${LABEL} masih kosong.`,
+  no_penetapan: (item) => `Tahun ${item.year} belum punya tahapan "Penetapan APBD", jadi halaman Anggaran ${LABEL} masih kosong. Perubahan dan pergeseran tidak dipakai.`,
   no_tagging_type: (item) => `Belum ada jenis tagging ${INFO.label} tahun ${item.year}. Buat jenis tagging yang namanya memuat "${INFO.keyword}" atau pilih di bagian Pengaturan anggaran.`,
   no_tagged_subactivity: (item) => `Jenis tagging "${item.tagging.name}" sudah ada, tetapi belum ada sub kegiatan yang ditandai pada ${item.stage}. Isi di Tagging Sub Kegiatan agar halaman Anggaran berisi.`,
   ok: (item) => `Anggaran ${LABEL} ${item.year}: ${S.num(item.subactivity_count)} sub kegiatan, ${S.rupiah(item.total, true)} (${item.stage}, tagging "${item.tagging.name}").`,
@@ -186,7 +187,7 @@ function renderBudgetNotice(item) {
     return;
   }
   const notice = S.el("p", `stunting-notice${item.state === "ok" ? " is-ok" : ""}`, BUDGET_NOTICES[item.state](item));
-  if (item.state !== "ok" && item.state !== "no_budget") {
+  if (item.state !== "ok" && item.state !== "no_budget" && item.state !== "no_penetapan") {
     const link = S.el("a", "", item.state === "no_tagging_type" ? " Buka Pengaturan anggaran →" : " Buka Tagging Sub Kegiatan →");
     if (item.state === "no_tagging_type") {
       link.href = "#budget";

@@ -573,29 +573,62 @@ def budget_years(session) -> list[int]:
     return list(session.scalars(select(Year.name).order_by(Year.name.desc())))
 
 
-def budget_report(session, year: int, stage_id: int | None, module: str = DEFAULT_MODULE) -> dict[str, Any]:
+PENETAPAN_STAGE = "penetapan apbd"
+
+
+def _is_penetapan(name: str) -> bool:
+    """Tahapan "Penetapan APBD" persis; "Penetapan Perubahan APBD" dan "Pergeseran" tidak dihitung."""
+    return " ".join(str(name).casefold().split()) == PENETAPAN_STAGE
+
+
+def penetapan_stage_id(session, year_id: int) -> int | None:
+    return next((stage.id for stage in budget_stages(session, year_id) if _is_penetapan(stage.name)), None)
+
+
+def default_budget_view(session, module: str = DEFAULT_MODULE) -> tuple[int | None, int | None]:
+    """(tahun, id tahapan) untuk halaman Anggaran: tahapan "Penetapan APBD", tahun tidak harus terbaru.
+
+    Pilih tahun terbesar yang punya tahapan itu dan sub kegiatan bertanda modul; bila tidak ada,
+    tahun terbesar yang punya tahapan itu saja (halaman menampilkan keterangan kosong).
+    """
+    candidates = []
+    for year_id, year in session.execute(select(Year.id, Year.name).order_by(Year.name.desc())).all():
+        stage_id = penetapan_stage_id(session, year_id)
+        if stage_id is not None:
+            candidates.append((year_id, year, stage_id))
+    for year_id, year, stage_id in candidates:
+        tagging = module_tagging_type(session, year, module)
+        if tagging is not None and _tagged_budget_rows(session, year_id, stage_id, tagging.id):
+            return year, stage_id
+    return (candidates[0][1], candidates[0][2]) if candidates else (None, None)
+
+
+def budget_report(session, year: int | None, stage_id: int | None, module: str = DEFAULT_MODULE) -> dict[str, Any]:
+    """Anggaran modul dari tagging. Tanpa year/stage_id: tahun dan tahapan "Penetapan APBD" otomatis."""
+    if year is None:
+        year, stage_id = default_budget_view(session, module)
+        if year is None:
+            return _empty_budget(None, [], None, None, "no_penetapan")
     year_id = session.scalar(select(Year.id).where(Year.name == year))
     if year_id is None:
         raise LookupError(f"Tahun {year} tidak tersedia.")
     stages = budget_stages(session, year_id)
     if stage_id is None:
-        stage_id = stages[0].id if stages else None
+        stage_id = penetapan_stage_id(session, year_id)
     elif stage_id not in {stage.id for stage in stages}:
         raise LookupError("Tahapan tidak tersedia untuk tahun ini.")
     tagging = module_tagging_type(session, year, module)
-    result: dict[str, Any] = {
-        "year": year,
-        "stages": [{"id": stage.id, "name": stage.name} for stage in stages],
-        "stage_id": stage_id,
-        "tagging": {"id": tagging.id, "code": tagging.code, "name": tagging.name} if tagging else None,
-        "total": 0,
-        "total_budget_all": 0,
-        "share_percent": None,
-        "subactivity_count": 0,
-        "departments": [],
-        "programs": [],
-        "rows": [],
-    }
+    stage_name = next((stage.name for stage in stages if stage.id == stage_id), None)
+    result = _empty_budget(year, stages, stage_id, stage_name, "ok")
+    result["tagging"] = (
+        {"id": tagging.id, "code": tagging.code, "name": tagging.name} if tagging else None
+    )
+    if not stages:
+        result["reason"] = "no_budget"
+    elif stage_id is None:
+        result["reason"] = "no_penetapan"
+    elif tagging is None:
+        result["reason"] = "no_tagging_type"
     if stage_id is None or tagging is None:
         return result
     rows = _tagged_budget_rows(session, year_id, stage_id, tagging.id)
@@ -633,6 +666,8 @@ def budget_report(session, year: int, stage_id: int | None, module: str = DEFAUL
             "total_budget_all": int(all_budget),
             "share_percent": round(total / all_budget * 100, 2) if all_budget else None,
             "subactivity_count": len(subactivities),
+            "department_count": len(departments),
+            "program_count": len(programs),
             "departments": sorted(
                 (
                     {"code": item["code"], "name": item["name"], "total": item["total"],
@@ -644,19 +679,38 @@ def budget_report(session, year: int, stage_id: int | None, module: str = DEFAUL
             "programs": sorted(programs.values(), key=lambda item: -item["total"]),
         }
     )
+    if not rows:
+        result["reason"] = "no_tagged_subactivity"
     return result
 
 
-def budget_series(session, module: str = DEFAULT_MODULE) -> list[dict[str, Any]]:
-    """Total anggaran modul per tahun pada tahapan terbaru masing-masing tahun."""
-    series = []
-    for year in sorted(budget_years(session)):
-        report = budget_report(session, year, None, module)
-        if report["tagging"] and report["stage_id"] and report["subactivity_count"]:
-            stage_name = next(stage["name"] for stage in report["stages"] if stage["id"] == report["stage_id"])
-            series.append({"year": year, "stage": stage_name, "total": report["total"],
-                           "subactivity_count": report["subactivity_count"]})
-    return series
+def _empty_budget(year, stages, stage_id, stage_name, reason: str) -> dict[str, Any]:
+    return {
+        "year": year,
+        "stages": [{"id": stage.id, "name": stage.name} for stage in stages],
+        "stage_id": stage_id,
+        "stage": stage_name,
+        "reason": reason,
+        "tagging": None,
+        "total": 0,
+        "total_budget_all": 0,
+        "share_percent": None,
+        "subactivity_count": 0,
+        "department_count": 0,
+        "program_count": 0,
+        "departments": [],
+        "programs": [],
+        "rows": [],
+    }
+
+
+def budget_headline(session, module: str = DEFAULT_MODULE) -> dict[str, Any] | None:
+    """Ringkas anggaran modul (tahun "Penetapan APBD" otomatis) untuk dashboard; None bila belum ada."""
+    report = budget_report(session, None, None, module)
+    if not (report["tagging"] and report["stage_id"] and report["subactivity_count"]):
+        return None
+    return {"year": report["year"], "stage": report["stage"], "total": report["total"],
+            "subactivity_count": report["subactivity_count"]}
 
 
 # ---------------------------------------------------------------------------
@@ -834,10 +888,7 @@ def dashboard_summary(session) -> dict[str, Any]:
             ],
         }
     semester = semester_options(session)["periods"]
-    budget = None
-    years = budget_series(session)
-    if years:
-        budget = years[-1]
+    budget = budget_headline(session)
     return {
         "latest": latest,
         "trend": monthly_trend(session, 12),
@@ -855,9 +906,11 @@ def budget_notice(session, year: int, module: str = DEFAULT_MODULE) -> dict[str,
     if year_id is None:
         return {"year": year, "state": "no_budget", "tagging": None, "subactivity_count": 0, "stage": None}
     report = budget_report(session, year, None, module)
-    stage = next((item["name"] for item in report["stages"] if item["id"] == report["stage_id"]), None)
+    stage = report["stage"]
     if not report["stages"]:
         state = "no_budget"
+    elif report["stage_id"] is None:
+        state = "no_penetapan"
     elif not report["tagging"]:
         state = "no_tagging_type"
     elif not report["subactivity_count"]:

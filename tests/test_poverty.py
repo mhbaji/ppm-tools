@@ -70,7 +70,7 @@ def test_public_annual_summary_and_excel(client, admin_headers):
 def test_public_budget_and_files_are_poverty_only(client, admin_headers, app):
     seed_budget(app, tag_name="Penanggulangan Kemiskinan")
     budget = client.get("/api/kemiskinan/budget").get_json()
-    assert budget["total"] == 300_000 and budget["series"][-1]["year"] == 2026
+    assert budget["total"] == 300_000 and budget["year"] == 2026
     assert client.get("/api/stunting/budget").get_json()["total"] != 300_000
     assert client.get("/api/kemiskinan/budget?format=excel").status_code == 200
 

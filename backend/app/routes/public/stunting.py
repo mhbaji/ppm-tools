@@ -22,7 +22,6 @@ from ...stunting_reports import (
     MONTHLY_LEVELS,
     annual_recap,
     budget_report,
-    budget_series,
     budget_years,
     dashboard_summary,
     file_json,
@@ -212,18 +211,13 @@ def get_stunting_annual():
 @public_blueprint.get("/stunting/budget")
 def get_stunting_budget():
     with get_session() as session:
-        years = budget_years(session)
-        series = budget_series(session)
-        default_year = series[-1]["year"] if series else (years[0] if years else None)
-        year = _int_arg("year", "year", required=False) or default_year
-        if year is None:
-            return jsonify({"year": None, "stages": [], "tagging": None, "rows": [], "series": []})
         try:
-            data = budget_report(session, year, _int_arg("stage_id", "stage_id", required=False))
+            data = budget_report(
+                session, _int_arg("year", "year", required=False), _int_arg("stage_id", "stage_id", required=False)
+            )
         except LookupError as error:
             raise APIError(404, str(error)) from error
-        data["series"] = series
-        data["years"] = years
+        data["years"] = budget_years(session)
     if request.args.get("format") == "excel":
         header = ["Perangkat Daerah", "Sub Unit", "Kode Program", "Program", "Kode Sub Kegiatan", "Sub Kegiatan", "Pagu (Rp)"]
         rows = [
@@ -232,7 +226,8 @@ def get_stunting_budget():
             for row in data["rows"]
         ]
         rows.append(["Total", "", "", "", "", "", data["total"]])
-        stage = next((item["name"] for item in data["stages"] if item["id"] == data["stage_id"]), "")
+        stage = data["stage"] or ""
+        year = data["year"]
         return _excel(
             f"Anggaran Stunting {year}", header, rows, f"anggaran-stunting-{year}.xlsx",
             f"Tahapan: {stage}. Sumber: tagging sub kegiatan '{(data['tagging'] or {}).get('name', '-')}'.",

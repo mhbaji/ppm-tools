@@ -15,8 +15,8 @@ from ...poverty_indicators import MODULE, annual_data, summary_cards
 from ...stunting_catalog import DOCUMENT_CATEGORIES
 from ...stunting_files import send_stored_file
 from ...stunting_reports import (
+    budget_headline,
     budget_report,
-    budget_series,
     budget_years,
     file_json,
     latest_public_files,
@@ -61,12 +61,11 @@ def get_poverty_options():
 def get_poverty_summary():
     with get_session() as session:
         data = annual_data(session)
-        series = budget_series(session, MODULE)
         return jsonify(
             {
                 "annual": {"ready": data["ready"], "document": data["document"], "cards": summary_cards(data)},
                 "quarterly": QUARTERLY,
-                "budget": series[-1] if series else None,
+                "budget": budget_headline(session, MODULE),
                 "files": latest_public_files(session, 5, MODULE),
             }
         )
@@ -101,18 +100,13 @@ def get_poverty_annual():
 @public_blueprint.get("/kemiskinan/budget")
 def get_poverty_budget():
     with get_session() as session:
-        years = budget_years(session)
-        series = budget_series(session, MODULE)
-        default_year = series[-1]["year"] if series else (years[0] if years else None)
-        year = _int_arg("year", "year", required=False) or default_year
-        if year is None:
-            return jsonify({"year": None, "stages": [], "tagging": None, "rows": [], "series": []})
         try:
-            data = budget_report(session, year, _int_arg("stage_id", "stage_id", required=False), MODULE)
+            data = budget_report(
+                session, _int_arg("year", "year", required=False), _int_arg("stage_id", "stage_id", required=False), MODULE
+            )
         except LookupError as error:
             raise APIError(404, str(error)) from error
-        data["series"] = series
-        data["years"] = years
+        data["years"] = budget_years(session)
     if request.args.get("format") == "excel":
         header = ["Perangkat Daerah", "Sub Unit", "Kode Program", "Program", "Kode Sub Kegiatan", "Sub Kegiatan", "Pagu (Rp)"]
         rows = [
@@ -121,7 +115,8 @@ def get_poverty_budget():
             for row in data["rows"]
         ]
         rows.append(["Total", "", "", "", "", "", data["total"]])
-        stage = next((item["name"] for item in data["stages"] if item["id"] == data["stage_id"]), "")
+        stage = data["stage"] or ""
+        year = data["year"]
         return _excel(
             f"Anggaran Kemiskinan {year}", header, rows, f"anggaran-kemiskinan-{year}.xlsx",
             f"Tahapan: {stage}. Sumber: tagging sub kegiatan '{(data['tagging'] or {}).get('name', '-')}'.",

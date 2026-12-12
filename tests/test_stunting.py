@@ -387,7 +387,8 @@ def test_budget_from_tagging(client, admin_headers, app):
     assert data["total"] == 300_000 and data["total_budget_all"] == 1_000_000
     assert data["share_percent"] == 30.0
     assert data["departments"][0]["name"] == "Dinas Kesehatan"
-    assert data["series"] == [{"year": 2026, "stage": "Penetapan APBD", "total": 300_000, "subactivity_count": 1}]
+    assert "series" not in data and data["stage"] == "Penetapan APBD"
+    assert data["department_count"] == 1 and data["program_count"] == 1 and data["reason"] == "ok"
     assert client.get("/api/stunting/budget?year=2026&format=excel").status_code == 200
 
 
@@ -504,7 +505,7 @@ def test_dashboard_budget_empty_when_nothing_tagged(client, app):
     with app.extensions["apbd_session_factory"].begin() as session:
         session.query(SubactivityTagging).delete()
     assert client.get("/api/stunting/summary").get_json()["budget"] is None
-    assert client.get("/api/stunting/budget").get_json()["series"] == []
+    assert client.get("/api/stunting/budget").get_json()["reason"] == "no_tagged_subactivity"
 
 
 def post_detect(client, headers, content, filename):
@@ -551,3 +552,61 @@ def test_files_list_accepts_several_roles(client, admin_headers):
     documents = client.get("/api/admin/stunting/files?role=document&limit=10").get_json()
     assert [item["title"] for item in documents["items"]] == ["Perwal"]
     assert client.get("/api/admin/stunting/files?role=source_data,salah").status_code == 400
+
+
+def add_stage_year(app, year_name, stage_name, tag_name="Stunting", tagged=True):
+    """Tahun tambahan dengan satu tahapan dan (opsional) satu sub kegiatan bertanda."""
+    with app.extensions["apbd_session_factory"].begin() as session:
+        year = Year(name=year_name)
+        session.add(year)
+        session.flush()
+        stage = Stage(code=1, name=stage_name, year_id=year.id)
+        department = Department(code="1.02", name="Dinas Kesehatan", year_id=year.id)
+        unit = OrganizationalUnit(code="1.02.01", name="Dinas Kesehatan", year_id=year.id)
+        affair = Affair(code="1", name="Wajib", year_id=year.id)
+        field = AffairField(code="1.02", name="Kesehatan", year_id=year.id)
+        program = Program(code="1.02.02", name="Program", year_id=year.id)
+        activity = Activity(code="1.02.02.2.01", name="Kegiatan", year_id=year.id)
+        sub = Subactivity(code="1.02.02.2.01.0001", name="Gizi", year_id=year.id)
+        session.add_all([stage, department, unit, affair, field, program, activity, sub])
+        session.flush()
+        session.add(BudgetDetail(
+            year_id=year.id, stage_id=stage.id, department_id=department.id, organizational_unit_id=unit.id,
+            affair_id=affair.id, affair_field_id=field.id, program_id=program.id, activity_id=activity.id,
+            subactivity_id=sub.id, budget=500_000,
+        ))
+        tagging = TaggingType(code=1000 + year_name, name=tag_name, year_id=year.id)
+        session.add(tagging)
+        session.flush()
+        if tagged:
+            session.add(SubactivityTagging(
+                year_id=year.id, organizational_unit_id=unit.id, subactivity_id=sub.id, tagging_type_id=tagging.id,
+            ))
+
+
+def test_budget_uses_penetapan_apbd_stage_not_latest_year(client, app):
+    seed_budget(app)  # 2026, Penetapan APBD, bertanda
+    add_stage_year(app, 2027, "RKPD Awal")  # tahun lebih baru tanpa Penetapan APBD
+    data = client.get("/api/stunting/budget").get_json()
+    assert data["year"] == 2026 and data["stage"] == "Penetapan APBD" and data["total"] == 300_000
+
+
+def test_budget_ignores_perubahan_and_pergeseran_stage(client, app):
+    add_stage_year(app, 2026, "Penetapan Perubahan APBD")
+    data = client.get("/api/stunting/budget").get_json()
+    assert data["year"] is None and data["reason"] == "no_penetapan" and data["rows"] == []
+    add_stage_year(app, 2025, "  penetapan   APBD ", tagged=False)  # tanpa beda huruf/spasi
+    data = client.get("/api/stunting/budget").get_json()
+    assert data["year"] == 2025 and data["stage"].strip() and data["reason"] == "no_tagged_subactivity"
+
+
+def test_budget_prefers_year_with_tagged_rows(client, app):
+    add_stage_year(app, 2027, "Penetapan APBD", tagged=False)
+    add_stage_year(app, 2026, "Penetapan APBD")
+    assert client.get("/api/stunting/budget").get_json()["year"] == 2026
+
+
+def test_budget_without_any_data(client):
+    data = client.get("/api/stunting/budget").get_json()
+    assert data["year"] is None and data["rows"] == [] and data["reason"] == "no_penetapan"
+    assert client.get("/api/kemiskinan/budget").get_json()["rows"] == []
