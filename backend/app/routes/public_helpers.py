@@ -96,6 +96,8 @@ def _public_tagging_data(
             TaggingType.code,
             TaggingType.name,
             func.sum(func.coalesce(BudgetDetail.budget, 0)),
+            func.min(BudgetDetail.department_id),
+            func.min(BudgetDetail.program_id),
         )
         .select_from(SubactivityTagging)
         .join(OrganizationalUnit, OrganizationalUnit.id == SubactivityTagging.organizational_unit_id)
@@ -239,6 +241,8 @@ def _public_tagging_data(
     organizational_unit_ids: set[int] = set()
     subactivities: set[tuple[int, int]] = set()
     packages: set[tuple[int, int, int]] = set()
+    department_ids: set[int] = set()
+    program_ids: set[int] = set()
     activity_budgets: dict[tuple[int, int], int] = {}
     package_budgets: dict[tuple[int, int, int], int] = {}
     realization_totals = {item["name"]: 0.0 for item in periods}
@@ -248,6 +252,8 @@ def _public_tagging_data(
         realization = realization_by_pair.get(pair, {})
         organizational_unit_ids.add(unit_id)
         subactivities.add(pair)
+        department_ids.add(row[13])
+        program_ids.add(row[14])
         budget = int(row[12] or 0)
         if row[8] is not None:
             package_key = (unit_id, activity_id, row[8])
@@ -267,9 +273,21 @@ def _public_tagging_data(
         _latest_realization(realization_by_pair.get(pair, {}), periods)
         for pair in subactivities
     )
+    total_apbd = int(
+        session.scalar(
+            select(func.sum(func.coalesce(BudgetDetail.budget, 0))).where(
+                BudgetDetail.year_id == year_id, BudgetDetail.stage_id == stage_id
+            )
+        )
+        or 0
+    )
     summary = {
         "opd_count": len(organizational_unit_ids),
         "sub_unit_count": len(organizational_unit_ids),
+        "department_count": len(department_ids),
+        "program_count": len(program_ids),
+        "total_apbd": total_apbd,
+        "share_percent": round(budget * 100 / total_apbd, 2) if total_apbd else None,
         "subactivity_count": len(subactivities),
         "package_count": len(packages),
         "budget": budget,

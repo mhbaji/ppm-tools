@@ -703,7 +703,7 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .comparison-detail-actions { margin: 0 0 14px; }
 .realisasi-detail-actions { margin: 12px 0; }
 .tagging-summary-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tagging-summary-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tagging-summary-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tagging-summary-periods { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tagging-summary-card .tagging-period-percentage {
   color: var(--accent-strong);
