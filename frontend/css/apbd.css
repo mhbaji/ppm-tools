@@ -1584,3 +1584,15 @@ a.button-export[aria-disabled="true"] { pointer-events: none; opacity: 0.5; }
 .table-fit { width: auto; max-width: 100%; }
 /* Lebar 1% hanya berarti "selebar isinya" pada layout auto; tabel global memakai layout fixed. */
 table:has(> thead .col-no, > thead .col-num, > thead .col-status, > thead .col-action, > thead .col-fit) { min-width: 0; table-layout: auto; }
+
+/* Kartu Data Kemiskinan di Dashboard: varian biru dari kartu ajakan Stunting. */
+.stunting-promo.is-poverty {
+  background: linear-gradient(120deg, var(--blue-dark) 0%, var(--blue) 100%);
+  box-shadow: 0 10px 24px rgb(var(--shadow-blue-rgb) / 0.22);
+}
+.stunting-promo.is-poverty:hover { box-shadow: 0 14px 30px rgb(var(--shadow-blue-rgb) / 0.32); }
+.stunting-promo.is-poverty .stunting-promo-eyebrow { color: var(--fg-white-a80); }
+.stunting-promo.is-poverty .stunting-promo-text,
+.stunting-promo.is-poverty .stunting-promo-stat span { color: var(--fg-white-a88); }
+.stunting-promo.is-poverty .stunting-promo-action { color: var(--accent-strong); }
+.stunting-promo.is-poverty:hover .stunting-promo-action { color: var(--ink); }

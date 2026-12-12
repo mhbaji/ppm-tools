@@ -33,3 +33,10 @@ def test_thematic_budget_pages_use_shared_tagging_view(client):
         # Tanpa pilihan tahun/tahapan dan tanpa perkembangan antar tahun.
         for removed in ('id="budget-year"', 'id="budget-stage"', 'id="budget-series"', "Perkembangan antar tahun"):
             assert removed not in html
+
+
+def test_dashboard_has_stunting_and_poverty_promo_cards(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'href="/stunting"' in html and 'href="/kemiskinan"' in html
+    assert "portal-tematik.js" in html and "portal-stunting.js" not in html
+    assert 'id="stunting-promo-stats"' in html and 'id="poverty-promo-stats"' in html

@@ -64,6 +64,8 @@
   --fg-teal-92: #dff5f2;
   --fg-white: #ffffff;
   --fg-white-a25: rgba(255, 255, 255, 0.25);
+  --fg-white-a80: rgba(255, 255, 255, 0.8);
+  --fg-white-a88: rgba(255, 255, 255, 0.88);
 
   --bg-amber-40: #ca8a04;
   --bg-amber-62: #f6c445;
