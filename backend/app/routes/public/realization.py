@@ -3,6 +3,7 @@
 from ..excel_helpers import excel_safe
 from ..admin_helpers import (
     _realization_statement,
+    _realization_tree,
     _rekap_realization,
     _serialize_realization_rows,
 )
@@ -205,14 +206,13 @@ def get_public_realization():
                 ]
             )
             export_rows = session.execute(ordered_statement).all()
-            export_items = _serialize_realization_rows(
-                export_rows, rekap=_rekap_realization(session, year_id, export_rows)
-            )
+            export_items = _realization_tree(session, year_id, export_rows)
             for item in export_items:
                 if item["level"].lower().replace("_", " ") not in {
                     "program",
                     "sub unit",
                     "subunit",
+                    "sub kegiatan",
                 }:
                     item.update(
                         {
@@ -251,17 +251,27 @@ def get_public_realization():
                 download_name=f"realisasi-{year}-periode-{period_id}.xlsx",
                 mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
-        rows = session.execute(
-            ordered_statement.limit(limit).offset(offset)
-        ).all()
-        serialized = _serialize_realization_rows(
-            rows, rekap=_rekap_realization(session, year_id, rows)
-        )
+        tree_mode = sort_key == "subunit" and sort_direction == "asc"
+        if tree_mode:
+            # Pohon per Sub Unit: Program > Kegiatan > Sub Kegiatan (Kegiatan/Program
+            # tanpa target dibuatkan baris ringkasan); paginasi atas baris pohon.
+            tree_rows = session.execute(ordered_statement).all()
+            full_items = _realization_tree(session, year_id, tree_rows)
+            total_rows = len(full_items)
+            serialized = full_items[offset:offset + limit]
+        else:
+            rows = session.execute(
+                ordered_statement.limit(limit).offset(offset)
+            ).all()
+            serialized = _serialize_realization_rows(
+                rows, rekap=_rekap_realization(session, year_id, rows)
+            )
+            total_rows = summary_row[0]
     return jsonify(
         {
             "year": year,
             "period_id": period_id,
-            "total": summary_row[0],
+            "total": total_rows,
             "limit": limit,
             "offset": offset,
             "summary": {
@@ -275,7 +285,7 @@ def get_public_realization():
                     **(
                         {}
                         if item["level"].lower().replace("_", " ")
-                        in {"program", "sub unit", "subunit"}
+                        in {"program", "sub unit", "subunit", "sub kegiatan", "kegiatan"}
                         else {
                             "indicator": None,
                             "unit": None,

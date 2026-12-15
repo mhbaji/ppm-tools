@@ -175,3 +175,30 @@ def test_realization_rekap_fallback_percentage_and_note_visibility(app, admin, c
     assert "rahasia admin" in notes
     assert any(row.get("evidence_url") for row in admin_rows)
     assert all("realization_percentage" in row for row in admin_rows)
+
+
+def test_public_realization_is_a_tree_with_kegiatan_rows(app, admin, client):
+    """Program > Kegiatan > Sub Kegiatan; Kegiatan tanpa target dibuatkan baris ringkasan."""
+    stage = create_year_and_stage(admin)
+    rows = [
+        budget_row(SUB_UNIT, "Sekretariat Dinas", "1.01.01", "1.01.01.2.01.0001", 1_000),
+        budget_row(SUB_UNIT, "Sekretariat Dinas", "1.01.01", "1.01.01.2.01.0002", 3_000),
+    ]
+    assert import_budget(admin, 2026, stage, make_budget_workbook(rows)).status_code == 201
+    period_id = seed_targets(app)
+    with app.extensions["apbd_session_factory"]() as session:
+        # Sumber e-Monev tidak punya indikator tingkat Kegiatan: hapus target itu.
+        level_id = session.scalar(select(JobLevel.id).where(JobLevel.name == "Kegiatan"))
+        for target in session.scalars(
+            select(PerformanceTarget).where(PerformanceTarget.job_level_id == level_id)
+        ):
+            session.delete(target)
+        session.commit()
+    data = client.get(f"/api/realisasi?year=2026&period_id={period_id}&limit=100").get_json()
+    levels = [(row["level"], row["depth"]) for row in data["rows"] if row["level"] != "Sub Unit"]
+    assert levels == [("Program", 0), ("Kegiatan", 1), ("Sub Kegiatan", 2)]
+    kegiatan = next(row for row in data["rows"] if row["level"] == "Kegiatan")
+    assert kegiatan["budget"] == 4_000 and kegiatan["indicator"] is None
+    sub = next(row for row in data["rows"] if row["level"] == "Sub Kegiatan")
+    assert sub["indicator"] == "Indikator uji"
+    assert data["total"] == len(data["rows"])

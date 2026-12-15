@@ -1642,3 +1642,11 @@ button.is-busy::after { content: ""; display: inline-block; width: .85em; height
   .realization-table .frozen-2 { left: 0; min-width: 6rem; width: 6rem; }
   .realization-table .frozen-3 { left: 6rem; min-width: 10rem; width: 10rem; }
 }
+
+/* Pohon Realisasi: baris Sub Unit, indentasi per tingkat */
+.realization-unit-row td { position: sticky; left: 0; background: var(--bg-blue-96); font-weight: 700; }
+.realization-level { display: inline-block; margin-right: .4rem; padding: 0 .4rem; border-radius: 999px; border: 1px solid var(--line); font-size: .7rem; font-weight: 600; }
+.realization-depth-1 .frozen-3 { padding-left: 1.5rem; }
+.realization-depth-2 .frozen-3 { padding-left: 3rem; }
+.realization-depth-0 .frozen-3, .realization-depth-1 .frozen-3 { font-weight: 600; }
+.realization-depth-2 .frozen-3 { font-weight: 400; }

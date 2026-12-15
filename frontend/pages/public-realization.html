@@ -44,7 +44,7 @@
           <form id="realization-search-form" class="search-form" role="search">
             <label class="visually-hidden" for="realization-search">Cari rincian</label>
             <input id="realization-search" class="text-control" type="search"
-              placeholder="Cari subunit, pekerjaan, indikator..." autocomplete="off">
+              placeholder="Cari sub unit, program, kegiatan, sub kegiatan, indikator..." autocomplete="off">
             <button class="button button-primary" type="submit">Cari</button>
             <button id="realization-clear-search" class="button button-secondary" type="button" hidden>Hapus</button>
             <button id="realization-export-excel" class="button button-export" type="button" disabled>Excel</button>
@@ -57,10 +57,8 @@
               <tr>
                 <th rowspan="2" scope="col" class="frozen frozen-1">No</th>
                 <th rowspan="2" scope="col" class="frozen frozen-2">Kode</th>
-                <th rowspan="2" scope="col" class="frozen frozen-3"><button class="sort-button" data-sort="work" type="button">Sub Unit / Program / Kegiatan / Sub Kegiatan</button></th>
-                <th rowspan="2" scope="col"><button class="sort-button" data-sort="subunit" type="button">Subunit</button></th>
-                <th rowspan="2" scope="col"><button class="sort-button" data-sort="level" type="button">Level</button></th>
-                <th rowspan="2" scope="col"><button class="sort-button" data-sort="indicator" type="button">Indikator</button></th>
+                <th rowspan="2" scope="col" class="frozen frozen-3">Program / Kegiatan / Sub Kegiatan</th>
+                <th rowspan="2" scope="col">Indikator</th>
                 <th rowspan="2" scope="col">Satuan</th>
                 <th rowspan="2" scope="col" class="numeric-cell" id="realization-year-target-head">Target Tahun</th>
                 <th rowspan="2" scope="col" class="numeric-cell">Anggaran</th>
@@ -75,7 +73,7 @@
               </tr>
             </thead>
             <tbody id="realization-rows">
-              <tr><td colspan="14">Pilih tahun dan periode.</td></tr>
+              <tr><td colspan="12">Pilih tahun dan periode.</td></tr>
             </tbody>
           </table>
         </div>

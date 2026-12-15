@@ -353,6 +353,162 @@ def _rekap_realization(session, year_id: int, rows) -> dict:
     return result
 
 
+def _realization_tree(session, year_id: int, rows, extended: bool = False) -> list[dict]:
+    """Susun baris realisasi menjadi pohon Program > Kegiatan > Sub Kegiatan per Sub Unit.
+
+    Induk dibaca dari kolom induk hierarki (migrasi v11). Program/Kegiatan yang
+    tidak punya target sendiri dibuatkan baris ringkasan (tanpa indikator) dengan
+    anggaran dan realisasi e-Rekap dijumlah dari anaknya. ``depth``: 0 program,
+    1 kegiatan, 2 sub kegiatan.
+    """
+    rekap = _rekap_realization(session, year_id, rows)
+    items = _serialize_realization_rows(rows, extended=extended, rekap=rekap)
+
+    def level_of(row):
+        value = str(row[3] or "").lower().replace("_", " ")
+        return "sub unit" if value == "subunit" else value
+
+    sub_ids = {r[18] for r in rows if level_of(r) == "sub kegiatan"}
+    act_ids = {r[18] for r in rows if level_of(r) == "kegiatan"}
+    prog_ids = {r[18] for r in rows if level_of(r) == "program"}
+    sub_parent = (
+        dict(session.execute(select(Subactivity.id, Subactivity.activity_id).where(Subactivity.id.in_(sub_ids))).all())
+        if sub_ids else {}
+    )
+    act_ids |= {a for a in sub_parent.values() if a}
+    act_info = {
+        aid: (code, name, parent)
+        for aid, code, name, parent in session.execute(
+            select(Activity.id, Activity.code, Activity.name, Activity.program_id).where(Activity.id.in_(act_ids))
+        ).all()
+    } if act_ids else {}
+    prog_ids |= {v[2] for v in act_info.values() if v[2]}
+    prog_info = {
+        pid: (code, name)
+        for pid, code, name in session.execute(
+            select(Program.id, Program.code, Program.name).where(Program.id.in_(prog_ids))
+        ).all()
+    } if prog_ids else {}
+
+    unit_ids = {r[17] for r in rows}
+    totals = {"program": {}, "activity": {}}
+    stage_id = _latest_budget_stage_id(session, year_id)
+    if unit_ids and stage_id is not None:
+        for unit_id, program_id, activity_id, budget, realization, count in session.execute(
+            select(
+                BudgetDetail.organizational_unit_id,
+                BudgetDetail.program_id,
+                BudgetDetail.activity_id,
+                func.sum(BudgetDetail.budget),
+                func.sum(BudgetDetail.realization),
+                func.count(BudgetDetail.realization),
+            )
+            .where(
+                BudgetDetail.year_id == year_id,
+                BudgetDetail.stage_id == stage_id,
+                BudgetDetail.organizational_unit_id.in_(unit_ids),
+            )
+            .group_by(
+                BudgetDetail.organizational_unit_id,
+                BudgetDetail.program_id,
+                BudgetDetail.activity_id,
+            )
+        ).all():
+            for bucket, key in (("program", (unit_id, program_id)), ("activity", (unit_id, activity_id))):
+                entry = totals[bucket].setdefault(key, [0.0, 0.0, 0])
+                entry[0] += float(budget or 0)
+                entry[1] += float(realization or 0)
+                entry[2] += int(count or 0)
+
+    def synthetic(unit_item, level, code, name, bucket_key, bucket):
+        entry = totals[bucket].get(bucket_key)
+        budget = entry[0] if entry else None
+        realization = entry[1] if entry and entry[2] else None
+        return {
+            "pagu_id": None,
+            "subunit_code": unit_item["subunit_code"],
+            "subunit_name": unit_item["subunit_name"],
+            "level": level,
+            "work_code": code,
+            "work_name": name,
+            "indicator": None,
+            "unit": None,
+            "target": None,
+            "achievement": None,
+            "achievement_percentage": None,
+            "budget": budget,
+            "realization": realization,
+            "target_period": None,
+            "realization_source": "rekap" if realization is not None else None,
+            "realization_percentage": _percentage(realization, budget),
+            **({"reported_budget": None, "note": None, "evidence_url": None} if extended else {}),
+            "depth": None,
+            "synthetic": True,
+        }
+
+    units: dict = {}
+    order: list = []
+    for row, item in zip(rows, items):
+        unit_id = row[17]
+        if unit_id not in units:
+            units[unit_id] = {"item": item, "programs": {}, "loose": []}
+            order.append(unit_id)
+        unit = units[unit_id]
+        level, job_id = level_of(row), row[18]
+        if level == "sub kegiatan":
+            activity_id = sub_parent.get(job_id)
+            program_id = act_info.get(activity_id, (None, None, None))[2]
+        elif level == "kegiatan":
+            activity_id, program_id = job_id, act_info.get(job_id, (None, None, None))[2]
+        elif level == "program":
+            activity_id, program_id = None, job_id
+        else:
+            unit["loose"].append(item)
+            continue
+        node = unit["programs"].setdefault(program_id, {"row": None, "acts": {}})
+        if level == "program":
+            node["row"] = item
+            item["depth"] = 0
+            continue
+        act = node["acts"].setdefault(activity_id, {"row": None, "subs": []})
+        if level == "kegiatan":
+            act["row"] = item
+            item["depth"] = 1
+        else:
+            item["depth"] = 2
+            act["subs"].append(item)
+
+    result: list[dict] = []
+    for unit_id in order:
+        unit = units[unit_id]
+        unit_item = unit["item"]
+        for item in unit["loose"]:
+            item["depth"] = 0
+            result.append(item)
+        for program_id in sorted(unit["programs"], key=lambda p: (prog_info.get(p, ("~", ""))[0] or "~")):
+            node = unit["programs"][program_id]
+            if node["row"] is None:
+                info = prog_info.get(program_id)
+                node["row"] = synthetic(
+                    unit_item, "Program", info[0] if info else None,
+                    info[1] if info else "(Tanpa program)", (unit_id, program_id), "program",
+                )
+                node["row"]["depth"] = 0
+            result.append(node["row"])
+            for activity_id in sorted(node["acts"], key=lambda a: (act_info.get(a, ("~",))[0] or "~")):
+                act = node["acts"][activity_id]
+                if act["row"] is None:
+                    info = act_info.get(activity_id)
+                    act["row"] = synthetic(
+                        unit_item, "Kegiatan", info[0] if info else None,
+                        info[1] if info else "(Tanpa kegiatan)", (unit_id, activity_id), "activity",
+                    )
+                    act["row"]["depth"] = 1
+                result.append(act["row"])
+                result.extend(sorted(act["subs"], key=lambda s: (s["work_code"] or "", s["pagu_id"] or 0)))
+    return result
+
+
 def _serialize_realization_rows(rows, extended: bool = False, rekap: dict | None = None):
     """Convert realization query results into API-ready records.
 

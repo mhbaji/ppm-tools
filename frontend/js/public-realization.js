@@ -38,9 +38,7 @@ const state = {
 const columns = [
   ["no", "No", "no", "frozen frozen-1"],
   ["work_code", "Kode", "text", "frozen frozen-2"],
-  ["work_name", "Sub Unit / Program / Kegiatan / Sub Kegiatan", "text", "frozen frozen-3"],
-  ["subunit_name", "Subunit", "text", ""],
-  ["level", "Level", "text", ""],
+  ["work_name", "Program / Kegiatan / Sub Kegiatan", "text", "frozen frozen-3"],
   ["indicator", "Indikator", "text", ""],
   ["unit", "Satuan", "text", ""],
   ["target", "Target Tahun", "number", "numeric-cell"],
@@ -139,15 +137,33 @@ function renderRows(rows) {
     row.append(cell);
     fragment.append(row);
   }
+  let currentUnit = null;
   rows.forEach((item, index) => {
+    if (item.subunit_code !== currentUnit) {
+      currentUnit = item.subunit_code;
+      const unitRow = document.createElement("tr");
+      unitRow.className = "realization-unit-row";
+      const unitCell = document.createElement("td");
+      unitCell.colSpan = columns.length;
+      unitCell.textContent = `${item.subunit_code || "—"} — ${item.subunit_name || "—"}`;
+      unitRow.append(unitCell);
+      fragment.append(unitRow);
+    }
     const row = document.createElement("tr");
+    row.className = `realization-row realization-depth-${item.depth ?? 0}`;
     const rowNumber = state.page * state.pageSize + index + 1;
     for (const [key, , kind, className] of columns) {
       const cell = document.createElement("td");
       if (className) cell.className = className;
       cell.textContent = formatCell(item, key, kind, rowNumber);
+      if (key === "work_name") {
+        const badge = document.createElement("span");
+        badge.className = "realization-level";
+        badge.textContent = item.level || "";
+        cell.prepend(badge);
+      }
       if (key === "realization" && item.realization_source === "rekap") {
-        cell.title = "Sumber: e-Rekap (belum ada realisasi anggaran dari laporan kinerja)";
+        cell.title = "Sumber: rekap realisasi APBD (belum ada realisasi anggaran dari laporan kinerja)";
       }
       row.append(cell);
     }
@@ -336,7 +352,7 @@ async function exportPdf() {
   try {
     const { rows, summary } = await loadAllForExport();
     const tableRows = rows.map((item, index) => `<tr>${columns.map(([key, , kind]) => (
-      `<td>${escapeHtml(formatCell(item, key, kind, index + 1))}</td>`
+      `<td>${key === "work_name" ? `${"&nbsp;&nbsp;".repeat(item.depth ?? 0)}[${escapeHtml(item.level || "")}] ` : ""}${escapeHtml(formatCell(item, key, kind, index + 1))}</td>`
     )).join("")}</tr>`).join("");
     const summaryHtml = [
       ["Total realisasi sub kegiatan", formatCurrency(summary.realization_total)],
