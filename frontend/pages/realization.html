@@ -49,8 +49,8 @@
             </select>
           </div>
           <div class="realisasi-file-field">
-            <label class="field-label" for="upload-file">File Excel (.xlsx, maks. 5 MB)</label>
-            <input id="upload-file" class="text-control" type="file" accept=".xlsx" required>
+            <label class="field-label" for="upload-file">File Excel (.xlsx) atau laporan e-Monev (.xls), maks. 5 MB</label>
+            <input id="upload-file" class="text-control" type="file" accept=".xlsx,.xls" required>
           </div>
           <button id="upload-submit" class="button button-primary" type="submit">Upload</button>
         </form>
@@ -60,6 +60,13 @@
           Target, Capaian, Persentase Capaian, Anggaran, dan Realisasi. Nama perangkat daerah
           dapat menggunakan SKPD, Sub Unit, Perangkat Daerah, atau OPD.
           Baris tanpa Target akan dilewati dengan peringatan; baris tersebut tidak membatalkan impor.
+        </p>
+        <p class="helper-text">
+          Laporan <strong>Capaian Kinerja e-Monev</strong> (satu perangkat daerah per file) juga dapat
+          diunggah langsung. Nama perangkat daerah, tahun, dan triwulan dibaca dari judul laporan dan
+          harus sama dengan tahun dan periode yang dipilih. Seluruh isi disimpan: target dan capaian
+          triwulan, anggaran, realisasi, keterangan, tautan bukti, indikator Tujuan/Sasaran, ringkasan
+          tingkat capaian, catatan, dan penandatangan.
         </p>
       </section>
 
@@ -151,15 +158,18 @@
                 <th scope="col" class="col-name">SKPD / Program / Sub Kegiatan</th>
                 <th scope="col" class="col-name">Indikator</th>
                 <th scope="col" class="col-fit">Satuan</th>
-                <th scope="col" class="col-fit">Target</th>
+                <th scope="col" class="col-fit">Target Tahun</th>
+                <th scope="col" class="numeric-cell col-fit">Target Triwulan</th>
                 <th scope="col" class="numeric-cell col-fit">Capaian</th>
                 <th scope="col" class="numeric-cell col-fit">Persentase Capaian</th>
                 <th scope="col" class="numeric-cell col-fit">Pagu</th>
                 <th scope="col" class="numeric-cell col-fit">Realisasi</th>
+                <th scope="col" class="col-name">Keterangan</th>
+                <th scope="col" class="col-fit">Bukti</th>
               </tr>
             </thead>
             <tbody id="data-rows">
-              <tr><td colspan="9">Pilih tahun dan periode.</td></tr>
+              <tr><td colspan="12">Pilih tahun dan periode.</td></tr>
             </tbody>
           </table>
         </div>
@@ -168,6 +178,17 @@
           <span id="page-indicator" class="helper-text"></span>
           <button id="next-page" class="button button-secondary" type="button" disabled>Berikutnya</button>
         </div>
+      </section>
+
+      <section class="panel realisasi-panel" aria-labelledby="strategic-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="strategic-title">Tujuan, Sasaran, dan ringkasan laporan</h2>
+            <p class="helper-text">Dari laporan e-Monev untuk tahun dan periode yang dipilih di atas.</p>
+          </div>
+        </div>
+        <p id="strategic-status" class="form-status" role="status" aria-live="polite"></p>
+        <div id="strategic-units" class="realisasi-strategic-units"></div>
       </section>
     </main>
   </body>

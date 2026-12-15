@@ -271,9 +271,96 @@ class PerformanceResult(Base):
     achievement: Mapped[float | None] = mapped_column(Numeric(20, 4))
     achievement_percentage: Mapped[float | None] = mapped_column(Numeric(12, 4))
     realized_budget: Mapped[float | None] = mapped_column(Numeric(20, 2))
+    # Dari laporan e-Monev: target triwulan (T), pagu yang tercantum di laporan,
+    # keterangan (Ket) dan tautan bukti dukung.
+    target_period: Mapped[float | None] = mapped_column(Numeric(20, 4))
+    reported_budget: Mapped[float | None] = mapped_column(Numeric(20, 2))
+    note: Mapped[str | None] = mapped_column(Text)
+    evidence_url: Mapped[str | None] = mapped_column(Text)
 
     performance_target: Mapped[PerformanceTarget] = relationship(back_populates="achievement")
     period: Mapped[Period] = relationship()
+
+
+STRATEGIC_LEVELS = ("tujuan", "sasaran")
+
+
+class StrategicIndicator(Base):
+    """Indikator Tujuan/Sasaran per perangkat daerah dan tahun (laporan e-Monev)."""
+
+    __tablename__ = "strategic_indicators"
+    __table_args__ = (
+        UniqueConstraint(
+            "organizational_unit_id", "year_id", "code", "indicator",
+            name="uq_strategic_indicators_scope",
+        ),
+        CheckConstraint("level IN ('tujuan', 'sasaran')", name="ck_strategic_indicators_level"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organizational_unit_id: Mapped[int] = mapped_column(
+        ForeignKey("organizational_units.id"), nullable=False
+    )
+    year_id: Mapped[int] = mapped_column(ForeignKey("years.id"), nullable=False)
+    level: Mapped[str] = mapped_column(Text, nullable=False)
+    code: Mapped[str] = mapped_column(Text, nullable=False)
+    goal_name: Mapped[str] = mapped_column(Text, nullable=False)
+    indicator: Mapped[str] = mapped_column(Text, nullable=False)
+    unit: Mapped[str | None] = mapped_column(Text)
+    iku: Mapped[str | None] = mapped_column(Text)
+    target: Mapped[float | None] = mapped_column(Numeric(20, 4))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+
+    organizational_unit: Mapped[OrganizationalUnit] = relationship()
+    results: Mapped[list[StrategicResult]] = relationship(
+        back_populates="indicator", cascade="all, delete-orphan"
+    )
+
+
+class StrategicResult(Base):
+    __tablename__ = "strategic_results"
+    __table_args__ = (UniqueConstraint("strategic_indicator_id", "period_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    strategic_indicator_id: Mapped[int] = mapped_column(
+        ForeignKey("strategic_indicators.id", ondelete="CASCADE"), nullable=False
+    )
+    period_id: Mapped[int] = mapped_column(ForeignKey("periods.id"), nullable=False)
+    target_period: Mapped[float | None] = mapped_column(Numeric(20, 4))
+    achievement: Mapped[float | None] = mapped_column(Numeric(20, 4))
+    achievement_percentage: Mapped[float | None] = mapped_column(Numeric(12, 4))
+
+    indicator: Mapped[StrategicIndicator] = relationship(back_populates="results")
+
+
+class PerformanceReport(Base):
+    """Ringkasan satu laporan e-Monev: tingkat capaian, serapan, catatan, penandatangan."""
+
+    __tablename__ = "performance_reports"
+    __table_args__ = (UniqueConstraint("organizational_unit_id", "year_id", "period_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organizational_unit_id: Mapped[int] = mapped_column(
+        ForeignKey("organizational_units.id"), nullable=False
+    )
+    year_id: Mapped[int] = mapped_column(ForeignKey("years.id"), nullable=False)
+    period_id: Mapped[int] = mapped_column(ForeignKey("periods.id"), nullable=False)
+    goal_percentage: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    objective_percentage: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    program_percentage: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    subactivity_percentage: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    absorption_percentage: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    total_budget: Mapped[float | None] = mapped_column(Numeric(20, 2))
+    total_realization: Mapped[float | None] = mapped_column(Numeric(20, 2))
+    driving_factors: Mapped[str | None] = mapped_column(Text)
+    inhibiting_factors: Mapped[str | None] = mapped_column(Text)
+    follow_up: Mapped[str | None] = mapped_column(Text)
+    follow_up_renja: Mapped[str | None] = mapped_column(Text)
+    signer_name: Mapped[str | None] = mapped_column(Text)
+    signer_id: Mapped[str | None] = mapped_column(Text)
+    report_place_date: Mapped[str | None] = mapped_column(Text)
+    printed_at: Mapped[str | None] = mapped_column(Text)
+    upload_id: Mapped[int | None] = mapped_column(ForeignKey("realization_uploads.id", ondelete="SET NULL"))
 
 
 

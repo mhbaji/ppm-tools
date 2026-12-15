@@ -1059,12 +1059,32 @@ def migrate_v9(connection: sqlite3.Connection) -> None:
         raise RuntimeError(f"Migrasi v9: referensi rusak {problems[:5]}")
 
 
+def migrate_v10(connection: sqlite3.Connection) -> None:
+    """Laporan e-Monev: kolom tambahan `performance_results`.
+
+    Tabel baru (`strategic_*`, `performance_reports`) dibuat oleh `create_all`
+    sebelum migrasi ini berjalan.
+    """
+    if not _has_table(connection, "performance_results"):
+        return
+    columns = _table_columns(connection, "performance_results")
+    for name, ddl in (
+        ("target_period", "NUMERIC(20, 4)"),
+        ("reported_budget", "NUMERIC(20, 2)"),
+        ("note", "TEXT"),
+        ("evidence_url", "TEXT"),
+    ):
+        if name not in columns:
+            connection.execute(f"ALTER TABLE performance_results ADD COLUMN {name} {ddl}")
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
     (6, migrate_v6),
     (7, migrate_v7),
     (8, migrate_v8),
     (9, migrate_v9),
+    (10, migrate_v10),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

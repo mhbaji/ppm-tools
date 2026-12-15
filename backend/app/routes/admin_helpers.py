@@ -192,6 +192,10 @@ def _realization_statement(session, year_id: int, period_id: int, search: str):
             PerformanceResult.achievement_percentage.label("achievement_percentage"),
             budget,
             PerformanceResult.realized_budget.label("realization"),
+            PerformanceResult.target_period.label("target_period"),
+            PerformanceResult.reported_budget.label("reported_budget"),
+            PerformanceResult.note.label("note"),
+            PerformanceResult.evidence_url.label("evidence_url"),
         )
         .join(OrganizationalUnit, OrganizationalUnit.id == PerformanceTarget.organizational_unit_id)
         .join(JobLevel, JobLevel.id == PerformanceTarget.job_level_id)
@@ -283,8 +287,12 @@ def _realization_statement(session, year_id: int, period_id: int, search: str):
         PerformanceTarget.id,
     )
 
-def _serialize_realization_rows(rows):
-    """Convert realization query results into API-ready records."""
+def _serialize_realization_rows(rows, extended: bool = False):
+    """Convert realization query results into API-ready records.
+
+    ``extended`` menambah data laporan e-Monev (target triwulan, pagu laporan,
+    keterangan, tautan bukti) dan hanya dipakai di admin.
+    """
     return [
         {
             "pagu_id": row[0],
@@ -300,6 +308,16 @@ def _serialize_realization_rows(rows):
             "achievement_percentage": float(row[10]) if row[10] is not None else None,
             "budget": float(row[11]) if row[11] is not None else None,
             "realization": float(row[12]) if row[12] is not None else None,
+            **(
+                {
+                    "target_period": float(row[13]) if row[13] is not None else None,
+                    "reported_budget": float(row[14]) if row[14] is not None else None,
+                    "note": row[15],
+                    "evidence_url": row[16],
+                }
+                if extended
+                else {}
+            ),
         }
         for row in rows
     ]

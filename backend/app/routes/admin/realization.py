@@ -21,11 +21,20 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.utils import secure_filename
 
 from ...importing import MAX_IMPORT_SIZE, MAX_IMPORT_SIZE_MESSAGE
+from ...emonev_importing import looks_like_emonev, parse_emonev_report, save_emonev_import
 from ...realization_importing import (
     parse_realization_workbook,
     save_realization_import,
 )
-from ...models import Period, RealizationUpload, Year
+from ...models import (
+    OrganizationalUnit,
+    PerformanceReport,
+    Period,
+    RealizationUpload,
+    StrategicIndicator,
+    StrategicResult,
+    Year,
+)
 from ..common import APIError, admin_required, get_session
 from . import admin_blueprint
 
@@ -33,13 +42,14 @@ from . import admin_blueprint
 @admin_blueprint.post("/admin/realisasi/import")
 @admin_required
 def import_admin_realization():
-    """Validate and import a realization workbook."""
+    """Validate and import a realization workbook or an e-Monev performance report."""
     upload = request.files.get("file")
     year_value = request.form.get("year", "")
     period_value = request.form.get("period_id", "")
     filename = secure_filename(upload.filename or "") if upload else ""
-    if upload is None or not filename or Path(filename).suffix.lower() != ".xlsx":
-        raise APIError(400, "Pilih file Excel berformat .xlsx.")
+    suffix = Path(filename).suffix.lower() if filename else ""
+    if upload is None or not filename or suffix not in {".xlsx", ".xls"}:
+        raise APIError(400, "Pilih file Excel berformat .xlsx, atau laporan e-Monev (.xls).")
     if not year_value.isdecimal() or not 1900 <= int(year_value) <= 2200:
         raise APIError(400, "Tahun impor harus berupa tahun yang valid.")
     if not period_value.isdecimal():
@@ -50,12 +60,21 @@ def import_admin_realization():
     file_bytes = upload.read(MAX_IMPORT_SIZE + 1)
     if len(file_bytes) > MAX_IMPORT_SIZE:
         raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
+    emonev_report = None
+    import_rows = None
     try:
-        import_rows = parse_realization_workbook(file_bytes)
+        if looks_like_emonev(file_bytes):
+            emonev_report = parse_emonev_report(file_bytes)
+        elif suffix == ".xls":
+            raise ValueError(
+                "File .xls ini bukan laporan e-Monev. Simpan ulang sebagai .xlsx lalu unggah."
+            )
+        else:
+            import_rows = parse_realization_workbook(file_bytes)
     except ValueError as error:
         raise APIError(400, str(error)) from error
 
-    stored_filename = f"{uuid4().hex}.xlsx"
+    stored_filename = f"{uuid4().hex}{suffix}"
     upload_directory = Path(current_app.config["REALIZATION_UPLOAD_DIR"])
     upload_directory.mkdir(parents=True, exist_ok=True)
     stored_path = upload_directory / stored_filename
@@ -74,21 +93,31 @@ def import_admin_realization():
                     raise APIError(404, f"Tahun {year} tidak tersedia.")
                 if period is None:
                     raise APIError(404, "Periode tidak ditemukan.")
-                imported, warnings = save_realization_import(
-                    database_session,
-                    import_rows,
-                    year,
-                    period_id,
-                )
                 metadata = RealizationUpload(
                     original_filename=upload.filename or filename,
                     stored_filename=stored_filename,
                     year_id=year_record.id,
                     period_id=period_id,
                     uploaded_at=datetime.now(),
-                    imported_rows=imported,
+                    imported_rows=0,
                 )
                 database_session.add(metadata)
+                database_session.flush()
+                if emonev_report is not None:
+                    try:
+                        imported, warnings = save_emonev_import(
+                            database_session, emonev_report, year, period, metadata.id
+                        )
+                    except ValueError as error:
+                        raise APIError(400, str(error)) from error
+                else:
+                    imported, warnings = save_realization_import(
+                        database_session,
+                        import_rows,
+                        year,
+                        period_id,
+                    )
+                metadata.imported_rows = imported
                 database_session.flush()
                 result = {
                     "id": metadata.id,
@@ -98,6 +127,8 @@ def import_admin_realization():
                     "filename": metadata.original_filename,
                     "uploaded_at": metadata.uploaded_at.isoformat(sep=" "),
                     "imported_rows": imported,
+                    "format": "e-Monev" if emonev_report is not None else "tabel",
+                    "strategic_rows": len(emonev_report["strategic"]) if emonev_report else 0,
                     "warnings": warnings,
                 }
     except (APIError, SQLAlchemyError):
@@ -197,7 +228,7 @@ def get_admin_realization():
         rows = database_session.execute(
             statement.limit(limit).offset(offset)
         ).all()
-    serialized_rows = _serialize_realization_rows(rows)
+    serialized_rows = _serialize_realization_rows(rows, extended=True)
     return jsonify(
         {
             "year": year,
@@ -208,3 +239,103 @@ def get_admin_realization():
             "rows": serialized_rows,
         }
     )
+
+
+def _number(value):
+    return float(value) if value is not None else None
+
+
+@admin_blueprint.get("/admin/realisasi/strategic")
+@admin_required
+def get_admin_realization_strategic():
+    """Indikator Tujuan/Sasaran dan ringkasan laporan e-Monev per perangkat daerah."""
+    year_value = request.args.get("year", "")
+    period_value = request.args.get("period_id", "")
+    if not year_value.isdecimal() or not period_value.isdecimal():
+        raise APIError(400, "Tahun dan periode wajib dipilih.")
+    query = request.args.get("q", "").strip().casefold()
+    with get_session() as database_session:
+        year_id = _year_id(database_session, int(year_value))
+        if year_id is None:
+            raise APIError(404, f"Tahun {year_value} tidak tersedia.")
+        period_id = int(period_value)
+        if database_session.get(Period, period_id) is None:
+            raise APIError(404, "Periode tidak ditemukan.")
+        units: dict[int, dict] = {}
+        reports = database_session.execute(
+            select(PerformanceReport, OrganizationalUnit)
+            .join(OrganizationalUnit, OrganizationalUnit.id == PerformanceReport.organizational_unit_id)
+            .where(PerformanceReport.year_id == year_id, PerformanceReport.period_id == period_id)
+        ).all()
+        for report, unit in reports:
+            units[unit.id] = {
+                "subunit_code": unit.code,
+                "subunit_name": unit.name,
+                "summary": {
+                    "goal": _number(report.goal_percentage),
+                    "objective": _number(report.objective_percentage),
+                    "program": _number(report.program_percentage),
+                    "subactivity": _number(report.subactivity_percentage),
+                    "absorption": _number(report.absorption_percentage),
+                    "total_budget": _number(report.total_budget),
+                    "total_realization": _number(report.total_realization),
+                },
+                "notes": {
+                    "driving_factors": report.driving_factors,
+                    "inhibiting_factors": report.inhibiting_factors,
+                    "follow_up": report.follow_up,
+                    "follow_up_renja": report.follow_up_renja,
+                },
+                "signer": {
+                    "name": report.signer_name,
+                    "id": report.signer_id,
+                    "place_date": report.report_place_date,
+                },
+                "indicators": [],
+            }
+        rows = database_session.execute(
+            select(StrategicIndicator, OrganizationalUnit, StrategicResult)
+            .join(OrganizationalUnit, OrganizationalUnit.id == StrategicIndicator.organizational_unit_id)
+            .outerjoin(
+                StrategicResult,
+                (StrategicResult.strategic_indicator_id == StrategicIndicator.id)
+                & (StrategicResult.period_id == period_id),
+            )
+            .where(StrategicIndicator.year_id == year_id)
+            .order_by(OrganizationalUnit.name, StrategicIndicator.sort_order, StrategicIndicator.id)
+        ).all()
+        for indicator, unit, result in rows:
+            entry = units.setdefault(
+                unit.id,
+                {
+                    "subunit_code": unit.code,
+                    "subunit_name": unit.name,
+                    "summary": None,
+                    "notes": None,
+                    "signer": None,
+                    "indicators": [],
+                },
+            )
+            entry["indicators"].append(
+                {
+                    "level": indicator.level,
+                    "code": indicator.code,
+                    "goal_name": indicator.goal_name,
+                    "indicator": indicator.indicator,
+                    "unit": indicator.unit,
+                    "iku": indicator.iku,
+                    "target": _number(indicator.target),
+                    "target_period": _number(result.target_period) if result else None,
+                    "achievement": _number(result.achievement) if result else None,
+                    "achievement_percentage": _number(result.achievement_percentage) if result else None,
+                }
+            )
+    items = sorted(units.values(), key=lambda item: item["subunit_name"] or "")
+    if query:
+        items = [
+            item for item in items
+            if query in (item["subunit_name"] or "").casefold()
+            or query in (item["subunit_code"] or "").casefold()
+            or any(query in (i["indicator"] or "").casefold() for i in item["indicators"])
+        ]
+    return jsonify({"year": int(year_value), "period_id": period_id, "units": items})

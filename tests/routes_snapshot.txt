@@ -54,6 +54,7 @@
 /api/admin/perangkat-daerah/<resource>/<int:item_id> PATCH admin_api.update_admin_department_item
 /api/admin/realisasi GET admin_api.get_admin_realization
 /api/admin/realisasi/import POST admin_api.import_admin_realization
+/api/admin/realisasi/strategic GET admin_api.get_admin_realization_strategic
 /api/admin/realisasi/uploads GET admin_api.get_admin_realization_uploads
 /api/admin/realisasi/uploads/<int:upload_id>/download GET admin_api.download_admin_realization_upload
 /api/admin/shortlinks GET admin_api.get_admin_shortlinks

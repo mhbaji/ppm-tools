@@ -96,6 +96,13 @@ Tidak ada migrasi, variabel lingkungan, atau dependensi baru; cukup deploy kode 
 - Admin: menu **Tematik** tunggal dengan tab bagian; grup menu Anggaran dan Pengaturan terlipat.
 - Dashboard: kartu **Data Kemiskinan** di bawah kartu Data Stunting.
 
+### Deploy impor laporan e-Monev (skema v10)
+
+1. Backup database (perintah di atas). Tidak ada dependensi baru (memakai `lxml` yang sudah ada).
+2. Deploy kode dan restart Gunicorn. Migrasi v10 menambah kolom `target_period`, `reported_budget`, `note`, `evidence_url` ke `performance_results`; tabel `strategic_indicators`, `strategic_results`, dan `performance_reports` dibuat otomatis. Data lama tidak berubah.
+3. Admin → Realisasi Anggaran dan Kinerja: pilih tahun, periode (harus sama dengan triwulan di judul laporan), lalu unggah file `.xls` hasil cetak e-Monev (satu file per perangkat daerah). Tabel data menampilkan Target Triwulan, Keterangan, dan Bukti; bagian "Tujuan, Sasaran, dan ringkasan laporan" menampilkan sisanya.
+4. Catatan: Ket pada laporan dibaca sebagai teks (selain "-") dan tautan bukti; label baris Ket tidak ada di file, jadi teks digabung apa adanya.
+
 ### Variabel lingkungan
 
 | Variabel | Fungsi | Default |

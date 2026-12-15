@@ -336,6 +336,14 @@ def _budget_from_detail(
     return Decimal(value) if value is not None else None
 
 
+def _apply_report_fields(record: PerformanceResult, row: dict[str, Any]) -> None:
+    """Salin kolom tambahan laporan e-Monev (target triwulan, pagu laporan, Ket, bukti)."""
+    for key in ("target_period", "reported_budget", "note", "evidence_url"):
+        value = row.get(key)
+        if value is not None:
+            setattr(record, key, value)
+
+
 def save_realization_import(
     session: Session,
     rows: list[dict[str, Any]],
@@ -482,7 +490,9 @@ def save_realization_import(
                 realized_budget=row["realization"],
             )
             session.add(achievement_record)
+            _apply_report_fields(achievement_record, row)
         else:
+            _apply_report_fields(achievement_record, row)
             if (
                 row["achievement"] is not None
                 and achievement_record.achievement is not None

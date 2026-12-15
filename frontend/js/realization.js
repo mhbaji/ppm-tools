@@ -29,6 +29,8 @@ const elements = {
   previous: document.querySelector("#previous-page"),
   next: document.querySelector("#next-page"),
   pageIndicator: document.querySelector("#page-indicator"),
+  strategicStatus: document.querySelector("#strategic-status"),
+  strategicUnits: document.querySelector("#strategic-units"),
 };
 
 const state = {
@@ -105,12 +107,27 @@ function appendTextCell(row, value, numeric = false) {
   row.append(cell);
 }
 
+function appendEvidenceCell(row, url) {
+  const cell = document.createElement("td");
+  if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Buka";
+    cell.append(link);
+  } else {
+    cell.textContent = "—";
+  }
+  row.append(cell);
+}
+
 function renderRows(rows) {
   const fragment = document.createDocumentFragment();
   if (rows.length === 0) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 9;
+    cell.colSpan = 12;
     cell.textContent = "Tidak ada data untuk filter ini.";
     row.append(cell);
     fragment.append(row);
@@ -126,7 +143,7 @@ function renderRows(rows) {
     const unitRow = document.createElement("tr");
     unitRow.className = "realisasi-unit-row";
     const unitCell = document.createElement("td");
-    unitCell.colSpan = 9;
+    unitCell.colSpan = 12;
     unitCell.textContent = `${items[0].subunit_code || "—"} — ${items[0].subunit_name || "—"}`;
     unitRow.append(unitCell);
     fragment.append(unitRow);
@@ -146,10 +163,13 @@ function renderRows(rows) {
       appendTextCell(row, item.indicator);
       appendTextCell(row, item.unit);
       appendTextCell(row, displayNumber(item.target), true);
+      appendTextCell(row, displayNumber(item.target_period), true);
       appendTextCell(row, displayNumber(item.achievement), true);
       appendTextCell(row, displayNumber(item.achievement_percentage), true);
       appendTextCell(row, displayNumber(item.budget), true);
       appendTextCell(row, displayNumber(item.realization), true);
+      appendTextCell(row, item.note);
+      appendEvidenceCell(row, item.evidence_url);
       fragment.append(row);
     }
   }
@@ -157,6 +177,116 @@ function renderRows(rows) {
   elements.toggleAll.textContent = state.showDetails
     ? "Tutup semua rincian"
     : "Buka semua rincian";
+}
+
+function strategicTable(indicators) {
+  const table = document.createElement("table");
+  table.className = "realisasi-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const label of [
+    "Kode", "Tujuan / Sasaran", "Indikator", "Satuan", "IKU",
+    "Target Tahun", "Target Triwulan", "Capaian", "Persentase",
+  ]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    headRow.append(th);
+  }
+  head.append(headRow);
+  const body = document.createElement("tbody");
+  for (const item of indicators) {
+    const row = document.createElement("tr");
+    appendTextCell(row, item.code);
+    appendTextCell(row, `${item.level === "tujuan" ? "Tujuan" : "Sasaran"}: ${item.goal_name}`);
+    appendTextCell(row, item.indicator);
+    appendTextCell(row, item.unit);
+    appendTextCell(row, item.iku);
+    appendTextCell(row, displayNumber(item.target), true);
+    appendTextCell(row, displayNumber(item.target_period), true);
+    appendTextCell(row, displayNumber(item.achievement), true);
+    appendTextCell(row, displayNumber(item.achievement_percentage), true);
+    body.append(row);
+  }
+  table.append(head, body);
+  return table;
+}
+
+function renderStrategic(units) {
+  const fragment = document.createDocumentFragment();
+  if (units.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "helper-text";
+    empty.textContent = "Belum ada laporan e-Monev untuk tahun dan periode ini.";
+    fragment.append(empty);
+  }
+  for (const unit of units) {
+    const details = document.createElement("details");
+    details.className = "realisasi-strategic-unit";
+    const summary = document.createElement("summary");
+    summary.textContent = `${unit.subunit_code || "—"} — ${unit.subunit_name || "—"}`;
+    details.append(summary);
+    const info = unit.summary;
+    if (info) {
+      const list = document.createElement("p");
+      list.className = "helper-text";
+      list.textContent = [
+        `Tujuan ${displayNumber(info.goal)}%`,
+        `Sasaran ${displayNumber(info.objective)}%`,
+        `Program ${displayNumber(info.program)}%`,
+        `Sub kegiatan ${displayNumber(info.subactivity)}%`,
+        `Serapan anggaran ${displayNumber(info.absorption)}%`,
+        `Pagu ${displayNumber(info.total_budget)}`,
+        `Realisasi ${displayNumber(info.total_realization)}`,
+      ].join(" · ");
+      details.append(list);
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "realisasi-table-wrap";
+    wrap.append(strategicTable(unit.indicators));
+    details.append(wrap);
+    const notes = unit.notes;
+    if (notes) {
+      for (const [label, value] of [
+        ["Faktor pendorong keberhasilan", notes.driving_factors],
+        ["Faktor penghambat", notes.inhibiting_factors],
+        ["Tindak lanjut triwulan berikutnya", notes.follow_up],
+        ["Tindak lanjut Renja berikutnya", notes.follow_up_renja],
+      ]) {
+        const paragraph = document.createElement("p");
+        paragraph.className = "helper-text";
+        paragraph.textContent = `${label}: ${value || "—"}`;
+        details.append(paragraph);
+      }
+    }
+    const signer = unit.signer;
+    if (signer && (signer.name || signer.place_date)) {
+      const paragraph = document.createElement("p");
+      paragraph.className = "helper-text";
+      paragraph.textContent = [signer.place_date, signer.name, signer.id].filter(Boolean).join(" · ");
+      details.append(paragraph);
+    }
+    fragment.append(details);
+  }
+  elements.strategicUnits.replaceChildren(fragment);
+}
+
+async function loadStrategic(force = false) {
+  const year = elements.dataYear.value;
+  const period = elements.dataPeriod.value;
+  if (!year || !period) return;
+  const key = `${year}:${period}`;
+  if (state.strategicKey === key && !force) return;
+  state.strategicKey = key;
+  const parameters = new URLSearchParams({ year, period_id: period });
+  try {
+    const result = await fetchJson(`/api/admin/realisasi/strategic?${parameters}`);
+    renderStrategic(result.units);
+    setStatus(elements.strategicStatus, "");
+  } catch (error) {
+    renderStrategic([]);
+    setStatus(elements.strategicStatus, error.message, true);
+  }
 }
 
 async function loadUploads() {
@@ -227,6 +357,7 @@ async function loadRows() {
     elements.previous.disabled = state.page === 0;
     elements.next.disabled = state.page + 1 >= pages;
     setStatus(elements.dataStatus, "");
+    void loadStrategic();
   } catch (error) {
     if (requestId !== state.requestId) return;
     setStatus(elements.dataStatus, error.message, true);
@@ -263,11 +394,14 @@ async function exportExcel() {
       "SKPD / Program / Sub Kegiatan",
       "Indikator",
       "Satuan",
-      "Target",
+      "Target Tahun",
+      "Target Triwulan",
       "Capaian",
       "Persentase Capaian",
       "Pagu",
       "Realisasi",
+      "Keterangan",
+      "Bukti",
     ];
     const detailRows = rows.map((item) => [
       item.work_code || item.subunit_code,
@@ -275,10 +409,13 @@ async function exportExcel() {
       item.indicator,
       item.unit,
       item.target,
+      item.target_period,
       item.achievement,
       item.achievement_percentage,
       item.budget,
       item.realization,
+      item.note,
+      item.evidence_url,
     ]);
     const sheets = [];
     if (sheetMode === "single") {
@@ -326,7 +463,9 @@ async function uploadFile(event) {
       : "";
     setStatus(
       elements.uploadStatus,
-      `${result.imported_rows} baris diproses.${warningText}`,
+      `${result.imported_rows} baris diproses${
+        result.format === "e-Monev" ? ` (laporan e-Monev, ${result.strategic_rows} indikator Tujuan/Sasaran)` : ""
+      }.${warningText}`,
       result.warnings.length > 0,
     );
     elements.uploadFile.value = "";
@@ -334,7 +473,7 @@ async function uploadFile(event) {
     elements.dataYear.value = String(result.year);
     elements.dataPeriod.value = String(result.period_id);
     state.page = 0;
-    await Promise.all([loadUploads(), loadRows()]);
+    await Promise.all([loadUploads(), loadRows(), loadStrategic(true)]);
   } catch (error) {
     setStatus(elements.uploadStatus, error.message, true);
   } finally {
