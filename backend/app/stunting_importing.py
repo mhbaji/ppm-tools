@@ -116,7 +116,7 @@ def _cell_text(value) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Bulanan: rekap status gizi baduta (e-PPGBM)
+# Bulanan: rekap status gizi balita (e-PPGBM)
 # ---------------------------------------------------------------------------
 _MONTH_LOOKUP = {name.upper(): index for index, name in enumerate(MONTH_NAMES, start=1)}
 _TITLE_MONTH = re.compile(r"BULAN\s+([A-Z]+)\s+(\d{4})")
@@ -142,7 +142,7 @@ def _parse_title(text: str, table: ParsedTable) -> None:
 
 
 def parse_nutrition_workbook(file_bytes: bytes) -> ParsedTable:
-    """Baca rekap status gizi baduta: header 2 baris (grup + sub), data s.d. baris JUMLAH."""
+    """Baca rekap status gizi balita: header 2 baris (grup + sub), data s.d. baris JUMLAH."""
     table = ParsedTable("nutrition_monthly")
     rows = _xlsx_rows(file_bytes)
 

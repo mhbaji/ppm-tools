@@ -146,10 +146,10 @@ def get_stunting_monthly():
             for code, _label in derived:
                 line += [row["derived"][code]["count"], row["derived"][code]["percent"]]
             rows.append(line)
-        note = "Sumber: e-PPGBM, Dinas Kesehatan Kota Tegal. Persen dihitung terhadap baduta yang diukur (D)."
+        note = "Sumber: e-PPGBM, Dinas Kesehatan Kota Tegal. Persen dihitung terhadap balita yang diukur (D)."
         return _excel(
             f"Gizi {MONTH_NAMES[month - 1]} {year}", header, rows,
-            f"status-gizi-baduta-{year}-{month:02d}-{level}.xlsx", note,
+            f"status-gizi-balita-{year}-{month:02d}-{level}.xlsx", note,
         )
     return jsonify(data)
 

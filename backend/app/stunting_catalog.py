@@ -26,7 +26,7 @@ MODULES = {
 DEFAULT_MODULE = "stunting"
 
 SOURCE_LABELS = {
-    "nutrition_monthly": "Status gizi baduta (bulanan)",
+    "nutrition_monthly": "Status gizi balita (bulanan)",
     "bangda_targets": "Data Sasaran (Bangda)",
     "bangda_support": "Data Pendukung (Bangda)",
     "bangda_services": "Data Capaian Layanan (Bangda)",
@@ -168,7 +168,7 @@ class Metric:
 
 
 NUTRITION_METRICS = (
-    Metric("target_children", "Sasaran baduta (S)", "", ("|sasaran s", "|sasaran")),
+    Metric("target_children", "Sasaran balita (S)", "", ("|sasaran s", "|sasaran")),
     Metric("wfa_severely_underweight", "Sangat kurang", "BB/U", ("bb/u|sangat kurang",)),
     Metric("wfa_underweight", "Kurang", "BB/U", ("bb/u|kurang",)),
     Metric("wfa_normal", "Berat badan normal", "BB/U", ("bb/u|berat badan normal", "bb/u|normal")),
@@ -185,7 +185,7 @@ NUTRITION_METRICS = (
     Metric("wfh_overweight_risk", "Risiko gizi lebih", "BB/TB", ("bb/tb|risiko gizi lebih",)),
     Metric("wfh_overweight", "Gizi lebih", "BB/TB", ("bb/tb|gizi lebih",)),
     Metric("wfh_obese", "Obesitas", "BB/TB", ("bb/tb|obesitas",)),
-    Metric("measured", "Baduta diukur (D)", "", ("|d", "|entry")),
+    Metric("measured", "Balita diukur (D)", "", ("|d", "|entry")),
 )
 # Kolom turunan di file: hanya dipakai untuk cek silang, tidak disimpan.
 NUTRITION_CHECK_COLUMNS = {

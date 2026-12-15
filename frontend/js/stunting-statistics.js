@@ -190,7 +190,7 @@ async function loadMonthly() {
           { key: "underweight", label: "Underweight", cls: "underweight" },
           { key: "wasting", label: "Wasting", cls: "wasting" },
         ],
-        { title: `Tren status gizi baduta ${year}` },
+        { title: `Tren status gizi balita ${year}` },
       )
       : S.el("p", "helper-text", "Belum ada data."));
   } catch {

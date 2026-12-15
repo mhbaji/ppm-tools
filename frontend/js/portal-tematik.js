@@ -38,7 +38,7 @@
     const derived = latest.total.derived;
     const items = [];
     if (derived.stunting.percent != null) {
-      items.push(stat(percent(derived.stunting.percent), `stunting baduta, ${latest.report.period_label}`));
+      items.push(stat(percent(derived.stunting.percent), `stunting balita, ${latest.report.period_label}`));
     }
     if (derived.coverage.percent != null) {
       items.push(stat(percent(derived.coverage.percent), "cakupan penimbangan"));

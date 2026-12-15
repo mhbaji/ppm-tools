@@ -57,17 +57,17 @@ function renderLatest(latest, target = null) {
   const lastYear = latest.last_year?.derived;
   const stunting = derived.stunting;
   $("#stunting-cards").replaceChildren(
-    card("Prevalensi stunting baduta", S.pct(stunting.percent), [
+    card("Prevalensi stunting balita", S.pct(stunting.percent), [
       previous && S.delta(stunting.percent, previous.stunting.percent, latest.previous.label),
       lastYear && S.delta(stunting.percent, lastYear.stunting.percent, latest.last_year.label),
     ], true),
-    card("Baduta stunting", S.num(stunting.count), [`dari ${S.num(stunting.denominator)} baduta diukur`]),
+    card("Balita stunting", S.num(stunting.count), [`dari ${S.num(stunting.denominator)} balita diukur`]),
     card("Cakupan penimbangan (D/S)", S.pct(derived.coverage.percent), [`${S.num(derived.coverage.count)} dari ${S.num(derived.coverage.denominator)} sasaran`]),
-    card("Underweight", S.pct(derived.underweight.percent), [`${S.num(derived.underweight.count)} baduta`,
+    card("Underweight", S.pct(derived.underweight.percent), [`${S.num(derived.underweight.count)} balita`,
       previous && S.delta(derived.underweight.percent, previous.underweight.percent, latest.previous.label)]),
-    card("Wasting", S.pct(derived.wasting.percent), [`${S.num(derived.wasting.count)} baduta`,
+    card("Wasting", S.pct(derived.wasting.percent), [`${S.num(derived.wasting.count)} balita`,
       previous && S.delta(derived.wasting.percent, previous.wasting.percent, latest.previous.label)]),
-    card("Gizi buruk (BB/TB)", S.pct(derived.severe_wasting.percent), [`${S.num(derived.severe_wasting.count)} baduta`]),
+    card("Gizi buruk (BB/TB)", S.pct(derived.severe_wasting.percent), [`${S.num(derived.severe_wasting.count)} balita`]),
     ...[targetCard(target)].filter(Boolean),
   );
   const top = latest.top_villages;
@@ -105,7 +105,7 @@ function renderTrend(points) {
       { key: "underweight", label: "Underweight", cls: "underweight" },
       { key: "wasting", label: "Wasting", cls: "wasting" },
     ],
-    { title: "Tren prevalensi stunting, underweight, dan wasting baduta per bulan" },
+    { title: "Tren prevalensi stunting, underweight, dan wasting balita per bulan" },
   ));
   $("#trend-source").textContent = S.SOURCE_NOTE;
 }

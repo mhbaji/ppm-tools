@@ -226,7 +226,7 @@
     MONTHS: ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus",
       "September", "Oktober", "November", "Desember"],
     SOURCE_NOTE: "Sumber: e-PPGBM (penimbangan rutin di posyandu), Dinas Kesehatan Kota Tegal. "
-      + "Persen dihitung terhadap baduta yang diukur. Angka ini berbeda dari prevalensi hasil survei "
+      + "Persen dihitung terhadap balita yang diukur. Angka ini berbeda dari prevalensi hasil survei "
       + "(SSGI/SKI) yang dipakai untuk target nasional dan daerah.",
   };
 })();
