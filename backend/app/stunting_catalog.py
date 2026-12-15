@@ -185,11 +185,13 @@ NUTRITION_METRICS = (
     Metric("wfh_overweight_risk", "Risiko gizi lebih", "BB/TB", ("bb/tb|risiko gizi lebih",)),
     Metric("wfh_overweight", "Gizi lebih", "BB/TB", ("bb/tb|gizi lebih",)),
     Metric("wfh_obese", "Obesitas", "BB/TB", ("bb/tb|obesitas",)),
-    Metric("measured", "Baduta diukur (D)", "", ("|d",)),
+    Metric("measured", "Baduta diukur (D)", "", ("|d", "|entry")),
 )
 # Kolom turunan di file: hanya dipakai untuk cek silang, tidak disimpan.
 NUTRITION_CHECK_COLUMNS = {
     "|% d/s": ("ratio", "measured", "target_children"),
+    "|%entry": ("ratio", "measured", "target_children"),
+    "|% entry": ("ratio", "measured", "target_children"),
     "|underweight": ("sum", ("wfa_severely_underweight", "wfa_underweight")),
     "|%underweight": ("pct", ("wfa_severely_underweight", "wfa_underweight")),
     "|% underweight": ("pct", ("wfa_severely_underweight", "wfa_underweight")),

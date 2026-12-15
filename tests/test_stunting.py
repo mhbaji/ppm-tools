@@ -57,15 +57,18 @@ def village_counts(index):
 
 
 def make_monthly_workbook(month_name="FEBRUARI", year=2026, villages=VILLAGES, break_total=False,
-                          wrong_percent=False, drop_column=None, bad_value=None):
+                          wrong_percent=False, drop_column=None, bad_value=None, balita=False):
+    """``balita=True`` meniru rekap e-PPGBM 0-59 bulan: kolom "Sasaran", "entry", "%entry"."""
     workbook = Workbook()
     sheet = workbook.active
-    sheet.append([f"HASIL PENIMBANGAN BADUTA (0-23 BULAN) BULAN {month_name} {year} "
+    sheet.append([f"HASIL PENIMBANGAN {'BALITA (0-59' if balita else 'BADUTA (0-23'} BULAN) BULAN {month_name} {year} "
                   f"( Data Tarikan Tanggal : 15-03-{year} pukul 13.07 )"])
     sheet.append([])
     top = ["No", "PUSKESMAS", "Desa/Kelurahan", "Sasaran (S)", "BB/U", None, None, None, None,
            "TB/U", None, None, None, None, "BB/TB", None, None, None, None, None,
            "D", "% D/S", "underweight", "%underweight", "stunting", "%stunting", "Wasting", "%wasting"]
+    if balita:
+        top[3], top[20], top[21] = "Sasaran", "entry", "%entry"
     sub = [None, None, None, None, "Sangat Kurang", "Kurang", "Berat Badan Normal", "Risiko Lebih", "Outlier",
            "Sangat Pendek", "Pendek", "Normal", "Tinggi", "Outlier",
            "Gizi Buruk", "Gizi Kurang", "Normal", "Risiko Gizi Lebih", "Gizi Lebih", "Obesitas"] + [None] * 8
@@ -187,6 +190,15 @@ def test_monthly_dry_run_then_apply(client, admin_headers):
     files = client.get("/api/admin/stunting/files?role=source_data").get_json()["items"]
     assert len(files) == 2 and sum(item["is_current"] for item in files) == 1
     assert all(not item["is_public"] for item in files)
+
+
+def test_monthly_balita_file_with_entry_columns(client, admin_headers):
+    """Rekap balita 0-59 bulan memakai "entry"/"%entry" untuk D dan D/S, dan tetap terbaca."""
+    content = make_monthly_workbook(month_name="JUNI", balita=True)
+    report = post_import(client, admin_headers, content, period="6").get_json()
+    assert report["summary"]["villages"] == 27, report
+    assert report["errors"] == []
+    assert report["preview"]["total"]["derived"]["coverage"]["denominator"] == 27 * 100
 
 
 def test_monthly_errors_block_everything(client, admin_headers):
