@@ -126,7 +126,7 @@ function renderRows(rows) {
   if (rows.length === 0) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 12;
+    cell.colSpan = 13;
     cell.textContent = "Tidak ada data untuk filter ini.";
     row.append(cell);
     fragment.append(row);
@@ -142,7 +142,7 @@ function renderRows(rows) {
     const unitRow = document.createElement("tr");
     unitRow.className = "realisasi-unit-row";
     const unitCell = document.createElement("td");
-    unitCell.colSpan = 12;
+    unitCell.colSpan = 13;
     unitCell.textContent = `${items[0].subunit_code || "—"} — ${items[0].subunit_name || "—"}`;
     unitRow.append(unitCell);
     fragment.append(unitRow);
@@ -167,6 +167,7 @@ function renderRows(rows) {
       appendTextCell(row, displayNumber(item.achievement_percentage), true);
       appendTextCell(row, displayNumber(item.budget), true);
       appendTextCell(row, displayNumber(item.realization), true);
+      appendTextCell(row, item.realization_percentage === null || item.realization_percentage === undefined ? "—" : `${displayNumber(item.realization_percentage)}%`, true);
       appendTextCell(row, item.note);
       appendEvidenceCell(row, item.evidence_url);
       fragment.append(row);
@@ -399,7 +400,8 @@ async function exportExcel() {
       "Capaian",
       "Persentase Capaian",
       "Pagu",
-      "Realisasi",
+      "Realisasi Anggaran",
+      "% Realisasi",
       "Keterangan",
       "Bukti",
     ];
@@ -414,6 +416,7 @@ async function exportExcel() {
       item.achievement_percentage,
       item.budget,
       item.realization,
+      item.realization_percentage,
       item.note,
       item.evidence_url,
     ]);

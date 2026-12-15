@@ -196,6 +196,8 @@ def _realization_statement(session, year_id: int, period_id: int, search: str):
             PerformanceResult.reported_budget.label("reported_budget"),
             PerformanceResult.note.label("note"),
             PerformanceResult.evidence_url.label("evidence_url"),
+            PerformanceTarget.organizational_unit_id.label("unit_id"),
+            PerformanceTarget.job_id.label("job_id"),
         )
         .join(OrganizationalUnit, OrganizationalUnit.id == PerformanceTarget.organizational_unit_id)
         .join(JobLevel, JobLevel.id == PerformanceTarget.job_level_id)
@@ -287,13 +289,77 @@ def _realization_statement(session, year_id: int, period_id: int, search: str):
         PerformanceTarget.id,
     )
 
-def _serialize_realization_rows(rows, extended: bool = False):
+def _percentage(part, whole):
+    """Persentase aman-nol; None bila salah satu belum ada atau pembagi nol."""
+    if part is None or not whole:
+        return None
+    return round(float(part) / float(whole) * 100, 2)
+
+
+def _rekap_realization(session, year_id: int, rows) -> dict:
+    """Realisasi anggaran e-Rekap (budget_details.realization, tahapan terakhir).
+
+    Dipakai sebagai cadangan bila laporan e-Monev belum mengisi realisasi anggaran.
+    Kunci hasil: (tingkat, unit_id, job_id) -> jumlah.
+    """
+    stage_id = _latest_budget_stage_id(session, year_id)
+    if stage_id is None:
+        return {}
+    wanted = {"program": {}, "kegiatan": {}, "sub kegiatan": {}, "sub unit": set()}
+    for row in rows:
+        level = str(row[3] or "").lower().replace("_", " ")
+        if level == "subunit":
+            level = "sub unit"
+        if level == "sub unit":
+            wanted["sub unit"].add(row[17])
+        elif level in wanted:
+            wanted[level].setdefault(row[17], set()).add(row[18])
+    result = {}
+    columns = {
+        "program": BudgetDetail.program_id,
+        "kegiatan": BudgetDetail.activity_id,
+        "sub kegiatan": BudgetDetail.subactivity_id,
+    }
+    base = [BudgetDetail.year_id == year_id, BudgetDetail.stage_id == stage_id]
+    if wanted["sub unit"]:
+        for unit_id, total, count in session.execute(
+            select(
+                BudgetDetail.organizational_unit_id,
+                func.sum(BudgetDetail.realization),
+                func.count(BudgetDetail.realization),
+            )
+            .where(*base, BudgetDetail.organizational_unit_id.in_(wanted["sub unit"]))
+            .group_by(BudgetDetail.organizational_unit_id)
+        ):
+            if count:
+                result[("sub unit", unit_id, None)] = float(total or 0)
+    for level, column in columns.items():
+        by_unit = wanted[level]
+        if not by_unit:
+            continue
+        job_ids = {job for jobs in by_unit.values() for job in jobs}
+        for unit_id, job_id, total, count in session.execute(
+            select(
+                BudgetDetail.organizational_unit_id,
+                column,
+                func.sum(BudgetDetail.realization),
+                func.count(BudgetDetail.realization),
+            )
+            .where(*base, column.in_(job_ids))
+            .group_by(BudgetDetail.organizational_unit_id, column)
+        ):
+            if count:
+                result[(level, unit_id, job_id)] = float(total or 0)
+    return result
+
+
+def _serialize_realization_rows(rows, extended: bool = False, rekap: dict | None = None):
     """Convert realization query results into API-ready records.
 
     ``extended`` menambah data laporan e-Monev (target triwulan, pagu laporan,
     keterangan, tautan bukti) dan hanya dipakai di admin.
     """
-    return [
+    records = [
         {
             "pagu_id": row[0],
             "subunit_code": row[1],
@@ -308,9 +374,9 @@ def _serialize_realization_rows(rows, extended: bool = False):
             "achievement_percentage": float(row[10]) if row[10] is not None else None,
             "budget": float(row[11]) if row[11] is not None else None,
             "realization": float(row[12]) if row[12] is not None else None,
+            "target_period": float(row[13]) if row[13] is not None else None,
             **(
                 {
-                    "target_period": float(row[13]) if row[13] is not None else None,
                     "reported_budget": float(row[14]) if row[14] is not None else None,
                     "note": row[15],
                     "evidence_url": row[16],
@@ -321,6 +387,19 @@ def _serialize_realization_rows(rows, extended: bool = False):
         }
         for row in rows
     ]
+    for record, row in zip(records, rows):
+        record["realization_source"] = "emonev" if record["realization"] is not None else None
+        if record["realization"] is None and rekap:
+            level = str(row[3] or "").lower().replace("_", " ")
+            level = "sub unit" if level == "subunit" else level
+            key = (level, row[17], None if level == "sub unit" else row[18])
+            if key in rekap:
+                record["realization"] = rekap[key]
+                record["realization_source"] = "rekap"
+        record["realization_percentage"] = _percentage(
+            record["realization"], record["budget"]
+        )
+    return records
 
 def _year_has_data(database_session, year_id: int) -> bool:
     """Check whether a year is referenced by existing application data."""

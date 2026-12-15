@@ -67,3 +67,6 @@
 - Admin: `GET/POST /api/admin/tagging-types/<code>/subtypes`, `PATCH/DELETE /api/admin/tagging-subtypes/<id>` (nama ganda atau masih dipakai → 409). `PUT /api/admin/tagging-sub-kegiatan` menerima `subtagging_ids` ({kode: [id]}); bila dihilangkan tautan lama dipertahankan, `[]` menghapus. Impor memakai kolom opsional `SUB TAGGING` (nama dipisah titik koma; nama tak dikenal → 400 tanpa perubahan).
 - Template Excel: `GET /api/admin/tagging-sub-kegiatan/template?year=&tagging_code=&scope=&isi=1` (sheet Tagging, Petunjuk, Referensi; `isi=1` mengisi baris yang sudah ada).
 - Publik: `/api/tagging-types` memuat `subtypes`; `/api/tagging` menerima `subtagging_id` (id atau `none`) dan, bila `tagging_code` diisi, mengirim `summary.by_subtagging` (anggaran penuh per sub tagging, total jenis tagging tanpa duplikat sub kegiatan, `overlap_count`).
+
+## Realisasi: kolom triwulan dan persentase
+- `GET /api/realisasi` (publik) dan `GET /api/admin/realisasi` kini mengirim `target_period`, `realization_percentage` (dihitung server, nol-aman) dan `realization_source`. Realisasi anggaran memakai e-Monev bila ada, bila tidak memakai jumlah `budget_details.realization` (e-Rekap, tahapan terakhir) dengan `realization_source: "rekap"`. `note` dan `evidence_url` hanya di endpoint admin. Ekspor Excel publik ikut menambah kolom Target Periode, Realisasi Anggaran, dan % Realisasi.

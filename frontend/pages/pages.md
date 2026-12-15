@@ -197,3 +197,8 @@
 - [x] Tahapan dan Jenis Tagging: panel **Sub Tagging** per jenis tagging (tambah, ubah, hapus).
 - [x] Tagging Sub Kegiatan (admin): tiap jenis tagging yang dicentang menampilkan pilihan sub tagging (boleh lebih dari satu); tombol **Unduh template** (kosong atau terisi) di bagian impor.
 - [x] Halaman Tagging: panel "Anggaran per sub tagging" (tombol Lihat daftar menyaring), lencana sub tagging di daftar, kolom Sub Tagging di Excel/PDF.
+
+## Tabel Realisasi (publik dan admin)
+- [x] Publik: header dua tingkat (Target Tahun N, Anggaran, grup "Target dan Capaian <periode>": Target, Realisasi, % Kinerja, Realisasi Anggaran, % Realisasi); kolom No, Kode, dan nama beku di kiri; gulir horizontal; tanpa Keterangan.
+- [x] Admin: kolom % Realisasi ditambah; Keterangan dan Bukti tetap hanya di admin.
+- [ ] Belum: pohon yang bisa dilipat per tingkat pada tabel publik (tabel masih datar per baris target).

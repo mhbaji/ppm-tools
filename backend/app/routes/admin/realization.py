@@ -2,6 +2,7 @@
 
 from ..admin_helpers import (
     _realization_statement,
+    _rekap_realization,
     _serialize_realization_rows,
     _year_id,
 )
@@ -228,7 +229,11 @@ def get_admin_realization():
         rows = database_session.execute(
             statement.limit(limit).offset(offset)
         ).all()
-    serialized_rows = _serialize_realization_rows(rows, extended=True)
+        serialized_rows = _serialize_realization_rows(
+            rows,
+            extended=True,
+            rekap=_rekap_realization(database_session, year_id, rows),
+        )
     return jsonify(
         {
             "year": year,

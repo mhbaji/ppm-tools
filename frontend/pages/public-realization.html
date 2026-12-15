@@ -51,24 +51,31 @@
             <button id="realization-export-pdf" class="button button-export" type="button" disabled>PDF</button>
           </form>
         </div>
-        <div class="table-scroll">
-          <table>
+        <div class="table-scroll realization-scroll">
+          <table class="realization-table">
             <thead>
               <tr>
-                <th><button class="sort-button" data-sort="subunit" type="button">Subunit</button></th>
-                <th><button class="sort-button" data-sort="level" type="button">Level</button></th>
-                <th><button class="sort-button" data-sort="work" type="button">Pekerjaan</button></th>
-                <th><button class="sort-button" data-sort="indicator" type="button">Indikator</button></th>
-                <th>Satuan</th>
-                <th class="numeric-cell"><button class="sort-button" data-sort="target" type="button">Target</button></th>
-                <th class="numeric-cell"><button class="sort-button" data-sort="achievement" type="button">Capaian</button></th>
-                <th class="numeric-cell">Persentase</th>
-                <th class="numeric-cell">Pagu</th>
-                <th class="numeric-cell"><button class="sort-button" data-sort="realization" type="button">Realisasi</button></th>
+                <th rowspan="2" scope="col" class="frozen frozen-1">No</th>
+                <th rowspan="2" scope="col" class="frozen frozen-2">Kode</th>
+                <th rowspan="2" scope="col" class="frozen frozen-3"><button class="sort-button" data-sort="work" type="button">Sub Unit / Program / Kegiatan / Sub Kegiatan</button></th>
+                <th rowspan="2" scope="col"><button class="sort-button" data-sort="subunit" type="button">Subunit</button></th>
+                <th rowspan="2" scope="col"><button class="sort-button" data-sort="level" type="button">Level</button></th>
+                <th rowspan="2" scope="col"><button class="sort-button" data-sort="indicator" type="button">Indikator</button></th>
+                <th rowspan="2" scope="col">Satuan</th>
+                <th rowspan="2" scope="col" class="numeric-cell" id="realization-year-target-head">Target Tahun</th>
+                <th rowspan="2" scope="col" class="numeric-cell">Anggaran</th>
+                <th colspan="5" scope="colgroup" class="group-head" id="realization-period-group">Target dan Capaian Triwulan</th>
+              </tr>
+              <tr>
+                <th scope="col" class="numeric-cell"><button class="sort-button" data-sort="target" type="button">Target</button></th>
+                <th scope="col" class="numeric-cell"><button class="sort-button" data-sort="achievement" type="button">Realisasi</button></th>
+                <th scope="col" class="numeric-cell">% Kinerja</th>
+                <th scope="col" class="numeric-cell"><button class="sort-button" data-sort="realization" type="button">Realisasi Anggaran</button></th>
+                <th scope="col" class="numeric-cell">% Realisasi</th>
               </tr>
             </thead>
             <tbody id="realization-rows">
-              <tr><td colspan="10">Pilih tahun dan periode.</td></tr>
+              <tr><td colspan="14">Pilih tahun dan periode.</td></tr>
             </tbody>
           </table>
         </div>

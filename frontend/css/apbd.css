@@ -1625,3 +1625,20 @@ button.is-busy::after { content: ""; display: inline-block; width: .85em; height
 .tagging-subtypes-table .numeric-cell { text-align: right; }
 .tagging-subtypes-table tr.is-active td { background: var(--soft-blue); }
 .tagging-subtypes-total td { font-weight: 700; }
+
+/* Tabel Realisasi: kolom kiri beku, header dua tingkat */
+.realization-scroll { overflow: auto; max-height: 70vh; position: relative; }
+.realization-table { border-collapse: separate; border-spacing: 0; min-width: 1500px; }
+.realization-table thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--line); }
+.realization-table thead tr:nth-child(2) th { top: 2.6rem; }
+.realization-table .group-head { text-align: center; border-left: 1px solid var(--line); }
+.realization-table .frozen { position: sticky; background: var(--surface); z-index: 2; }
+.realization-table thead .frozen { z-index: 4; }
+.realization-table .frozen-1 { left: 0; min-width: 3rem; width: 3rem; }
+.realization-table .frozen-2 { left: 3rem; min-width: 9rem; width: 9rem; }
+.realization-table .frozen-3 { left: 12rem; min-width: 18rem; width: 18rem; box-shadow: 2px 0 0 var(--line); }
+@media (max-width: 720px) {
+  .realization-table .frozen-1 { position: static; }
+  .realization-table .frozen-2 { left: 0; min-width: 6rem; width: 6rem; }
+  .realization-table .frozen-3 { left: 6rem; min-width: 10rem; width: 10rem; }
+}

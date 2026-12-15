@@ -125,3 +125,53 @@ def test_realization_budget_is_null_without_budget_rows(app, admin, client):
     rows = response.get_json()["rows"]
     assert len(rows) == 4
     assert all(row["budget"] is None for row in rows)
+
+
+def test_realization_rekap_fallback_percentage_and_note_visibility(app, admin, client):
+    """K13: e-Monev dipakai bila ada, e-Rekap bila tidak; % dihitung server; Keterangan hanya admin."""
+    from app.models import PerformanceResult
+
+    stage = create_year_and_stage(admin)
+    rows = [
+        budget_row(SUB_UNIT, "Sekretariat Dinas", "1.01.01", "1.01.01.2.01.0001", 1_000),
+        budget_row(SUB_UNIT, "Sekretariat Dinas", "1.01.01", "1.01.01.2.01.0002", 3_000),
+    ]
+    assert import_budget(admin, 2026, stage, make_budget_workbook(rows)).status_code == 201
+    period_id = seed_targets(app)
+    with app.extensions["apbd_session_factory"]() as session:
+        details = session.scalars(select(BudgetDetail).order_by(BudgetDetail.id)).all()
+        details[0].realization = 400
+        details[1].realization = 1_100
+        sub_level = session.scalar(select(JobLevel.id).where(JobLevel.name == "Sub Kegiatan"))
+        target = session.scalar(
+            select(PerformanceTarget).where(PerformanceTarget.job_level_id == sub_level)
+        )
+        session.add(
+            PerformanceResult(
+                performance_target_id=target.id,
+                period_id=period_id,
+                realized_budget=250,
+                target_period=2,
+                achievement=1,
+                note="rahasia admin",
+                evidence_url="https://contoh.test/bukti",
+            )
+        )
+        session.commit()
+
+    public = client.get(f"/api/realisasi?year=2026&period_id={period_id}&limit=100").get_json()
+    by_level = {row["level"]: row for row in public["rows"]}
+    # Sub Kegiatan memakai e-Monev (250 dari pagu 1.000); tingkat lain memakai jumlah e-Rekap.
+    assert by_level["Sub Kegiatan"]["realization"] == 250
+    assert by_level["Sub Kegiatan"]["realization_source"] == "emonev"
+    assert by_level["Sub Kegiatan"]["realization_percentage"] == 25.0
+    assert by_level["Program"]["realization"] == 1_500
+    assert by_level["Program"]["realization_source"] == "rekap"
+    assert by_level["Program"]["realization_percentage"] == 37.5
+    assert all("note" not in row and "evidence_url" not in row for row in public["rows"])
+
+    admin_rows = admin.get(f"/api/admin/realisasi?year=2026&period_id={period_id}&limit=100").get_json()["rows"]
+    notes = [row.get("note") for row in admin_rows]
+    assert "rahasia admin" in notes
+    assert any(row.get("evidence_url") for row in admin_rows)
+    assert all("realization_percentage" in row for row in admin_rows)

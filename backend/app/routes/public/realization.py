@@ -1,7 +1,11 @@
 """API realisasi & capaian publik."""
 
 from ..excel_helpers import excel_safe
-from ..admin_helpers import _realization_statement, _serialize_realization_rows
+from ..admin_helpers import (
+    _realization_statement,
+    _rekap_realization,
+    _serialize_realization_rows,
+)
 
 from io import BytesIO
 
@@ -191,15 +195,20 @@ def get_public_realization():
                     "Pekerjaan",
                     "Indikator",
                     "Satuan",
-                    "Target",
+                    "Target Tahun",
+                    "Target Periode",
                     "Capaian",
                     "Persentase",
-                    "Pagu",
-                    "Realisasi",
+                    "Anggaran",
+                    "Realisasi Anggaran",
+                    "% Realisasi",
                 ]
             )
-            for record in session.execute(ordered_statement).yield_per(1000):
-                item = _serialize_realization_rows([record])[0]
+            export_rows = session.execute(ordered_statement).all()
+            export_items = _serialize_realization_rows(
+                export_rows, rekap=_rekap_realization(session, year_id, export_rows)
+            )
+            for item in export_items:
                 if item["level"].lower().replace("_", " ") not in {
                     "program",
                     "sub unit",
@@ -212,6 +221,7 @@ def get_public_realization():
                             "target": None,
                             "achievement": None,
                             "achievement_percentage": None,
+                            "target_period": None,
                         }
                     )
                 worksheet.append(
@@ -224,10 +234,12 @@ def get_public_realization():
                         excel_safe(item["indicator"]),
                         excel_safe(item["unit"]),
                         item["target"],
+                        item["target_period"],
                         item["achievement"],
                         item["achievement_percentage"],
                         item["budget"],
                         item["realization"],
+                        item["realization_percentage"],
                     ]
                 )
             workbook_buffer = BytesIO()
@@ -242,6 +254,9 @@ def get_public_realization():
         rows = session.execute(
             ordered_statement.limit(limit).offset(offset)
         ).all()
+        serialized = _serialize_realization_rows(
+            rows, rekap=_rekap_realization(session, year_id, rows)
+        )
     return jsonify(
         {
             "year": year,
@@ -267,10 +282,11 @@ def get_public_realization():
                             "target": None,
                             "achievement": None,
                             "achievement_percentage": None,
+                            "target_period": None,
                         }
                     ),
                 }
-                for item in _serialize_realization_rows(rows)
+                for item in serialized
             ],
         }
     )

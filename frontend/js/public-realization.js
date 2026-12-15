@@ -34,18 +34,32 @@ const state = {
   summary: null,
 };
 
+// [kunci, label, jenis]; kunci "no" diisi dari nomor urut halaman, "realization_note" hanya ada di admin.
 const columns = [
-  ["subunit_name", "Subunit"],
-  ["level", "Level"],
-  ["work_name", "Pekerjaan"],
-  ["indicator", "Indikator"],
-  ["unit", "Satuan"],
-  ["target", "Target"],
-  ["achievement", "Capaian"],
-  ["achievement_percentage", "Persentase"],
-  ["budget", "Pagu"],
-  ["realization", "Realisasi"],
+  ["no", "No", "no", "frozen frozen-1"],
+  ["work_code", "Kode", "text", "frozen frozen-2"],
+  ["work_name", "Sub Unit / Program / Kegiatan / Sub Kegiatan", "text", "frozen frozen-3"],
+  ["subunit_name", "Subunit", "text", ""],
+  ["level", "Level", "text", ""],
+  ["indicator", "Indikator", "text", ""],
+  ["unit", "Satuan", "text", ""],
+  ["target", "Target Tahun", "number", "numeric-cell"],
+  ["budget", "Anggaran", "currency", "numeric-cell"],
+  ["target_period", "Target Triwulan", "number", "numeric-cell"],
+  ["achievement", "Realisasi Triwulan", "number", "numeric-cell"],
+  ["achievement_percentage", "% Kinerja", "percent", "numeric-cell"],
+  ["realization", "Realisasi Anggaran", "currency", "numeric-cell"],
+  ["realization_percentage", "% Realisasi", "percent", "numeric-cell"],
 ];
+
+function formatCell(item, key, kind, rowNumber) {
+  if (kind === "no") return String(rowNumber);
+  const value = item[key];
+  if (kind === "currency") return formatCurrency(value);
+  if (kind === "percent") return value === null || value === undefined ? "—" : `${formatNumber(value)}%`;
+  if (kind === "number") return formatNumber(value);
+  return value || "—";
+}
 
 function fetchJson(url, options = {}) {
   return window.PPM.fetchJson(url, options);
@@ -58,6 +72,14 @@ function formatNumber(value) {
 function formatCurrency(value) {
   if (value === null || value === undefined) return "—";
   return `Rp ${formatNumber(value)}`;
+}
+
+function updatePeriodLabels() {
+  const periodName = elements.period.selectedOptions[0]?.textContent || "";
+  const group = document.querySelector("#realization-period-group");
+  const yearHead = document.querySelector("#realization-year-target-head");
+  if (group) group.textContent = periodName && state.periodId ? `Target dan Capaian ${periodName}` : "Target dan Capaian Triwulan";
+  if (yearHead) yearHead.textContent = state.year ? `Target Tahun ${state.year}` : "Target Tahun";
 }
 
 function updateSubunitHelp() {
@@ -117,25 +139,20 @@ function renderRows(rows) {
     row.append(cell);
     fragment.append(row);
   }
-  for (const item of rows) {
+  rows.forEach((item, index) => {
     const row = document.createElement("tr");
-    for (const [key] of columns) {
+    const rowNumber = state.page * state.pageSize + index + 1;
+    for (const [key, , kind, className] of columns) {
       const cell = document.createElement("td");
-      if (["target", "achievement", "achievement_percentage", "budget", "realization"].includes(key)) {
-        cell.classList.add("numeric-cell");
+      if (className) cell.className = className;
+      cell.textContent = formatCell(item, key, kind, rowNumber);
+      if (key === "realization" && item.realization_source === "rekap") {
+        cell.title = "Sumber: e-Rekap (belum ada realisasi anggaran dari laporan kinerja)";
       }
-      const value = item[key];
-      cell.textContent = key === "budget" || key === "realization"
-        ? formatCurrency(value)
-        : key === "achievement_percentage"
-          ? value === null ? "—" : `${formatNumber(value)}%`
-          : key === "target" || key === "achievement"
-            ? formatNumber(value)
-            : value || "—";
       row.append(cell);
     }
     fragment.append(row);
-  }
+  });
   elements.rows.replaceChildren(fragment);
 }
 
@@ -150,6 +167,7 @@ async function loadRows() {
     elements.pdf.disabled = true;
     return;
   }
+  updatePeriodLabels();
   elements.status.textContent = "Memuat rincian realisasi...";
   elements.excel.disabled = true;
   elements.pdf.disabled = true;
@@ -317,16 +335,9 @@ async function exportPdf() {
   elements.pdf.disabled = true;
   try {
     const { rows, summary } = await loadAllForExport();
-    const tableRows = rows.map((item) => `<tr>${columns.map(([key]) => {
-      const value = ["budget", "realization"].includes(key)
-        ? formatCurrency(item[key])
-        : key === "achievement_percentage"
-          ? item[key] === null ? "—" : `${formatNumber(item[key])}%`
-          : key === "target" || key === "achievement"
-            ? formatNumber(item[key])
-            : item[key];
-      return `<td>${escapeHtml(value)}</td>`;
-    }).join("")}</tr>`).join("");
+    const tableRows = rows.map((item, index) => `<tr>${columns.map(([key, , kind]) => (
+      `<td>${escapeHtml(formatCell(item, key, kind, index + 1))}</td>`
+    )).join("")}</tr>`).join("");
     const summaryHtml = [
       ["Total realisasi sub kegiatan", formatCurrency(summary.realization_total)],
       ["Jumlah capaian indikator", formatNumber(summary.achievement_count)],
