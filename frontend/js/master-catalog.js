@@ -37,7 +37,6 @@ const catalogs = singlePage
 
 const elements = {
   identity: document.querySelector("#admin-identity"),
-  logout: document.querySelector("#logout-button"),
   title: document.querySelector("#catalog-title"),
   singlePanel: document.querySelector("#single-catalog-panel"),
   combinedGrid: document.querySelector("#combined-catalog-grid"),
@@ -124,6 +123,7 @@ function renderItems(context) {
       : "Belum ada data";
     context.previous.disabled = context.page === 0;
     context.next.disabled = context.page + 1 >= pageCount;
+    if (context.pager) context.pager.set(context.page, pageCount);
   }
 }
 
@@ -226,6 +226,14 @@ for (const context of catalogs) {
       context.page = 0;
       renderItems(context);
     });
+    context.pager = window.PPM.attachPager({
+      previous: context.previous,
+      next: context.next,
+      goTo: (page) => {
+        context.page = page;
+        renderItems(context);
+      },
+    });
     context.previous.addEventListener("click", () => {
       context.page = Math.max(0, context.page - 1);
       renderItems(context);
@@ -249,13 +257,5 @@ if (elements.year) {
     }
   });
 }
-elements.logout.addEventListener("click", async () => {
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    for (const context of catalogs) setStatus(context, error.message, true);
-  }
-});
 
 void initialize();

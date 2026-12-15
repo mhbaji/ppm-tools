@@ -5,7 +5,6 @@ const MAX_UPLOAD_MESSAGE = "Ukuran file maksimal 5 MB.";
 
 const elements = {
   identity: document.querySelector("#admin-identity"),
-  logout: document.querySelector("#logout-button"),
   importForm: document.querySelector("#subactivity-import-form"),
   importYear: document.querySelector("#import-year"),
   importStage: document.querySelector("#import-stage"),
@@ -195,6 +194,7 @@ function updatePagination() {
     : "";
   elements.previous.disabled = state.page === 0;
   elements.next.disabled = (state.page + 1) * state.pageSize >= state.total;
+  pager.set(state.page, pages);
 }
 
 async function loadData() {
@@ -388,11 +388,15 @@ async function importWorkbook(event) {
       method: "POST",
       body: formData,
     });
-    setStatus(
-      elements.importStatus,
-      `${formatNumber(result.imported)} baris diimpor ke tahapan "${result.tahapan_name}".`,
-      "success",
-    );
+    const summary = result.summary || {};
+    const parts = [`${formatNumber(result.imported)} baris diimpor ke tahapan "${result.tahapan_name}".`];
+    if (summary.realization_total != null) {
+      parts.push(
+        `Total anggaran Rp ${formatNumber(summary.budget_total)}, realisasi Rp ${formatNumber(summary.realization_total)}.`,
+      );
+    }
+    for (const warning of summary.warnings || []) parts.push(`Perhatian: ${warning}`);
+    setStatus(elements.importStatus, parts.join(" "), "success");
     elements.importForm.reset();
     const year = String(result.year);
     if (![...elements.year.options].some((option) => option.value === year)) {
@@ -464,6 +468,14 @@ elements.pageSize.addEventListener("change", () => {
   state.page = 0;
   void loadData();
 });
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.page = page;
+    void loadData();
+  },
+});
 elements.previous.addEventListener("click", () => {
   if (state.page === 0) return;
   state.page -= 1;
@@ -475,15 +487,5 @@ elements.next.addEventListener("click", () => {
   void loadData();
 });
 elements.importForm.addEventListener("submit", (event) => void importWorkbook(event));
-elements.logout.addEventListener("click", async () => {
-  elements.logout.disabled = true;
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    elements.logout.disabled = false;
-    setStatus(elements.status, error.message, "error");
-  }
-});
 
 void initialize();

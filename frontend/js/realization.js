@@ -5,7 +5,6 @@ const MAX_UPLOAD_MESSAGE = "Ukuran file maksimal 5 MB.";
 
 const elements = {
   identity: document.querySelector("#admin-identity"),
-  logout: document.querySelector("#logout-button"),
   uploadForm: document.querySelector("#realisasi-upload-form"),
   uploadYear: document.querySelector("#upload-year"),
   uploadPeriod: document.querySelector("#upload-period"),
@@ -356,6 +355,7 @@ async function loadRows() {
       : "";
     elements.previous.disabled = state.page === 0;
     elements.next.disabled = state.page + 1 >= pages;
+    pager.set(state.page, pages);
     setStatus(elements.dataStatus, "");
     void loadStrategic();
   } catch (error) {
@@ -559,6 +559,14 @@ elements.searchForm.addEventListener("submit", (event) => {
   void loadRows();
 });
 elements.export.addEventListener("click", exportExcel);
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.page = page;
+    void loadRows();
+  },
+});
 elements.previous.addEventListener("click", () => {
   if (state.page > 0) {
     state.page -= 1;
@@ -569,14 +577,6 @@ elements.next.addEventListener("click", () => {
   if ((state.page + 1) * state.pageSize < state.total) {
     state.page += 1;
     void loadRows();
-  }
-});
-elements.logout.addEventListener("click", async () => {
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    setStatus(elements.uploadStatus, error.message, true);
   }
 });
 

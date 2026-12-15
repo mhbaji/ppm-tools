@@ -40,3 +40,13 @@ def test_dashboard_has_stunting_and_poverty_promo_cards(client):
     assert 'href="/stunting"' in html and 'href="/kemiskinan"' in html
     assert "portal-tematik.js" in html and "portal-stunting.js" not in html
     assert 'id="stunting-promo-stats"' in html and 'id="poverty-promo-stats"' in html
+
+
+def test_tagging_items_carry_program_and_kegiatan(client, app):
+    seed_budget(app)
+    data = tagging(client, "tagging_code=11")
+    item = data["items"][0]
+    for key in ("program_id", "program_code", "program_name", "kegiatan_id", "kegiatan_code", "kegiatan_name"):
+        assert item[key] not in (None, ""), key
+    assert item["sub_kegiatan_code"].startswith(item["kegiatan_code"])
+    assert data["summary"]["kegiatan_count"] == 1

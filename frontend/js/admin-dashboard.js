@@ -2,7 +2,6 @@
 
 const elements = {
   identity: document.querySelector("#admin-identity"),
-  logout: document.querySelector("#logout-button"),
   year: document.querySelector("#dashboard-year"),
   stage: document.querySelector("#dashboard-stage"),
   status: document.querySelector("#dashboard-status"),
@@ -168,16 +167,6 @@ elements.year.addEventListener("change", () => void loadYear(elements.year.value
 elements.stage.addEventListener("change", () => {
   state.stageId = elements.stage.value ? Number(elements.stage.value) : null;
   void loadSummary();
-});
-elements.logout.addEventListener("click", async () => {
-  elements.logout.disabled = true;
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    elements.logout.disabled = false;
-    setStatus(error.message, true);
-  }
 });
 
 void initialize();

@@ -8,7 +8,9 @@ from typing import Any
 from flask import jsonify, request
 from sqlalchemy import func, select, tuple_
 
+from ...tagging_subtypes import subtagging_summary
 from ...models import (
+    TaggingSubtype,
     BudgetDetail,
     PerformanceResult,
     TaggingType,
@@ -264,15 +266,23 @@ def get_public_tagging_types():
         year = requested_year(session)
         year_id = session.scalar(select(Year.id).where(Year.name == year))
         types = session.execute(
-            select(TaggingType.code, TaggingType.name)
+            select(TaggingType.id, TaggingType.code, TaggingType.name)
             .where(TaggingType.year_id == year_id)
             .order_by(TaggingType.name, TaggingType.code)
         ).all()
+        subtypes: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for subtype in session.scalars(
+            select(TaggingSubtype)
+            .where(TaggingSubtype.year_id == year_id)
+            .order_by(TaggingSubtype.sort_order, TaggingSubtype.name)
+        ).all():
+            subtypes[subtype.tagging_type_id].append({"id": subtype.id, "name": subtype.name})
     return jsonify(
         {
             "year": year,
             "tagging_types": [
-                {"code": code, "name": name} for code, name in types
+                {"code": code, "name": name, "subtypes": subtypes.get(type_id, [])}
+                for type_id, code, name in types
             ],
         }
     )
@@ -292,6 +302,12 @@ def get_public_tagging():
         raise APIError(400, "Limit harus 1–200 dan offset tidak boleh negatif.")
     if code_value and not code_value.isdecimal():
         raise APIError(400, "Parameter tagging_code tidak valid.")
+    subtagging_value = request.args.get("subtagging_id", "")
+    if subtagging_value not in {"", "none"} and not subtagging_value.isdecimal():
+        raise APIError(400, "Parameter subtagging_id tidak valid.")
+    subtagging_filter = (
+        None if not subtagging_value else subtagging_value if subtagging_value == "none" else int(subtagging_value)
+    )
     sub_unit_codes = request.args.getlist("skpd_code")
     if any(not code or len(code) > 100 for code in sub_unit_codes):
         raise APIError(400, "Parameter sub unit tidak valid.")
@@ -320,7 +336,18 @@ def get_public_tagging():
             offset,
             limit,
             list(dict.fromkeys(sub_unit_codes)) or None,
+            subtagging_filter,
         )
+        if tagging_code is not None:
+            type_id = session.scalar(
+                select(TaggingType.id).where(
+                    TaggingType.code == tagging_code, TaggingType.year_id == year_id
+                )
+            )
+            by_subtagging = (
+                subtagging_summary(session, year_id, stage_id, type_id) if type_id else None
+            )
+            summary["by_subtagging"] = by_subtagging if by_subtagging and by_subtagging["has_subtypes"] else None
     return jsonify(
         {
             "year": year,

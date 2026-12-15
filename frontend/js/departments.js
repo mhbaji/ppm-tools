@@ -2,7 +2,6 @@
 
 const elements = {
   identity: document.querySelector("#admin-identity"),
-  logout: document.querySelector("#logout-button"),
   year: document.querySelector("#master-year"),
   status: document.querySelector("#master-status"),
   skpdForm: document.querySelector("#skpd-form"),
@@ -138,6 +137,7 @@ function renderSkpd() {
     elements.skpdPageIndicator,
     elements.skpdPrevious,
     elements.skpdNext,
+    skpdPager,
   );
   elements.aliasSkpd.replaceChildren(new Option("Pilih SKPD", ""));
   for (const item of state.skpd) {
@@ -193,14 +193,16 @@ function renderSubUnits() {
     elements.subunitPageIndicator,
     elements.subunitPrevious,
     elements.subunitNext,
+    subunitPager,
   );
 }
 
-function updatePagination(total, page, pageSize, indicator, previous, next) {
+function updatePagination(total, page, pageSize, indicator, previous, next, pager) {
   const pageCount = Math.ceil(total / pageSize);
   indicator.textContent = pageCount ? `Halaman ${page + 1} dari ${pageCount}` : "Belum ada data";
   previous.disabled = page === 0;
   next.disabled = page + 1 >= pageCount;
+  pager.set(page, pageCount);
 }
 
 async function loadData() {
@@ -352,6 +354,22 @@ elements.skpdPageSize.addEventListener("change", () => {
   state.skpdPage = 0;
   renderSkpd();
 });
+const skpdPager = window.PPM.attachPager({
+  previous: elements.skpdPrevious,
+  next: elements.skpdNext,
+  goTo: (page) => {
+    state.skpdPage = page;
+    renderSkpd();
+  },
+});
+const subunitPager = window.PPM.attachPager({
+  previous: elements.subunitPrevious,
+  next: elements.subunitNext,
+  goTo: (page) => {
+    state.subunitPage = page;
+    renderSubUnits();
+  },
+});
 elements.skpdPrevious.addEventListener("click", () => {
   state.skpdPage = Math.max(0, state.skpdPage - 1);
   renderSkpd();
@@ -387,13 +405,5 @@ elements.aliasForm.addEventListener("submit", (event) => void saveAlias(event));
 elements.skpdCancel.addEventListener("click", resetSkpdForm);
 elements.subunitCancel.addEventListener("click", resetSubunitForm);
 elements.aliasCancel.addEventListener("click", resetAliasForm);
-elements.logout.addEventListener("click", async () => {
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    setStatus(error.message, true);
-  }
-});
 
 void initialize();

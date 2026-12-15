@@ -5,7 +5,6 @@ const MAX_UPLOAD_MESSAGE = "Ukuran file maksimal 5 MB.";
 
 const elements = {
   identity: document.querySelector("#admin-identity"),
-  logout: document.querySelector("#logout-button"),
   year: document.querySelector("#admin-year"),
   taggingTypeFilter: document.querySelector("#admin-tagging-type"),
   scope: document.querySelector("#admin-tagging-scope"),
@@ -16,6 +15,8 @@ const elements = {
   importFile: document.querySelector("#tagging-import-file"),
   importSubmit: document.querySelector("#tagging-import-submit"),
   importStatus: document.querySelector("#tagging-import-status"),
+  templateEmpty: document.querySelector("#tagging-template-empty"),
+  templateFilled: document.querySelector("#tagging-template-filled"),
   searchForm: document.querySelector("#admin-search-form"),
   search: document.querySelector("#admin-search"),
   status: document.querySelector("#admin-status"),
@@ -93,6 +94,31 @@ function makeTaggingItem(subactivity) {
     text.textContent = taggingType.name;
     label.append(checkbox, text);
     options.append(label);
+    const subtypes = taggingType.subtypes || [];
+    if (subtypes.length > 0) {
+      // Sub tagging: boleh lebih dari satu; hanya tampil bila jenis tagging dicentang.
+      const group = document.createElement("div");
+      group.className = "subtagging-options";
+      group.dataset.typeCode = String(taggingType.code);
+      group.hidden = !checkbox.checked;
+      const selected = new Set((subactivity.subtagging_ids || {})[String(taggingType.code)] || []);
+      for (const subtype of subtypes) {
+        const subLabel = document.createElement("label");
+        subLabel.className = "tagging-option subtagging-option";
+        const subBox = document.createElement("input");
+        subBox.type = "checkbox";
+        subBox.value = String(subtype.id);
+        subBox.checked = selected.has(subtype.id);
+        const subText = document.createElement("span");
+        subText.textContent = subtype.name;
+        subLabel.append(subBox, subText);
+        group.append(subLabel);
+      }
+      checkbox.addEventListener("change", () => {
+        group.hidden = !checkbox.checked;
+      });
+      options.append(group);
+    }
   }
 
   const saveButton = document.createElement("button");
@@ -114,6 +140,15 @@ async function saveTagging(item, button) {
     item.querySelectorAll(".tagging-option input:checked"),
     (checkbox) => checkbox.value,
   );
+  // Sub tagging per jenis tagging yang dicentang dan punya sub tagging.
+  const subtaggingIds = {};
+  for (const group of item.querySelectorAll(".subtagging-options")) {
+    if (!taggingCodes.includes(group.dataset.typeCode)) continue;
+    subtaggingIds[group.dataset.typeCode] = Array.from(
+      group.querySelectorAll("input:checked"),
+      (checkbox) => Number(checkbox.value),
+    );
+  }
   button.disabled = true;
   itemStatus.textContent = "Menyimpan...";
   itemStatus.classList.remove("is-error", "is-success");
@@ -129,6 +164,7 @@ async function saveTagging(item, button) {
           ? Number(item.dataset.packageId)
           : null,
         tagging_codes: taggingCodes,
+        subtagging_ids: subtaggingIds,
       }),
     });
     itemStatus.textContent = "Perubahan tersimpan.";
@@ -187,6 +223,7 @@ async function loadTagging() {
       elements.importType.value = state.taggingTypeCode;
     }
     elements.importYear.value = String(state.year);
+    updateTemplateLinks();
     const fragment = document.createDocumentFragment();
     for (const subactivity of result.items) {
       fragment.append(makeTaggingItem(subactivity));
@@ -208,6 +245,7 @@ async function loadTagging() {
       : `Halaman ${Math.floor(state.offset / state.pageSize) + 1} dari ${Math.ceil(state.total / state.pageSize)}`;
     elements.previous.disabled = state.offset === 0;
     elements.next.disabled = state.offset + state.pageSize >= state.total;
+    pager.set(Math.floor(state.offset / state.pageSize), Math.ceil(state.total / state.pageSize));
     elements.exportExcel.disabled = state.total === 0;
     elements.exportPdf.disabled = state.total === 0;
   } catch (error) {
@@ -447,8 +485,11 @@ async function importTaggingWorkbook(event) {
     const warningSummary = result.warnings.length
       ? ` ${result.warnings.length} peringatan: ${result.warnings.slice(0, 3).join(" ")}`
       : "";
+    const linkSummary = result.subtagging_links
+      ? ` ${result.subtagging_links} tautan sub tagging ditambahkan.`
+      : "";
     elements.importStatus.textContent =
-      `${result.imported} penandaan ditambahkan/diperbarui, ${result.ignored} duplikat diabaikan.${warningSummary}`;
+      `${result.imported} penandaan ditambahkan/diperbarui, ${result.ignored} duplikat diabaikan.${linkSummary}${warningSummary}`;
     elements.importStatus.classList.toggle("is-error", result.warnings.length > 0);
     elements.importStatus.classList.toggle("is-success", result.warnings.length === 0);
     elements.importFile.value = "";
@@ -492,10 +533,41 @@ elements.searchForm.addEventListener("submit", (event) => {
   void loadTagging();
 });
 
+function updateTemplateLinks() {
+  const year = elements.importYear.value;
+  const code = elements.importType.value;
+  for (const [link, filled] of [[elements.templateEmpty, false], [elements.templateFilled, true]]) {
+    if (year && code) {
+      link.href = `/api/admin/tagging-sub-kegiatan/template?year=${encodeURIComponent(year)}&tagging_code=${encodeURIComponent(code)}${filled ? "&isi=1" : ""}`;
+      link.removeAttribute("aria-disabled");
+    } else {
+      link.href = "#";
+      link.setAttribute("aria-disabled", "true");
+    }
+  }
+}
+for (const select of [elements.importYear, elements.importType]) {
+  select.addEventListener("change", updateTemplateLinks);
+}
+for (const link of [elements.templateEmpty, elements.templateFilled]) {
+  link.addEventListener("click", (event) => {
+    if (link.getAttribute("aria-disabled") === "true") event.preventDefault();
+  });
+}
+elements.year.addEventListener("change", () => window.setTimeout(updateTemplateLinks, 0));
+
 elements.importForm.addEventListener("submit", (event) => {
   void importTaggingWorkbook(event);
 });
 
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.offset = page * state.pageSize;
+    void loadTagging();
+  },
+});
 elements.previous.addEventListener("click", () => {
   if (state.offset === 0) return;
   state.offset = Math.max(0, state.offset - state.pageSize);
@@ -510,15 +582,5 @@ elements.next.addEventListener("click", () => {
 elements.exportExcel.addEventListener("click", downloadTaggingExcel);
 elements.exportPdf.addEventListener("click", () => void printTagging());
 
-elements.logout.addEventListener("click", async () => {
-  elements.logout.disabled = true;
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    elements.logout.disabled = false;
-    setStatus(error.message, "error");
-  }
-});
 
 void initializeAdmin();

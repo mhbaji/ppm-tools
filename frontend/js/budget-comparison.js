@@ -235,6 +235,7 @@ function renderResult(result) {
     : "";
   elements.previous.disabled = state.offset === 0;
   elements.next.disabled = state.offset + state.pageSize >= result.total;
+  pager.set(Math.floor(state.offset / state.pageSize), pageCount);
   elements.tableWrap.hidden = false;
   elements.exportExcel.disabled = result.total === 0;
   elements.exportPdf.disabled = result.total === 0;
@@ -418,6 +419,14 @@ elements.clearSearch.addEventListener("click", () => {
   state.search = "";
   state.offset = 0;
   void loadComparison();
+});
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.offset = page * state.pageSize;
+    void loadComparison();
+  },
 });
 elements.previous.addEventListener("click", () => {
   state.offset = Math.max(0, state.offset - state.pageSize);

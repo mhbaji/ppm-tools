@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import ipaddress
 import logging
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -56,6 +57,55 @@ def check_csrf_token() -> bool:
     expected = web_session.get("csrf_token", "")
     return bool(submitted and expected and hmac.compare_digest(submitted, expected))
 
+ADMIN_EXPIRED_MESSAGE = "Sesi admin berakhir karena tidak aktif. Silakan login kembali."
+ADMIN_SESSION_TOUCH_SECONDS = 30
+
+
+def now_ts() -> int:
+    """Waktu sekarang (detik epoch); dipisah agar mudah diganti pada tes."""
+    return int(time.time())
+
+
+def admin_idle_seconds() -> int:
+    return int(current_app.config["ADMIN_IDLE_MINUTES"]) * 60
+
+
+def admin_session_state(now: int | None = None) -> dict | None:
+    """Sisa waktu sesi admin, atau None bila sesi sudah habis.
+
+    Sesi lama tanpa penanda waktu dianggap baru aktif (tidak memutus admin
+    yang sedang login saat aplikasi diperbarui)."""
+    now = now_ts() if now is None else now
+    last_seen = web_session.get("admin_last_seen")
+    login_at = web_session.get("admin_login_at")
+    last_seen = last_seen if isinstance(last_seen, int) else now
+    login_at = login_at if isinstance(login_at, int) else now
+    idle_left = last_seen + admin_idle_seconds() - now
+    max_left = login_at + int(current_app.config["ADMIN_SESSION_HOURS"]) * 3600 - now
+    if idle_left <= 0 or max_left <= 0:
+        return None
+    return {
+        "idle_seconds": admin_idle_seconds(),
+        "expires_in": min(idle_left, max_left),
+    }
+
+
+def touch_admin_session(force: bool = False) -> None:
+    """Catat aktivitas admin; tulis ulang cookie paling sering tiap 30 detik."""
+    now = now_ts()
+    last_seen = web_session.get("admin_last_seen")
+    if "admin_login_at" not in web_session:
+        web_session["admin_login_at"] = now
+    if force or not isinstance(last_seen, int) or now - last_seen >= ADMIN_SESSION_TOUCH_SECONDS:
+        web_session["admin_last_seen"] = now
+
+
+def start_admin_session() -> None:
+    now = now_ts()
+    web_session["admin_login_at"] = now
+    web_session["admin_last_seen"] = now
+
+
 def admin_required(view):
     """Protect admin endpoints and enforce CSRF checks for mutations."""
     @wraps(view)
@@ -69,9 +119,13 @@ def admin_required(view):
             if admin is None or not admin.is_active:
                 web_session.clear()
                 return jsonify({"error": "Silakan login sebagai admin."}), 401
+        if admin_session_state() is None:
+            web_session.clear()
+            return jsonify({"error": ADMIN_EXPIRED_MESSAGE, "expired": True}), 401
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             if not check_csrf_token():
                 return jsonify({"error": "Token keamanan tidak valid."}), 403
+        touch_admin_session()
         return view(*args, **kwargs)
 
     return wrapped
@@ -80,6 +134,8 @@ def current_admin_id() -> int | None:
     """Return the logged-in, still-active admin id, or None for anonymous callers."""
     admin_id = web_session.get("admin_user_id")
     if not isinstance(admin_id, int):
+        return None
+    if admin_session_state() is None:
         return None
     with get_session() as database_session:
         admin = database_session.get(AdminUser, admin_id)

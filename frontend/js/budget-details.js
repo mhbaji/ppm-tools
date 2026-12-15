@@ -418,6 +418,7 @@ function updatePagination(total) {
   elements.pageIndicator.textContent = `Halaman ${state.page + 1} dari ${pageCount}`;
   elements.previousPage.disabled = state.page === 0;
   elements.nextPage.disabled = state.page + 1 >= pageCount;
+  pager.set(state.page, pageCount);
 }
 
 async function loadData() {
@@ -653,6 +654,14 @@ elements.pageSize.addEventListener("change", () => {
   void loadData();
 });
 
+const pager = window.PPM.attachPager({
+  previous: elements.previousPage,
+  next: elements.nextPage,
+  goTo: (page) => {
+    state.page = page;
+    void loadData();
+  },
+});
 elements.previousPage.addEventListener("click", () => {
   if (state.page === 0) return;
   state.page -= 1;

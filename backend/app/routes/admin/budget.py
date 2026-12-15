@@ -22,6 +22,7 @@ from werkzeug.utils import secure_filename
 from ...importing import (
     MAX_IMPORT_SIZE,
     MAX_IMPORT_SIZE_MESSAGE,
+    import_summary,
     parse_budget_workbook,
     save_budget_import,
 )
@@ -73,6 +74,16 @@ def get_admin_subactivity_summary():
     )
 
 
+def _with_package_warning(summary: dict, rows: list[dict], replaced_packages: int) -> dict:
+    """Beri tahu bila impor tanpa paket/kelompok menggantikan baris tahapan yang memuat paket."""
+    if replaced_packages and not any(row.get("nama_paket_kelompok") for row in rows):
+        summary["warnings"].append(
+            f"Tahapan ini sebelumnya memuat {replaced_packages} baris dengan paket/kelompok; "
+            "file ini tidak memiliki kolom paket/kelompok sehingga baris tersebut kini tanpa paket."
+        )
+    return summary
+
+
 @admin_blueprint.post("/admin/sub-kegiatan/import")
 @admin_required
 def import_admin_subactivities():
@@ -100,6 +111,14 @@ def import_admin_subactivities():
                 stage = database_session.get(Stage, int(stage_value))
                 if stage is None or stage.year.name != int(year_value):
                     raise APIError(400, "Jenis tahapan tidak tersedia untuk tahun tersebut.")
+                replaced_packages = database_session.scalar(
+                    select(func.count())
+                    .select_from(BudgetDetail)
+                    .where(
+                        BudgetDetail.stage_id == int(stage_value),
+                        BudgetDetail.package_group_id.is_not(None),
+                    )
+                ) or 0
                 imported, stage_name = save_budget_import(
                     database_session,
                     rows,
@@ -123,6 +142,7 @@ def import_admin_subactivities():
             "year": int(year_value),
             "tahapan_id": int(stage_value),
             "tahapan_name": stage_name,
+            "summary": _with_package_warning(import_summary(rows), rows, replaced_packages),
             "file": _admin_upload_json(metadata),
         }
     ), 201

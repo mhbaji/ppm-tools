@@ -163,6 +163,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         SQLITE_WAL=os.environ.get("APBD_SQLITE_WAL", "1").strip().lower()
         not in {"0", "false", "no"},
         TRUSTED_PROXY=os.environ.get("APBD_TRUSTED_PROXY", "").strip().lower(),
+        # Sesi admin: keluar otomatis setelah tidak aktif, dan batas umur sesi walau aktif.
+        ADMIN_IDLE_MINUTES=_env_int("APBD_ADMIN_IDLE_MINUTES", 60),
+        ADMIN_SESSION_HOURS=_env_int("APBD_ADMIN_SESSION_HOURS", 12),
         LOGIN_LIMIT_IP=_env_int("APBD_LOGIN_LIMIT_IP", 5),
         LOGIN_LIMIT_USERNAME=_env_int("APBD_LOGIN_LIMIT_USERNAME", 20),
         SHORTLINK_LIMIT_HOUR=_env_int("APBD_SHORTLINK_LIMIT_HOUR", 5),

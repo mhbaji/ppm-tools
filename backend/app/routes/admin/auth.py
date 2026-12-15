@@ -16,13 +16,16 @@ from ..common import (
     APIError,
     RateLimit,
     admin_required,
+    admin_session_state,
     check_csrf_token,
     client_ip,
     get_session,
     rate_limit_hit,
     rate_limit_retry_after,
     rate_limit_subject,
+    start_admin_session,
     too_many_requests,
+    touch_admin_session,
 )
 from . import admin_blueprint
 
@@ -37,12 +40,15 @@ def get_auth_session():
 
     admin_id = web_session.get("admin_user_id")
     username = None
+    session_state = None
     if isinstance(admin_id, int):
         with get_session() as database_session:
             admin = database_session.get(AdminUser, admin_id)
-            if admin is not None and admin.is_active:
+            session_state = admin_session_state()
+            if admin is not None and admin.is_active and session_state is not None:
                 username = admin.username
             else:
+                session_state = None
                 web_session.clear()
                 csrf_token = secrets.token_urlsafe(32)
                 web_session["csrf_token"] = csrf_token
@@ -52,8 +58,19 @@ def get_auth_session():
             "authenticated": username is not None,
             "username": username,
             "csrf_token": csrf_token,
+            "idle_seconds": session_state["idle_seconds"] if session_state else None,
+            "expires_in": session_state["expires_in"] if session_state else None,
         }
     )
+
+
+@admin_blueprint.post("/auth/keepalive")
+@admin_required
+def keepalive():
+    """Perpanjang sesi admin yang masih aktif (dipanggil saat admin beraktivitas di halaman)."""
+    touch_admin_session(force=True)
+    return jsonify({"authenticated": True, **admin_session_state()})
+
 
 LOGIN_WINDOW_SECONDS = 15 * 60
 
@@ -123,6 +140,7 @@ def login():
     web_session.clear()
     web_session["admin_user_id"] = admin_id
     web_session["csrf_token"] = session_csrf_token
+    start_admin_session()
     return jsonify(
         {
             "authenticated": True,

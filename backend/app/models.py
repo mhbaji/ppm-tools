@@ -105,20 +105,33 @@ class AffairField(MasterMixin, Base):
     __tablename__ = "affair_fields"
     __table_args__ = (UniqueConstraint("code", "year_id"),)
 
+    # Induk hierarki (diisi saat impor sub kegiatan; NULL pada data lama yang belum terisi).
+    affair_id: Mapped[int | None] = mapped_column(ForeignKey("affairs.id"), index=True)
+
 
 class Program(MasterMixin, Base):
     __tablename__ = "programs"
     __table_args__ = (UniqueConstraint("code", "year_id"),)
+
+    affair_field_id: Mapped[int | None] = mapped_column(
+        ForeignKey("affair_fields.id"), index=True
+    )
 
 
 class Activity(MasterMixin, Base):
     __tablename__ = "activities"
     __table_args__ = (UniqueConstraint("code", "year_id"),)
 
+    program_id: Mapped[int | None] = mapped_column(ForeignKey("programs.id"), index=True)
+
 
 class Subactivity(MasterMixin, Base):
     __tablename__ = "subactivities"
     __table_args__ = (UniqueConstraint("code", "year_id"),)
+
+    activity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("activities.id"), index=True
+    )
 
     budget: Mapped[list[BudgetDetail]] = relationship(back_populates="subactivity")
     taggings: Mapped[list[SubactivityTagging]] = relationship(
@@ -205,6 +218,35 @@ class Period(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+
+
+class TaggingSubtype(YearMixin, Base):
+    """Sub tagging di dalam satu jenis tagging (mis. strategi pada tagging Kemiskinan)."""
+
+    __tablename__ = "tagging_subtypes"
+    __table_args__ = (UniqueConstraint("tagging_type_id", "name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tagging_type_id: Mapped[int] = mapped_column(
+        ForeignKey("tagging_types.id"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    tagging_type: Mapped[TaggingType] = relationship()
+
+
+class SubactivityTaggingSubtype(Base):
+    """Penghubung banyak-ke-banyak: satu baris tagging boleh masuk beberapa sub tagging."""
+
+    __tablename__ = "subactivity_tagging_subtypes"
+
+    tagging_id: Mapped[int] = mapped_column(
+        ForeignKey("subactivity_taggings.id", ondelete="CASCADE"), primary_key=True
+    )
+    subtype_id: Mapped[int] = mapped_column(
+        ForeignKey("tagging_subtypes.id"), primary_key=True, index=True
+    )
 
 
 class SubactivityTagging(YearMixin, Base):
@@ -771,6 +813,9 @@ class BudgetDetail(YearMixin, Base):
         ForeignKey("package_groups.id")
     )
     budget: Mapped[int | None] = mapped_column(Integer)
+    # Dari berkas e-Rekap (kolom TOTAL REALISASI dan KETERANGAN); NULL bila tidak ada.
+    realization: Mapped[int | None] = mapped_column(Integer)
+    remark: Mapped[str | None] = mapped_column(Text)
 
     year: Mapped[Year] = relationship(back_populates="budget")
     stage: Mapped[Stage] = relationship(back_populates="budget")

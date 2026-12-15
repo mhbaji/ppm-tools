@@ -7,7 +7,6 @@ const elements = {
   linkPanel: document.querySelector("#admin-link-panel"),
   shortlinksPanel: document.querySelector("#admin-shortlinks-panel"),
   identity: document.querySelector("#shortlinks-identity"),
-  logout: document.querySelector("#logout-button"),
   status: document.querySelector("#shortlinks-status"),
   summary: document.querySelector("#shortlinks-summary"),
   formTitle: document.querySelector("#shortlinks-create-title"),
@@ -229,6 +228,7 @@ function renderPagination() {
     : "";
   elements.previous.disabled = state.offset === 0;
   elements.next.disabled = state.offset + state.limit >= state.total;
+  pager.set(Math.floor(state.offset / state.limit), pages);
 }
 
 elements.createForm.addEventListener("submit", async (event) => {
@@ -426,6 +426,14 @@ elements.searchClear.addEventListener("click", () => {
   elements.searchClear.hidden = true;
   void loadData();
 });
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.offset = page * state.limit;
+    void loadData();
+  },
+});
 elements.previous.addEventListener("click", () => {
   state.offset = Math.max(0, state.offset - state.limit);
   void loadData();
@@ -434,16 +442,6 @@ elements.next.addEventListener("click", () => {
   if (state.offset + state.limit < state.total) {
     state.offset += state.limit;
     void loadData();
-  }
-});
-elements.logout.addEventListener("click", async () => {
-  elements.logout.disabled = true;
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    elements.logout.disabled = false;
-    setStatus(error.message, true);
   }
 });
 

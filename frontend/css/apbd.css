@@ -738,10 +738,12 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .tagging-public-table th:nth-child(2) { z-index: 5; }
 .tagging-hierarchy-row[aria-expanded] { cursor: pointer; }
 .tagging-sub_unit td { background: var(--bg-blue-96); font-weight: 700; }
-.tagging-sub_kegiatan td { background: var(--bg-blue-99); }
-.tagging-paket .tagging-hierarchy-content { padding-left: 52px; }
-.tagging-level-sub_kegiatan { padding-left: 26px; }
-.tagging-level-paket { padding-left: 52px; }
+.tagging-program td { background: var(--bg-blue-96); font-weight: 600; }
+.tagging-kegiatan td { background: var(--bg-blue-99); font-weight: 600; }
+.tagging-level-program { padding-left: 14px; }
+.tagging-level-kegiatan { padding-left: 28px; }
+.tagging-level-sub_kegiatan { padding-left: 42px; }
+.tagging-level-paket { padding-left: 70px; }
 .comparison-table th:first-child,
 .comparison-table td:first-child {
   position: sticky;
@@ -1596,3 +1598,30 @@ table:has(> thead .col-no, > thead .col-num, > thead .col-status, > thead .col-a
 .stunting-promo.is-poverty .stunting-promo-stat span { color: var(--fg-white-a88); }
 .stunting-promo.is-poverty .stunting-promo-action { color: var(--accent-strong); }
 .stunting-promo.is-poverty:hover .stunting-promo-action { color: var(--ink); }
+
+/* Efek loading (PPM fetchJson): tombol sibuk dan bilah di atas layar */
+button.is-busy { position: relative; cursor: progress; opacity: .75; }
+button.is-busy::after { content: ""; display: inline-block; width: .85em; height: .85em; margin-left: .5em; vertical-align: -.1em; border: 2px solid currentcolor; border-right-color: transparent; border-radius: 50%; animation: ppm-spin .7s linear infinite; }
+.ppm-busy-bar { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 1200; background: var(--accent); transform: scaleX(0); transform-origin: left; opacity: 0; pointer-events: none; }
+.ppm-busy-bar.is-active { opacity: 1; animation: ppm-busy-bar 1.6s ease-in-out infinite; }
+@keyframes ppm-spin { to { transform: rotate(360deg); } }
+@keyframes ppm-busy-bar { 0% { transform: scaleX(0); } 70% { transform: scaleX(.85); } 100% { transform: scaleX(.95); } }
+@media (prefers-reduced-motion: reduce) {
+  button.is-busy::after { animation-duration: 2s; }
+  .ppm-busy-bar.is-active { animation: none; transform: scaleX(1); }
+}
+
+/* Pager: Awal, Akhir, Ke halaman (PPM.attachPager) */
+.pager-goto { display: inline-flex; gap: .35rem; align-items: center; margin: 0; }
+.pager-goto input { width: 5.5rem; min-width: 0; }
+
+/* Sub tagging di daftar dan panel ringkasan */
+.subtagging-badge { margin-left: .5rem; padding: .05rem .5rem; border-radius: 999px; background: var(--soft-blue); color: var(--blue-dark); font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.tagging-subtypes { margin-top: 1rem; }
+.tagging-subtypes h3 { margin: 0 0 .25rem; }
+.tagging-subtypes-table-wrap { overflow-x: auto; }
+.tagging-subtypes-table { width: 100%; border-collapse: collapse; }
+.tagging-subtypes-table th, .tagging-subtypes-table td { padding: .5rem .65rem; border-bottom: 1px solid var(--line); text-align: left; }
+.tagging-subtypes-table .numeric-cell { text-align: right; }
+.tagging-subtypes-table tr.is-active td { background: var(--soft-blue); }
+.tagging-subtypes-total td { font-weight: 700; }

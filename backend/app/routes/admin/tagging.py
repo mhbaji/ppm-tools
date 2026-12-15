@@ -26,8 +26,15 @@ from ...importing import (
     MAX_IMPORT_SIZE_MESSAGE,
     parse_tagging_workbook,
 )
+from ...tagging_subtypes import (
+    delete_links_for_taggings,
+    links_for_taggings,
+    subtypes_by_name,
+)
 from ...models import (
     BudgetDetail,
+    SubactivityTaggingSubtype,
+    TaggingSubtype,
     TaggingType,
     PackageGroup,
     Department,
@@ -45,6 +52,27 @@ from ..common import (
     requested_year,
 )
 from . import admin_blueprint
+
+
+def _link_subtypes(database_session, tagging_row, names, known_subtypes) -> int:
+    """Tautkan baris tagging ke sub tagging bernama; yang sudah ada dilewati. Mengembalikan jumlah baru."""
+    added = 0
+    present = set(
+        database_session.scalars(
+            select(SubactivityTaggingSubtype.subtype_id).where(
+                SubactivityTaggingSubtype.tagging_id == tagging_row.id
+            )
+        ).all()
+    )
+    for name in names:
+        subtype = known_subtypes[name.casefold()]
+        if subtype.id not in present:
+            database_session.add(
+                SubactivityTaggingSubtype(tagging_id=tagging_row.id, subtype_id=subtype.id)
+            )
+            present.add(subtype.id)
+            added += 1
+    return added
 
 
 @admin_blueprint.post("/admin/tagging-sub-kegiatan/import")
@@ -89,8 +117,26 @@ def import_admin_tagging():
             if tagging_type is None:
                 raise APIError(400, "Jenis tagging tidak tersedia untuk tahun tersebut.")
 
-            tagged_items: set[tuple[int, int, int | None]] = set()
+            tagged_items: dict[tuple[int, int, int | None], set[str]] = {}
             warnings: list[str] = []
+            known_subtypes = subtypes_by_name(database_session, tagging_type.id)
+            unknown_subtypes = sorted(
+                {
+                    name
+                    for import_row in import_rows
+                    for name in import_row.get("subtagging_names", [])
+                    if name.casefold() not in known_subtypes
+                },
+                key=str.casefold,
+            )
+            if unknown_subtypes:
+                raise APIError(
+                    400,
+                    "Sub tagging belum terdaftar pada jenis tagging ini: "
+                    + ", ".join(unknown_subtypes[:10])
+                    + ("…" if len(unknown_subtypes) > 10 else "")
+                    + ". Tambahkan dulu di menu Tahapan dan Jenis Tagging atau perbaiki penulisannya.",
+                )
             for import_row in import_rows:
                 row_number = import_row["row_number"]
                 unit_statement = select(OrganizationalUnit).where(OrganizationalUnit.year_id == year_id)
@@ -183,11 +229,14 @@ def import_admin_tagging():
                 for package_id in package_ids:
                     if not include_package:
                         package_id = None
-                    tagged_items.add((unit.id, activity.id, package_id))
+                    tagged_items.setdefault((unit.id, activity.id, package_id), set()).update(
+                        import_row.get("subtagging_names", [])
+                    )
 
             imported = 0
             ignored = 0
-            for organizational_unit_id, subactivity_id, package_id in tagged_items:
+            linked = 0
+            for (organizational_unit_id, subactivity_id, package_id), subtype_names in tagged_items.items():
                 exact_match = database_session.scalar(
                     select(SubactivityTagging).where(
                         SubactivityTagging.year_id == year_id,
@@ -199,6 +248,7 @@ def import_admin_tagging():
                 )
                 if exact_match is not None:
                     ignored += 1
+                    linked += _link_subtypes(database_session, exact_match, subtype_names, known_subtypes)
                     continue
                 base_match = database_session.scalar(
                     select(SubactivityTagging).where(
@@ -211,16 +261,18 @@ def import_admin_tagging():
                 )
                 if package_id is not None and base_match is not None:
                     base_match.package_group_id = package_id
+                    target = base_match
                 else:
-                    database_session.add(
-                        SubactivityTagging(
-                            year_id=year_id,
-                            organizational_unit_id=organizational_unit_id,
-                            subactivity_id=subactivity_id,
-                            tagging_type_id=tagging_type.id,
-                            package_group_id=package_id,
-                        )
+                    target = SubactivityTagging(
+                        year_id=year_id,
+                        organizational_unit_id=organizational_unit_id,
+                        subactivity_id=subactivity_id,
+                        tagging_type_id=tagging_type.id,
+                        package_group_id=package_id,
                     )
+                    database_session.add(target)
+                    database_session.flush()
+                linked += _link_subtypes(database_session, target, subtype_names, known_subtypes)
                 imported += 1
             metadata = _save_admin_upload(
                 database_session,
@@ -233,6 +285,7 @@ def import_admin_tagging():
         {
             "imported": imported,
             "ignored": ignored,
+            "subtagging_links": linked,
             "year": year,
             "tagging_code": tagging_code,
             "scope": scope,
@@ -359,6 +412,8 @@ def get_admin_tagging():
         organizational_unit_ids = [item[0] for item in items]
         subactivity_ids = [item[3] for item in items]
         tagging_rows = []
+        links: dict[int, list[int]] = {}
+        subtypes_by_type: dict[str, list[dict]] = defaultdict(list)
         if items:
             tag_statement = (
                 select(
@@ -366,6 +421,7 @@ def get_admin_tagging():
                     SubactivityTagging.subactivity_id,
                     SubactivityTagging.package_group_id,
                     TaggingType.code,
+                    SubactivityTagging.id,
                 )
                 .join(TaggingType)
                 .where(
@@ -380,12 +436,22 @@ def get_admin_tagging():
                 )
             )
             tagging_rows = database_session.execute(tag_statement).all()
+        links = links_for_taggings(database_session, [row[4] for row in tagging_rows])
+        subtypes_by_type: dict[str, list[dict]] = defaultdict(list)
+        for subtype, type_code in database_session.execute(
+            select(TaggingSubtype, TaggingType.code)
+            .join(TaggingType, TaggingType.id == TaggingSubtype.tagging_type_id)
+            .where(TaggingType.year_id == year_id)
+            .order_by(TaggingSubtype.sort_order, TaggingSubtype.name)
+        ).all():
+            subtypes_by_type[str(type_code)].append({"id": subtype.id, "name": subtype.name})
 
     tags_by_item: dict[tuple[int, int, int | None], list[str]] = defaultdict(list)
-    for organizational_unit_id, subactivity_id, package_id, tagging_code in tagging_rows:
-        tags_by_item[(organizational_unit_id, subactivity_id, package_id)].append(
-            str(tagging_code)
-        )
+    subtags_by_item: dict[tuple[int, int, int | None], dict[str, list[int]]] = defaultdict(dict)
+    for organizational_unit_id, subactivity_id, package_id, tagging_code, row_id in tagging_rows:
+        key = (organizational_unit_id, subactivity_id, package_id)
+        tags_by_item[key].append(str(tagging_code))
+        subtags_by_item[key][str(tagging_code)] = links.get(row_id, [])
     return jsonify(
         {
             "year": year,
@@ -395,7 +461,12 @@ def get_admin_tagging():
             "limit": limit,
             "offset": offset,
             "tagging_types": [
-                {"code": str(code), "name": name} for code, name in tagging_type
+                {
+                    "code": str(code),
+                    "name": name,
+                    "subtypes": subtypes_by_type.get(str(code), []),
+                }
+                for code, name in tagging_type
             ],
             "items": [
                 {
@@ -408,6 +479,14 @@ def get_admin_tagging():
                     "skpd_name": item[6],
                     "paket_kelompok_id": item[7] if scope == "paket_kelompok" else None,
                     "paket_kelompok_name": item[8] if scope == "paket_kelompok" else None,
+                    "subtagging_ids": subtags_by_item.get(
+                        (
+                            item[0],
+                            item[3],
+                            item[7] if scope == "paket_kelompok" else None,
+                        ),
+                        {},
+                    ),
                     "tagging_codes": sorted(
                         tags_by_item.get(
                             (
@@ -501,8 +580,15 @@ def create_admin_tagging_type():
                     409,
                     "Nama jenis tagging sudah digunakan pada tahun tersebut.",
                 )
-            last_id = database_session.scalar(
-                text("SELECT seq FROM sqlite_sequence WHERE name='tagging_types'")
+            has_sequence_table = database_session.scalar(
+                text("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'")
+            )
+            last_id = (
+                database_session.scalar(
+                    text("SELECT seq FROM sqlite_sequence WHERE name='tagging_types'")
+                )
+                if has_sequence_table
+                else 0
             ) or 0
             last_code = database_session.scalar(
                 select(func.max(TaggingType.code))
@@ -600,11 +686,21 @@ def delete_admin_tagging_type(code: int):
             )
             if tagging_type is None:
                 raise APIError(404, "Jenis tagging tidak ditemukan.")
+            delete_links_for_taggings(
+                database_session,
+                select(SubactivityTagging.id).where(
+                    SubactivityTagging.tagging_type_id == tagging_type.id,
+                    SubactivityTagging.year_id == tagging_type.year_id,
+                ),
+            )
             database_session.execute(
                 delete(SubactivityTagging).where(
                     SubactivityTagging.tagging_type_id == tagging_type.id,
                     SubactivityTagging.year_id == tagging_type.year_id,
                 )
+            )
+            database_session.execute(
+                delete(TaggingSubtype).where(TaggingSubtype.tagging_type_id == tagging_type.id)
             )
             database_session.delete(tagging_type)
     return jsonify({"deleted": True, "code": code})
@@ -624,6 +720,19 @@ def update_admin_tagging():
     subactivity_id = body.get("sub_kegiatan_id")
     package_id = body.get("paket_kelompok_id")
     tagging_codes = body.get("tagging_codes")
+    subtagging_ids = body.get("subtagging_ids")
+    if subtagging_ids is not None and (
+        not isinstance(subtagging_ids, dict)
+        or any(
+            not isinstance(key, str)
+            or not key.isdecimal()
+            or not isinstance(value, list)
+            or len(value) > 100
+            or any(not isinstance(item, int) or isinstance(item, bool) for item in value)
+            for key, value in subtagging_ids.items()
+        )
+    ):
+        raise APIError(400, "Data sub tagging tidak valid.")
     if (
         not _valid_year(year)
         or scope not in {"sub_kegiatan", "paket_kelompok"}
@@ -680,37 +789,68 @@ def update_admin_tagging():
                 if available_codes != set(tagging_codes):
                     raise APIError(400, "Terdapat jenis tagging yang tidak tersedia.")
 
-            database_session.execute(
-                delete(SubactivityTagging).where(
-                    SubactivityTagging.year_id == year_id,
-                    SubactivityTagging.organizational_unit_id == organizational_unit_id,
-                    SubactivityTagging.subactivity_id == subactivity_id,
-                    (
-                        SubactivityTagging.package_group_id == package_id
-                        if scope == "paket_kelompok"
-                        else SubactivityTagging.package_group_id.is_(None)
-                    ),
-                )
+            row_filters = (
+                SubactivityTagging.year_id == year_id,
+                SubactivityTagging.organizational_unit_id == organizational_unit_id,
+                SubactivityTagging.subactivity_id == subactivity_id,
+                (
+                    SubactivityTagging.package_group_id == package_id
+                    if scope == "paket_kelompok"
+                    else SubactivityTagging.package_group_id.is_(None)
+                ),
             )
-            database_session.add_all(
-                [
-                    SubactivityTagging(
-                        year_id=year_id,
-                        organizational_unit_id=organizational_unit_id,
-                        subactivity_id=subactivity_id,
-                        tagging_type_id=database_session.scalar(
-                            select(TaggingType.id).where(
-                                TaggingType.code == tagging_code,
-                                TaggingType.year_id == year_id,
-                            )
-                        ),
-                        package_group_id=(
-                            package_id if scope == "paket_kelompok" else None
-                        ),
+            # Sub tagging lama dipertahankan untuk jenis tagging yang tetap dipilih, kecuali
+            # klien mengirim subtagging_ids untuk jenis tersebut.
+            previous_links: dict[int, list[int]] = {}
+            existing_rows = database_session.execute(
+                select(SubactivityTagging.id, SubactivityTagging.tagging_type_id).where(*row_filters)
+            ).all()
+            existing_links = links_for_taggings(database_session, [row[0] for row in existing_rows])
+            for row_id, type_id in existing_rows:
+                previous_links[type_id] = existing_links.get(row_id, [])
+            delete_links_for_taggings(
+                database_session, select(SubactivityTagging.id).where(*row_filters)
+            )
+            database_session.execute(delete(SubactivityTagging).where(*row_filters))
+            type_ids = {
+                code: database_session.scalar(
+                    select(TaggingType.id).where(
+                        TaggingType.code == code, TaggingType.year_id == year_id
                     )
-                    for tagging_code in tagging_codes
-                ]
-            )
+                )
+                for code in tagging_codes
+            }
+            new_rows = []
+            for tagging_code in tagging_codes:
+                row = SubactivityTagging(
+                    year_id=year_id,
+                    organizational_unit_id=organizational_unit_id,
+                    subactivity_id=subactivity_id,
+                    tagging_type_id=type_ids[tagging_code],
+                    package_group_id=package_id if scope == "paket_kelompok" else None,
+                )
+                database_session.add(row)
+                new_rows.append((tagging_code, row))
+            database_session.flush()
+            for tagging_code, row in new_rows:
+                if subtagging_ids is not None and str(tagging_code) in subtagging_ids:
+                    wanted = list(dict.fromkeys(subtagging_ids[str(tagging_code)]))
+                    valid = set(
+                        database_session.scalars(
+                            select(TaggingSubtype.id).where(
+                                TaggingSubtype.tagging_type_id == row.tagging_type_id,
+                                TaggingSubtype.id.in_(wanted),
+                            )
+                        ).all()
+                    ) if wanted else set()
+                    if valid != set(wanted):
+                        raise APIError(400, "Terdapat sub tagging yang tidak tersedia pada jenis tagging itu.")
+                else:
+                    wanted = previous_links.get(row.tagging_type_id, [])
+                for subtype_id in wanted:
+                    database_session.add(
+                        SubactivityTaggingSubtype(tagging_id=row.id, subtype_id=subtype_id)
+                    )
 
     return jsonify(
         {
@@ -721,5 +861,13 @@ def update_admin_tagging():
             "sub_kegiatan_id": subactivity_id,
             "paket_kelompok_id": package_id if scope == "paket_kelompok" else None,
             "tagging_codes": tagging_codes,
+            "subtagging_ids": {
+                str(code): sorted(
+                    subtagging_ids[str(code)]
+                    if subtagging_ids is not None and str(code) in subtagging_ids
+                    else []
+                )
+                for code in tagging_codes
+            } if subtagging_ids is not None else None,
         }
     )

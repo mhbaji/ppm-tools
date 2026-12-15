@@ -5,9 +5,13 @@ from typing import Any
 
 from openpyxl.cell import WriteOnlyCell
 from openpyxl import Workbook
-from sqlalchemy import and_, func, or_, select, tuple_
+from sqlalchemy import and_, exists, func, or_, select, tuple_
 
 from ..models import (
+    SubactivityTaggingSubtype,
+    TaggingSubtype,
+    Activity,
+    Program,
     BudgetDetail,
     PerformanceResult,
     TaggingType,
@@ -57,9 +61,27 @@ def _public_tagging_data(
     item_offset: int = 0,
     item_limit: int | None = None,
     sub_unit_codes: list[str] | None = None,
+    subtagging_filter: int | str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]], int]:
-    """Build page details while aggregating summary data across all matches."""
+    """Build page details while aggregating summary data across all matches.
+
+    ``subtagging_filter``: id sub tagging, atau "none" untuk baris tanpa sub tagging."""
     filters = [SubactivityTagging.year_id == year_id]
+    if subtagging_filter == "none":
+        filters.append(
+            ~exists(
+                select(1).where(SubactivityTaggingSubtype.tagging_id == SubactivityTagging.id)
+            )
+        )
+    elif subtagging_filter is not None:
+        filters.append(
+            exists(
+                select(1).where(
+                    SubactivityTaggingSubtype.tagging_id == SubactivityTagging.id,
+                    SubactivityTaggingSubtype.subtype_id == subtagging_filter,
+                )
+            )
+        )
     if tagging_code is not None:
         filters.append(TaggingType.code == tagging_code)
     if sub_unit_codes:
@@ -98,6 +120,9 @@ def _public_tagging_data(
             func.sum(func.coalesce(BudgetDetail.budget, 0)),
             func.min(BudgetDetail.department_id),
             func.min(BudgetDetail.program_id),
+            func.min(BudgetDetail.activity_id),
+            func.sum(func.coalesce(BudgetDetail.realization, 0)),
+            func.count(BudgetDetail.realization),
         )
         .select_from(SubactivityTagging)
         .join(OrganizationalUnit, OrganizationalUnit.id == SubactivityTagging.organizational_unit_id)
@@ -137,7 +162,8 @@ def _public_tagging_data(
         )
         .order_by(
             func.min(Department.name),
-            Subactivity.name,
+            OrganizationalUnit.code,
+            Subactivity.code,
             PackageGroup.name,
             TaggingType.name,
         )
@@ -187,6 +213,50 @@ def _public_tagging_data(
         if item_limit is None
         else rows[item_offset : item_offset + item_limit]
     )
+    # Realisasi e-Rekap (budget_details.realization) dipakai bila sub kegiatan tidak
+    # punya realisasi dari data kinerja (e-Monev).
+    rekap_by_pair = {
+        (row[1], row[4]): int(row[16] or 0)
+        for row in rows
+        if row[8] is None and (row[17] or 0) > 0
+    }
+
+    def pair_realization(pair: tuple[int, int], periods_: list[dict[str, Any]]) -> float:
+        values = realization_by_pair.get(pair)
+        if values:
+            return _latest_realization(values, periods_)
+        return float(rekap_by_pair.get(pair, 0))
+
+    item_links: dict[int, list[int]] = {}
+    subtype_names: dict[int, str] = {}
+    if item_rows:
+        from ..tagging_subtypes import links_for_taggings
+
+        item_links = links_for_taggings(session, [row[0] for row in item_rows])
+        wanted_ids = {subtype_id for ids in item_links.values() for subtype_id in ids}
+        if wanted_ids:
+            subtype_names = dict(
+                session.execute(
+                    select(TaggingSubtype.id, TaggingSubtype.name).where(TaggingSubtype.id.in_(wanted_ids))
+                ).all()
+            )
+
+    program_names = {
+        item_id: (code, name)
+        for item_id, code, name in session.execute(
+            select(Program.id, Program.code, Program.name).where(
+                Program.id.in_({row[14] for row in item_rows})
+            )
+        ).all()
+    } if item_rows else {}
+    activity_names = {
+        item_id: (code, name)
+        for item_id, code, name in session.execute(
+            select(Activity.id, Activity.code, Activity.name).where(
+                Activity.id.in_({row[15] for row in item_rows})
+            )
+        ).all()
+    } if item_rows else {}
     parent_keys = {
         (row[1], row[4])
         for row in item_rows
@@ -269,10 +339,7 @@ def _public_tagging_data(
         for (unit_id, activity_id, _), amount in package_budgets.items()
         if (unit_id, activity_id) not in activity_budgets
     )
-    realization_total = sum(
-        _latest_realization(realization_by_pair.get(pair, {}), periods)
-        for pair in subactivities
-    )
+    realization_total = sum(pair_realization(pair, periods) for pair in subactivities)
     total_apbd = int(
         session.scalar(
             select(func.sum(func.coalesce(BudgetDetail.budget, 0))).where(
@@ -286,6 +353,7 @@ def _public_tagging_data(
         "sub_unit_count": len(organizational_unit_ids),
         "department_count": len(department_ids),
         "program_count": len(program_ids),
+        "kegiatan_count": len({row[15] for row in rows}),
         "total_apbd": total_apbd,
         "share_percent": round(budget * 100 / total_apbd, 2) if total_apbd else None,
         "subactivity_count": len(subactivities),
@@ -319,7 +387,20 @@ def _public_tagging_data(
                 "tagging_name": row[11],
                 "budget": int(row[12] or 0),
                 "realization_by_period": realization,
-                "realization_total": _latest_realization(realization, periods),
+                "realization_total": pair_realization(pair, periods),
+                "realization_source": (
+                    "e-Monev" if realization else ("e-Rekap" if pair in rekap_by_pair else None)
+                ),
+                "subtaggings": [
+                    {"id": subtype_id, "name": subtype_names.get(subtype_id, "")}
+                    for subtype_id in item_links.get(row[0], [])
+                ],
+                "program_id": row[14],
+                "program_code": program_names.get(row[14], ("", ""))[0],
+                "program_name": program_names.get(row[14], ("", ""))[1],
+                "kegiatan_id": row[15],
+                "kegiatan_code": activity_names.get(row[15], ("", ""))[0],
+                "kegiatan_name": activity_names.get(row[15], ("", ""))[1],
                 "children": children_by_parent.get(pair, [])
                 if row[8] is None
                 else [],

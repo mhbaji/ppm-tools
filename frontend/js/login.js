@@ -38,6 +38,9 @@ form.addEventListener("submit", async (event) => {
 });
 
 async function initializeLogin() {
+  if (new URLSearchParams(window.location.search).get("expired")) {
+    showStatus("Sesi admin berakhir karena tidak aktif. Silakan login kembali.", true);
+  }
   try {
     const result = await fetchJson("/api/auth/session");
     csrfToken = result.csrf_token;

@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="/css/admin.css">
     <script src="/js/export-dialog.js" defer></script>
     <script src="/js/excel-export.js" defer></script>
-    <script src="/js/admin-uploads.js" defer></script>
     <script src="/js/common.js" defer></script>
+    <script src="/js/admin-uploads.js" defer></script>
     <script src="/js/subactivity-tagging.js" defer></script>
   </head>
   <body class="admin-page">
@@ -50,9 +50,16 @@
           <button id="tagging-import-submit" class="button button-primary" type="submit">Upload</button>
         </form>
         <p id="tagging-import-status" class="form-status" role="status" aria-live="polite"></p>
+        <p class="helper-text tagging-template-links">
+          Template Excel:
+          <a id="tagging-template-empty" class="button button-secondary" href="#" aria-disabled="true">Unduh template kosong</a>
+          <a id="tagging-template-filled" class="button button-secondary" href="#" aria-disabled="true">Unduh template berisi tagging saat ini</a>
+          (pilih tahun dan jenis tagging lebih dulu; memuat petunjuk, daftar sub tagging, dan daftar sub kegiatan).
+        </p>
         <p class="helper-text">
           Kolom yang dikenali: Perangkat Daerah (nama sub unit), Kode (kode sub kegiatan), Sub Kegiatan (nama sub kegiatan); atau Kode/Nama Sub Unit dan Kode/Nama Sub Kegiatan. Baris header dicari otomatis.
           NAMA PAKET/KELOMPOK diisi jika tagging sampai tingkat paket.
+          SUB TAGGING (opsional): satu atau beberapa nama sub tagging dipisah titik koma; harus sudah terdaftar di menu Tahapan dan Jenis Tagging.
           Impor menambah penandaan yang belum ada dan dapat mengubah penandaan
           sub kegiatan menjadi penandaan paket; data duplikat tidak diubah.
         </p>

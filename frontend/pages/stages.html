@@ -138,6 +138,49 @@
           </table>
         </div>
       </section>
+
+      <section class="panel tagging-type-panel" aria-labelledby="subtype-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="subtype-title">Sub Tagging</h2>
+            <p class="helper-text">Pembagi di dalam satu jenis tagging, misalnya strategi pada tagging Kemiskinan. Satu sub kegiatan boleh masuk beberapa sub tagging; anggarannya penuh di tiap sub tagging dan dihitung sekali pada total jenis tagging.</p>
+          </div>
+        </div>
+        <form id="subtype-form" class="tagging-type-form">
+          <div>
+            <label class="field-label" for="subtype-type">Jenis tagging</label>
+            <select id="subtype-type" class="select-control" required></select>
+          </div>
+          <div>
+            <label class="field-label" for="subtype-name">Nama sub tagging</label>
+            <input id="subtype-name" class="text-control" type="text" maxlength="200" required>
+          </div>
+          <div>
+            <label class="field-label" for="subtype-order">Urutan</label>
+            <input id="subtype-order" class="text-control" type="number" min="0" max="9999" step="1" value="0">
+          </div>
+          <div class="tagging-type-form-actions">
+            <button id="subtype-submit" class="button button-primary" type="submit">Tambah sub tagging</button>
+            <button id="subtype-cancel" class="button button-secondary" type="button" hidden>Batal edit</button>
+          </div>
+        </form>
+        <p id="subtype-status" class="form-status" role="status" aria-live="polite"></p>
+        <div class="tagging-type-table-wrap">
+          <table class="tagging-type-table">
+            <thead>
+              <tr>
+                <th scope="col">Nama sub tagging</th>
+                <th scope="col">Urutan</th>
+                <th scope="col">Dipakai</th>
+                <th class="tagging-type-action-column" scope="col">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="subtype-table-body">
+              <tr><td class="tagging-type-empty" colspan="4">Pilih jenis tagging.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </body>
 </html>

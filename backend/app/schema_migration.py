@@ -1078,6 +1078,55 @@ def migrate_v10(connection: sqlite3.Connection) -> None:
             connection.execute(f"ALTER TABLE performance_results ADD COLUMN {name} {ddl}")
 
 
+def migrate_v11(connection: sqlite3.Connection) -> None:
+    """Hierarki master (kolom induk), realisasi e-Rekap di `budget_details`.
+
+    Tabel baru `tagging_subtypes` dan `subactivity_tagging_subtypes` dibuat oleh
+    `create_all` sebelum migrasi ini. Kolom induk diisi dari awalan kode
+    (urusan ⊂ bidang ⊂ program ⊂ kegiatan ⊂ sub kegiatan) pada tahun yang sama;
+    induk yang tidak ditemukan dibiarkan NULL.
+    """
+    additions = (
+        ("affair_fields", "affair_id", "INTEGER REFERENCES affairs(id)"),
+        ("programs", "affair_field_id", "INTEGER REFERENCES affair_fields(id)"),
+        ("activities", "program_id", "INTEGER REFERENCES programs(id)"),
+        ("subactivities", "activity_id", "INTEGER REFERENCES activities(id)"),
+        ("budget_details", "realization", "INTEGER"),
+        ("budget_details", "remark", "TEXT"),
+    )
+    for table, column, ddl in additions:
+        if _has_table(connection, table) and column not in _table_columns(connection, table):
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+    for table, column, _ddl in additions[:4]:
+        if _has_table(connection, table):
+            connection.execute(
+                f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})"
+            )
+    # (tabel anak, kolom induk, tabel induk, jumlah segmen kode induk)
+    for child, column, parent, segments in (
+        ("affair_fields", "affair_id", "affairs", 1),
+        ("programs", "affair_field_id", "affair_fields", 2),
+        ("activities", "program_id", "programs", 3),
+        ("subactivities", "activity_id", "activities", 5),
+    ):
+        if not (_has_table(connection, child) and _has_table(connection, parent)):
+            continue
+        parents = {
+            (year_id, code): item_id
+            for item_id, year_id, code in connection.execute(
+                f"SELECT id, year_id, code FROM {parent}"
+            )
+        }
+        updates = []
+        for item_id, year_id, code in connection.execute(
+            f"SELECT id, year_id, code FROM {child} WHERE {column} IS NULL"
+        ).fetchall():
+            parent_id = parents.get((year_id, ".".join(str(code).split(".")[:segments])))
+            if parent_id is not None:
+                updates.append((parent_id, item_id))
+        connection.executemany(f"UPDATE {child} SET {column} = ? WHERE id = ?", updates)
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
     (6, migrate_v6),
@@ -1085,6 +1134,7 @@ MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (8, migrate_v8),
     (9, migrate_v9),
     (10, migrate_v10),
+    (11, migrate_v11),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

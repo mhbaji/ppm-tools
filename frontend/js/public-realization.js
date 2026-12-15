@@ -167,6 +167,7 @@ async function loadRows() {
       : "";
     elements.previous.disabled = state.page === 0;
     elements.next.disabled = (state.page + 1) * state.pageSize >= result.total;
+    pager.set(state.page, pages);
     elements.excel.disabled = result.total === 0;
     elements.pdf.disabled = result.total === 0;
     elements.status.textContent = result.total
@@ -377,6 +378,14 @@ elements.pageSize.addEventListener("change", () => {
   state.pageSize = Number(elements.pageSize.value);
   state.page = 0;
   void loadRows();
+});
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.page = page;
+    void loadRows();
+  },
 });
 elements.previous.addEventListener("click", () => {
   if (state.page > 0) {

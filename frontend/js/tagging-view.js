@@ -32,6 +32,7 @@ const state = {
   year: null,
   stageId: null,
   typeCode: "",
+  subtaggingId: "",
   search: "",
   pageSize: 10,
   offset: 0,
@@ -101,6 +102,7 @@ function renderSummary(summary, periods) {
   };
   addCard(countRow, "Jumlah Perangkat Daerah", summary.department_count ?? 0);
   addCard(countRow, "Jumlah Program", summary.program_count ?? 0);
+  addCard(countRow, "Jumlah Kegiatan", summary.kegiatan_count ?? 0);
   addCard(countRow, "Jumlah Sub Kegiatan", summary.subactivity_count);
   addCard(totalsRow, "Anggaran", formatCurrency(summary.budget));
   addCard(
@@ -121,7 +123,82 @@ function renderSummary(summary, periods) {
     );
   }
   fragment.append(countRow, totalsRow, periodRow);
+  const subtypePanel = buildSubtypePanel(summary.by_subtagging);
+  if (subtypePanel) fragment.append(subtypePanel);
   elements.summary.replaceChildren(fragment);
+}
+
+// Panel anggaran per sub tagging: anggaran penuh tiap sub tagging; total jenis tagging tanpa duplikat.
+function buildSubtypePanel(data) {
+  if (!data || !data.has_subtypes) return null;
+  const panel = document.createElement("section");
+  panel.className = "tagging-subtypes";
+  const heading = document.createElement("h3");
+  heading.textContent = "Anggaran per sub tagging";
+  panel.append(heading);
+  const total = data.total || { budget: 0, subactivity_count: 0 };
+  const note = document.createElement("p");
+  note.className = "helper-text";
+  note.textContent = data.overlap_count > 0
+    ? `${formatNumber(data.overlap_count)} sub kegiatan masuk lebih dari satu sub tagging dan dihitung penuh di tiap sub tagging, `
+      + "sehingga jumlah baris dapat melebihi total jenis tagging (yang menghitung tiap sub kegiatan sekali)."
+    : "Tiap sub tagging menampilkan anggaran penuh sub kegiatan di dalamnya.";
+  panel.append(note);
+  const wrap = document.createElement("div");
+  wrap.className = "tagging-subtypes-table-wrap";
+  const table = document.createElement("table");
+  table.className = "tagging-subtypes-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const label of ["Sub tagging", "Sub kegiatan", "Anggaran", "% dari total jenis tagging", "Realisasi (e-Rekap)", ""]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    if (label && label !== "Sub tagging") th.classList.add("numeric-cell");
+    headRow.append(th);
+  }
+  head.append(headRow);
+  const body = document.createElement("tbody");
+  const share = (budget) => (total.budget ? `${formatNumber((budget / total.budget) * 100)}%` : "—");
+  for (const item of data.items) {
+    if (item.id === null && item.subactivity_count === 0) continue;
+    const row = document.createElement("tr");
+    const key = item.id === null ? "none" : String(item.id);
+    const active = state.subtaggingId === key;
+    row.classList.toggle("is-active", active);
+    row.append(makeCell(item.name));
+    row.append(makeCell(formatNumber(item.subactivity_count), true));
+    row.append(makeCell(formatCurrency(item.budget), true));
+    row.append(makeCell(share(item.budget), true));
+    row.append(makeCell(item.realization_rekap === null ? "—" : formatCurrency(item.realization_rekap), true));
+    const action = document.createElement("td");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-secondary";
+    button.textContent = active ? "Tampilkan semua" : "Lihat daftar";
+    button.setAttribute("aria-pressed", String(active));
+    button.addEventListener("click", () => {
+      state.subtaggingId = active ? "" : key;
+      state.offset = 0;
+      void loadTagging();
+    });
+    action.append(button);
+    row.append(action);
+    body.append(row);
+  }
+  const foot = document.createElement("tr");
+  foot.className = "tagging-subtypes-total";
+  foot.append(makeCell("Total jenis tagging (tanpa duplikat)"));
+  foot.append(makeCell(formatNumber(total.subactivity_count), true));
+  foot.append(makeCell(formatCurrency(total.budget), true));
+  foot.append(makeCell("100%", true));
+  foot.append(makeCell(total.realization_rekap === null ? "—" : formatCurrency(total.realization_rekap), true));
+  foot.append(document.createElement("td"));
+  body.append(foot);
+  table.append(head, body);
+  wrap.append(table);
+  panel.append(wrap);
+  return panel;
 }
 
 function periodForQuarter(quarter) {
@@ -133,19 +210,119 @@ function periodForQuarter(quarter) {
   });
 }
 
+function expandableNodes() {
+  const nodes = [];
+  walkTree(state.items, (node) => {
+    if (node.children.length > 0) nodes.push(node);
+  });
+  return nodes;
+}
+
 function updateToggleAll() {
-  const units = state.items;
-  const activities = units.flatMap((unit) => unit.children);
-  const allExpanded = units.length > 0
-    && units.every((unit) => state.expandedRows.has(unit.id))
-    && activities
-      .filter((activity) => activity.children.length > 0)
-      .every((activity) => state.expandedRows.has(activity.id));
-  elements.toggleAll.hidden = units.length === 0;
-  elements.toggleAll.disabled = units.length === 0;
+  const expandable = expandableNodes();
+  const allExpanded = expandable.length > 0
+    && expandable.every((node) => state.expandedRows.has(node.id));
+  elements.toggleAll.hidden = state.items.length === 0;
+  elements.toggleAll.disabled = state.items.length === 0;
   elements.toggleAll.textContent = allExpanded
     ? "Tutup semua rincian"
     : "Buka semua rincian";
+}
+
+const LEVELS = ["sub_unit", "program", "kegiatan", "sub_kegiatan", "paket"];
+const levelIndex = Object.fromEntries(LEVELS.map((name, index) => [name, index]));
+const codeCollator = new Intl.Collator("id", { numeric: true });
+
+function treeNode(level, id, code, name, extra = {}) {
+  return {
+    id, code: code || "", name, level, children: [], map: new Map(),
+    budget: 0, realization_total: 0, realization_by_period: {}, ...extra,
+  };
+}
+
+function childNode(parent, key, create) {
+  if (!parent.map.has(key)) parent.map.set(key, create());
+  return parent.map.get(key);
+}
+
+function addPeriods(target, source) {
+  for (const [name, value] of Object.entries(source || {})) {
+    target[name] = (target[name] || 0) + Number(value || 0);
+  }
+}
+
+// Susun item datar menjadi pohon: Sub Unit → Program → Kegiatan → Sub Kegiatan → Paket.
+function buildTree(items) {
+  const roots = { map: new Map() };
+  for (const item of items) {
+    const unit = childNode(roots, String(item.sub_unit_id), () => treeNode(
+      "sub_unit", `sub_unit:${item.sub_unit_id}`, item.sub_unit_code,
+      item.sub_unit_name || item.opd_name, { sub_unit_id: item.sub_unit_id },
+    ));
+    const program = childNode(unit, String(item.program_id), () => treeNode(
+      "program", `program:${item.sub_unit_id}:${item.program_id}`,
+      item.program_code, item.program_name || "Program tidak diketahui",
+    ));
+    const kegiatan = childNode(program, String(item.kegiatan_id), () => treeNode(
+      "kegiatan", `kegiatan:${item.sub_unit_id}:${item.kegiatan_id}`,
+      item.kegiatan_code, item.kegiatan_name || "Kegiatan tidak diketahui",
+    ));
+    const activityKey = `${item.sub_unit_id}:${item.sub_kegiatan_id}`;
+    const activity = childNode(kegiatan, activityKey, () => treeNode(
+      "sub_kegiatan", `sub_kegiatan:${activityKey}`, item.sub_kegiatan_code,
+      item.sub_kegiatan_name, {
+        parentBudget: null,
+        subtaggings: item.subtaggings || [],
+        realization_total: Number(item.realization_total || 0),
+        realization_by_period: item.realization_by_period || {},
+      },
+    ));
+    const isParentRow = item.paket_kelompok_id === null || item.paket_kelompok_id === undefined;
+    if (isParentRow) {
+      activity.parentBudget = Number(item.budget || 0);
+      for (const child of item.children || []) {
+        activity.map.set(String(child.paket_kelompok_id), treeNode(
+          "paket", child.id, "", child.paket_kelompok_name,
+          { budget: Number(child.budget || 0), realization_total: null },
+        ));
+      }
+    } else {
+      activity.map.set(String(item.paket_kelompok_id), treeNode(
+        "paket", `package:${activityKey}:${item.paket_kelompok_id}`, "",
+        item.paket_kelompok_name, { budget: Number(item.budget || 0), realization_total: null },
+      ));
+    }
+  }
+
+  function finish(node) {
+    node.children = Array.from(node.map.values());
+    delete node.map;
+    if (node.level !== "paket" && node.level !== "sub_kegiatan") {
+      node.children.sort((a, b) => codeCollator.compare(a.code, b.code));
+    }
+    if (node.level === "sub_kegiatan") {
+      node.children.forEach(finish);
+      node.budget = node.parentBudget
+        ?? node.children.reduce((total, child) => total + child.budget, 0);
+      delete node.parentBudget;
+      return node;
+    }
+    for (const child of node.children) {
+      finish(child);
+      node.budget += child.budget;
+      node.realization_total += Number(child.realization_total || 0);
+      addPeriods(node.realization_by_period, child.realization_by_period);
+    }
+    return node;
+  }
+  return Array.from(roots.map.values()).map(finish);
+}
+
+function walkTree(nodes, visit) {
+  for (const node of nodes) {
+    visit(node);
+    walkTree(node.children, visit);
+  }
 }
 
 function renderItems(items, resetExpanded = true) {
@@ -159,90 +336,9 @@ function renderItems(items, resetExpanded = true) {
     fragment.append(row);
   }
 
-  const bySubUnit = new Map();
-  for (const item of items) {
-    const unitKey = String(item.sub_unit_id);
-    if (!bySubUnit.has(unitKey)) {
-      bySubUnit.set(unitKey, {
-        id: `sub_unit:${unitKey}`,
-        code: item.sub_unit_code,
-        name: item.sub_unit_name || item.opd_name,
-        sub_unit_id: item.sub_unit_id,
-        level: "sub_unit",
-        children: [],
-        budget: 0,
-        realization_total: 0,
-        realization_by_period: {},
-        activities: new Map(),
-      });
-    }
-    const unit = bySubUnit.get(unitKey);
-    const activityKey = `${item.sub_unit_id}:${item.sub_kegiatan_id}`;
-    if (!unit.activities.has(activityKey)) {
-      unit.activities.set(activityKey, {
-        id: `sub_kegiatan:${activityKey}`,
-        code: item.sub_kegiatan_code,
-        name: item.sub_kegiatan_name,
-        level: "sub_kegiatan",
-        children: [],
-        packages: new Map(),
-        budget: 0,
-        parentBudget: null,
-        realization_total: Number(item.realization_total || 0),
-        realization_by_period: item.realization_by_period || {},
-      });
-    }
-    const activity = unit.activities.get(activityKey);
-    if (item.paket_kelompok_id === null || item.paket_kelompok_id === undefined) {
-      activity.parentBudget = Number(item.budget || 0);
-      for (const child of item.children || []) {
-        activity.packages.set(String(child.paket_kelompok_id), {
-          id: child.id,
-          code: "",
-          name: child.paket_kelompok_name,
-          level: "paket",
-          children: [],
-          budget: Number(child.budget || 0),
-          realization_total: null,
-          realization_by_period: {},
-        });
-      }
-    } else {
-      activity.packages.set(String(item.paket_kelompok_id), {
-        id: `package:${activityKey}:${item.paket_kelompok_id}`,
-        code: "",
-        name: item.paket_kelompok_name,
-        level: "paket",
-        children: [],
-        budget: Number(item.budget || 0),
-        realization_total: null,
-        realization_by_period: {},
-      });
-    }
-  }
-
-  state.items = Array.from(bySubUnit.values());
-  for (const unit of state.items) {
-    unit.children = Array.from(unit.activities.values());
-    delete unit.activities;
-    for (const activity of unit.children) {
-      activity.children = Array.from(activity.packages.values());
-      activity.budget = activity.parentBudget
-        ?? activity.children.reduce((total, child) => total + child.budget, 0);
-      delete activity.packages;
-      delete activity.parentBudget;
-      unit.budget += activity.budget;
-      unit.realization_total += activity.realization_total;
-      for (const [periodName, value] of Object.entries(activity.realization_by_period)) {
-        unit.realization_by_period[periodName] =
-          (unit.realization_by_period[periodName] || 0) + Number(value || 0);
-      }
-    }
-  }
-
-  const levelIndex = { sub_unit: 0, sub_kegiatan: 1, paket: 2 };
+  state.items = buildTree(items);
   const filterLevel = elements.levelFilter.value || "sub_unit";
-  const maxLevel = levelIndex[filterLevel] ?? 2;
+  const maxLevel = levelIndex[filterLevel] ?? LEVELS.length - 1;
 
   function appendItem(item, container = fragment, isChild = false) {
     const row = document.createElement("tr");
@@ -286,6 +382,12 @@ function renderItems(items, resetExpanded = true) {
     const text = document.createElement("span");
     text.textContent = item.name || "—";
     details.append(text);
+    for (const subtagging of item.subtaggings || []) {
+      const badge = document.createElement("span");
+      badge.className = "subtagging-badge";
+      badge.textContent = subtagging.name;
+      details.append(badge);
+    }
     hierarchy.append(details);
     row.append(hierarchy);
     row.append(makeCell(formatCurrency(item.budget), true));
@@ -315,7 +417,7 @@ function renderItems(items, resetExpanded = true) {
     renderItems(state.rawItems, false);
   }
 
-  for (const item of bySubUnit.values()) {
+  for (const item of state.items) {
     appendItem(item);
   }
   elements.rows.replaceChildren(fragment);
@@ -328,6 +430,7 @@ function filters(includeExportSubunits = false) {
     tahapan_id: String(state.stageId),
   });
   if (state.typeCode) parameters.set("tagging_code", state.typeCode);
+  if (state.typeCode && state.subtaggingId) parameters.set("subtagging_id", state.subtaggingId);
   if (state.search) parameters.set("q", state.search);
   if (includeExportSubunits) {
     for (const option of elements.exportSubunits.selectedOptions) {
@@ -369,6 +472,7 @@ async function loadTagging() {
       : "";
     elements.previous.disabled = state.offset === 0;
     elements.next.disabled = state.offset + state.pageSize >= state.total;
+    pager.set(Math.floor(state.offset / state.pageSize), pageCount);
     elements.excel.disabled = result.total === 0;
     elements.pdf.disabled = result.total === 0;
     setStatus(
@@ -419,9 +523,12 @@ async function exportExcel() {
     const headers = [
       "No",
       "Perangkat Daerah",
+      "Program",
+      "Kegiatan",
       "Kode Sub Kegiatan",
       "Sub Kegiatan",
       "Paket/Kelompok",
+      "Sub Tagging",
       "Anggaran",
       "Realisasi Total",
       ...state.periods.map((period) => period.label),
@@ -429,9 +536,12 @@ async function exportExcel() {
     const detailRows = items.map((item, index) => [
       index + 1,
       item.perangkat_daerah_name,
+      [item.program_code, item.program_name].filter(Boolean).join(" "),
+      [item.kegiatan_code, item.kegiatan_name].filter(Boolean).join(" "),
       item.sub_kegiatan_code,
       item.sub_kegiatan_name,
       item.paket_kelompok_name,
+      (item.subtaggings || []).map((entry) => entry.name).join("; "),
       item.budget,
       item.realization_total,
       ...state.periods.map(
@@ -445,6 +555,9 @@ async function exportExcel() {
       ["Jumlah Sub Kegiatan", summaryResult.summary.subactivity_count],
       ["Jumlah Sub Unit", summaryResult.summary.sub_unit_count],
       ["Jumlah paket pekerjaan", summaryResult.summary.package_count],
+      ...((summaryResult.summary.by_subtagging?.items || [])
+        .filter((entry) => entry.id !== null || entry.subactivity_count > 0)
+        .map((entry) => [`Sub tagging: ${entry.name}`, entry.budget])),
       ["Anggaran", summaryResult.summary.budget],
       ["Porsi dari total APBD (%)", summaryResult.summary.share_percent],
       ["Realisasi total", summaryResult.summary.realization_total],
@@ -510,7 +623,7 @@ async function exportPdf() {
           : "—";
         return `<td>${escapeHtml(value)}</td>`;
       }).join("");
-      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.perangkat_daerah_name || item.sub_unit_name)}</td><td>${escapeHtml(item.sub_kegiatan_code)} — ${escapeHtml(item.sub_kegiatan_name)}</td><td>${escapeHtml(item.paket_kelompok_name || "—")}</td><td>${escapeHtml(formatCurrency(item.budget))}</td><td>${escapeHtml(formatCurrency(item.realization_total))}</td>${quarters}</tr>`;
+      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.perangkat_daerah_name || item.sub_unit_name)}</td><td>${escapeHtml(item.program_code || "")} ${escapeHtml(item.program_name || "")}</td><td>${escapeHtml(item.kegiatan_code || "")} ${escapeHtml(item.kegiatan_name || "")}</td><td>${escapeHtml(item.sub_kegiatan_code)} — ${escapeHtml(item.sub_kegiatan_name)}</td><td>${escapeHtml(item.paket_kelompok_name || "—")}</td><td>${escapeHtml((item.subtaggings || []).map((entry) => entry.name).join("; ") || "—")}</td><td>${escapeHtml(formatCurrency(item.budget))}</td><td>${escapeHtml(formatCurrency(item.realization_total))}</td>${quarters}</tr>`;
     }).join("");
     const summaryRows = [
       ["Jumlah Perangkat Daerah", filteredSummary.summary.department_count],
@@ -541,7 +654,7 @@ async function exportPdf() {
     const title = `${exportTitle} '${selectedType}' - '${state.year}'`;
     printWindow.document.open();
     printWindow.document.write(
-      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${items.length} data</p><table><thead><tr><th>No</th><th>Perangkat Daerah</th><th>Sub Kegiatan</th><th>Paket/Kelompok</th><th>Anggaran</th><th>Realisasi Total</th><th>Triwulan I</th><th>Triwulan II</th><th>Triwulan III</th><th>Triwulan IV</th></tr></thead><tbody>${rows}</tbody></table></body></html>`,
+      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${items.length} data</p><table><thead><tr><th>No</th><th>Perangkat Daerah</th><th>Program</th><th>Kegiatan</th><th>Sub Kegiatan</th><th>Paket/Kelompok</th><th>Sub Tagging</th><th>Anggaran</th><th>Realisasi Total</th><th>Triwulan I</th><th>Triwulan II</th><th>Triwulan III</th><th>Triwulan IV</th></tr></thead><tbody>${rows}</tbody></table></body></html>`,
     );
     printWindow.document.close();
     printWindow.focus();
@@ -567,20 +680,12 @@ elements.clearSearch.addEventListener("click", () => {
   void loadTagging();
 });
 elements.toggleAll.addEventListener("click", () => {
-  const activities = state.items.flatMap((unit) => unit.children);
-  const allExpanded = state.items.length > 0
-    && state.items.every((unit) => state.expandedRows.has(unit.id))
-    && activities
-      .filter((activity) => activity.children.length > 0)
-      .every((activity) => state.expandedRows.has(activity.id));
+  const expandable = expandableNodes();
+  const allExpanded = expandable.length > 0
+    && expandable.every((node) => state.expandedRows.has(node.id));
   state.expandedRows.clear();
   if (!allExpanded) {
-    for (const unit of state.items) {
-      state.expandedRows.add(unit.id);
-      for (const activity of unit.children) {
-        if (activity.children.length > 0) state.expandedRows.add(activity.id);
-      }
-    }
+    for (const node of expandable) state.expandedRows.add(node.id);
     elements.levelFilter.value = "paket";
   } else {
     elements.levelFilter.value = "sub_unit";
@@ -589,18 +694,21 @@ elements.toggleAll.addEventListener("click", () => {
 });
 elements.levelFilter.addEventListener("change", () => {
   state.expandedRows.clear();
-  const maxLevel = { sub_unit: 0, sub_kegiatan: 1, paket: 2 }[elements.levelFilter.value];
-  if (maxLevel >= 1) {
-    for (const unit of state.items) state.expandedRows.add(unit.id);
-  }
-  if (maxLevel >= 2) {
-    for (const unit of state.items) {
-      for (const activity of unit.children) {
-        if (activity.children.length > 0) state.expandedRows.add(activity.id);
-      }
+  const maxLevel = levelIndex[elements.levelFilter.value] ?? 0;
+  walkTree(state.items, (node) => {
+    if (node.children.length > 0 && levelIndex[node.level] < maxLevel) {
+      state.expandedRows.add(node.id);
     }
-  }
+  });
   renderItems(state.rawItems, false);
+});
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.offset = page * state.pageSize;
+    void loadTagging();
+  },
 });
 elements.previous.addEventListener("click", () => {
   if (state.offset > 0) {
@@ -651,6 +759,7 @@ function setSubUnits(subUnits) {
 function setContext({ year, stageId, typeCode = "" }) {
   state.year = year;
   state.stageId = stageId;
+  if (state.typeCode !== typeCode) state.subtaggingId = "";
   state.typeCode = typeCode;
   state.offset = 0;
 }

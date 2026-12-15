@@ -59,3 +59,11 @@
 - Tiga sub-baris di bawah tiap baris pekerjaan (kolom Ket) dibaca: teks selain "-" disimpan sebagai `note`; tautan `http(s)` disimpan sebagai `evidence_url`.
 - `GET /api/admin/realisasi` (admin saja) kini juga mengembalikan `target_period`, `reported_budget`, `note`, `evidence_url`. `GET /api/realisasi` (publik) tidak berubah.
 - `GET /api/admin/realisasi/strategic?year=&period_id=[&q=]` mengembalikan per perangkat daerah: ringkasan laporan, indikator Tujuan/Sasaran (target tahun, target dan capaian triwulan), catatan, dan penandatangan.
+
+## Sesi admin
+- `GET /api/auth/session` mengirim `idle_seconds` dan `expires_in` (detik; null bila belum login). `POST /api/auth/keepalive` memperpanjang sesi (admin_required). `admin_required` memutus sesi yang idle lebih dari `APBD_ADMIN_IDLE_MINUTES` atau lebih tua dari `APBD_ADMIN_SESSION_HOURS` dengan 401 `expired: true`. Tombol Keluar dan penjaga idle ada di `frontend/js/common.js` (satu-satunya tempat `/api/auth/logout` dipanggil).
+
+## Sub tagging
+- Admin: `GET/POST /api/admin/tagging-types/<code>/subtypes`, `PATCH/DELETE /api/admin/tagging-subtypes/<id>` (nama ganda atau masih dipakai → 409). `PUT /api/admin/tagging-sub-kegiatan` menerima `subtagging_ids` ({kode: [id]}); bila dihilangkan tautan lama dipertahankan, `[]` menghapus. Impor memakai kolom opsional `SUB TAGGING` (nama dipisah titik koma; nama tak dikenal → 400 tanpa perubahan).
+- Template Excel: `GET /api/admin/tagging-sub-kegiatan/template?year=&tagging_code=&scope=&isi=1` (sheet Tagging, Petunjuk, Referensi; `isi=1` mengisi baris yang sudah ada).
+- Publik: `/api/tagging-types` memuat `subtypes`; `/api/tagging` menerima `subtagging_id` (id atau `none`) dan, bila `tagging_code` diisi, mengirim `summary.by_subtagging` (anggaran penuh per sub tagging, total jenis tagging tanpa duplikat sub kegiatan, `overlap_count`).

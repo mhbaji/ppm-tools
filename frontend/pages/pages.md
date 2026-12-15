@@ -192,3 +192,8 @@
 - [x] Audit 12 halaman admin di 1280 dan 375 px: tanpa overflow horizontal, tanpa galat JS. Tiap halaman sudah memuat form dan daftar pada halaman yang sama (Sub Kegiatan: unggah + riwayat + data; Tagging: unggah + daftar; Tahapan/Jenis tagging, Perangkat Daerah, Referensi: form di atas tabel).
 - [x] Lebar kolom: kelas `col-fit` (selebar isi, tidak membungkus) dan `col-name` (mengambil sisa ruang) dipasang di tabel unggahan file, riwayat impor, Dashboard admin, Realisasi, Tahapan, Katalog, Perangkat Daerah. Sebelumnya kolom dibagi sama rata (mis. kolom Tipe MIME sempit memanjang ke bawah). Kolom Tipe file kini berlabel (Excel/PDF/Word) dengan tipe lengkap di tooltip.
 - [x] Sidebar admin di HP (<= 620 px) terlipat menjadi tombol **Menu admin** (kotak centang CSS, tanpa JS, dapat dioperasikan keyboard); tinggi header turun dari ~540 px menjadi ~120 px.
+
+## Sub tagging (admin dan publik)
+- [x] Tahapan dan Jenis Tagging: panel **Sub Tagging** per jenis tagging (tambah, ubah, hapus).
+- [x] Tagging Sub Kegiatan (admin): tiap jenis tagging yang dicentang menampilkan pilihan sub tagging (boleh lebih dari satu); tombol **Unduh template** (kosong atau terisi) di bagian impor.
+- [x] Halaman Tagging: panel "Anggaran per sub tagging" (tombol Lihat daftar menyaring), lencana sub tagging di daftar, kolom Sub Tagging di Excel/PDF.

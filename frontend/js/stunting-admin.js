@@ -68,11 +68,17 @@ function showSection(name) {
 
 async function postForm(url, body) {
   body.append("_", "");
-  const response = await fetch(url, {
-    method: "POST",
-    body,
-    headers: { Accept: "application/json", "X-CSRF-Token": state.csrfToken },
-  });
+  const endBusy = window.PPM.beginBusy();
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      body,
+      headers: { Accept: "application/json", "X-CSRF-Token": state.csrfToken },
+    });
+  } finally {
+    endBusy();
+  }
   if (response.status === 401) {
     window.location.replace("/login");
     return { response, data: {} };
@@ -663,6 +669,7 @@ function createFileList(prefix, role, emptyText) {
       node("page").textContent = `Halaman ${page} dari ${pages} (${list.total} file)`;
       node("prev").disabled = list.offset === 0;
       node("next").disabled = list.offset + FILE_PAGE_SIZE >= list.total;
+      pager.set(page - 1, pages);
     } catch (error) {
       setStatus(error.message, "error");
     }
@@ -673,6 +680,11 @@ function createFileList(prefix, role, emptyText) {
   node("search").addEventListener("input", () => {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => { list.offset = 0; void list.load(); }, 300);
+  });
+  const pager = window.PPM.attachPager({
+    previous: node("prev"),
+    next: node("next"),
+    goTo: (page) => { list.offset = page * FILE_PAGE_SIZE; void list.load(); },
   });
   node("prev").addEventListener("click", () => { list.offset = Math.max(0, list.offset - FILE_PAGE_SIZE); void list.load(); });
   node("next").addEventListener("click", () => { list.offset += FILE_PAGE_SIZE; void list.load(); });
@@ -835,14 +847,6 @@ for (const id of ["#upload-source", "#upload-year", "#upload-period", "#upload-d
 $("#document-form").addEventListener("submit", (event) => {
   event.preventDefault();
   void sendDocument(event.currentTarget);
-});
-$("#logout-button").addEventListener("click", async () => {
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    setStatus(error.message, "error");
-  }
 });
 
 void initialize();

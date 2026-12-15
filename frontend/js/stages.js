@@ -2,7 +2,6 @@
 
 const elements = {
   identity: document.querySelector("#admin-identity"),
-  logout: document.querySelector("#logout-button"),
   status: document.querySelector("#tahapan-status"),
   yearForm: document.querySelector("#year-form"),
   yearInput: document.querySelector("#year-input"),
@@ -284,13 +283,5 @@ elements.periodForm.addEventListener("submit", (event) => void savePeriod(event)
 elements.yearCancel.addEventListener("click", resetYearForm);
 elements.stageCancel.addEventListener("click", resetStageForm);
 elements.periodCancel.addEventListener("click", resetPeriodForm);
-elements.logout.addEventListener("click", async () => {
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    setStatus(error.message, true);
-  }
-});
 
 void initialize();

@@ -93,10 +93,15 @@
 /api/admin/tagging-sub-kegiatan GET admin_api.get_admin_tagging
 /api/admin/tagging-sub-kegiatan PUT admin_api.update_admin_tagging
 /api/admin/tagging-sub-kegiatan/import POST admin_api.import_admin_tagging
+/api/admin/tagging-sub-kegiatan/template GET admin_api.download_tagging_template
+/api/admin/tagging-subtypes/<int:subtype_id> DELETE admin_api.delete_tagging_subtype
+/api/admin/tagging-subtypes/<int:subtype_id> PATCH admin_api.update_tagging_subtype
 /api/admin/tagging-types GET admin_api.get_admin_tagging_types
 /api/admin/tagging-types POST admin_api.create_admin_tagging_type
 /api/admin/tagging-types/<int:code> DELETE admin_api.delete_admin_tagging_type
 /api/admin/tagging-types/<int:code> PATCH admin_api.update_admin_tagging_type
+/api/admin/tagging-types/<int:code>/subtypes GET admin_api.list_tagging_subtypes
+/api/admin/tagging-types/<int:code>/subtypes POST admin_api.create_tagging_subtype
 /api/admin/tahapan GET admin_api.get_admin_stage
 /api/admin/tahapan POST admin_api.create_admin_stage
 /api/admin/tahapan/<int:tahapan_id> DELETE admin_api.delete_admin_stage
@@ -109,6 +114,7 @@
 /api/admin/years/<int:year_id> DELETE admin_api.delete_admin_year
 /api/admin/years/<int:year_id> PATCH admin_api.update_admin_year
 /api/anggaran GET public_api.get_budget
+/api/auth/keepalive POST admin_api.keepalive
 /api/auth/login POST admin_api.login
 /api/auth/logout POST admin_api.logout
 /api/auth/session GET admin_api.get_auth_session

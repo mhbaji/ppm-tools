@@ -54,3 +54,54 @@ def test_admin_and_auth_responses_are_not_cached(admin):
 def test_logout_clears_session(admin):
     assert admin.post("/api/auth/logout").status_code == 200
     assert admin.get("/api/admin/years").status_code == 401
+
+
+def _shift_clock(monkeypatch, seconds):
+    from app.routes import common
+
+    base = common.now_ts()
+    monkeypatch.setattr(common, "now_ts", lambda: base + seconds)
+
+
+def test_session_reports_idle_limit(admin):
+    body = admin.get("/api/auth/session").get_json()
+    assert body["idle_seconds"] == 3600
+    assert 3590 <= body["expires_in"] <= 3600
+
+
+def test_admin_session_expires_after_idle(admin, monkeypatch):
+    assert admin.get("/api/admin/years").status_code == 200
+    _shift_clock(monkeypatch, 3600 + 5)
+    response = admin.get("/api/admin/years")
+    assert response.status_code == 401
+    assert response.get_json()["expired"] is True
+    assert admin.get("/api/auth/session").get_json()["authenticated"] is False
+
+
+def test_activity_keeps_session_alive(admin, monkeypatch):
+    _shift_clock(monkeypatch, 3000)
+    assert admin.post("/api/auth/keepalive").status_code == 200
+    # Hitungan idle dimulai ulang: 3000 + 3000 detik masih di bawah 60 menit sejak keepalive.
+    from app.routes import common
+
+    base = common.now_ts()
+    monkeypatch.setattr(common, "now_ts", lambda: base + 3000)
+    assert admin.get("/api/admin/years").status_code == 200
+
+
+def test_session_hard_limit_even_when_active(admin, monkeypatch, app):
+    app.config["ADMIN_SESSION_HOURS"] = 1
+    from app.routes import common
+
+    start = common.now_ts()
+    for step in (1800, 3500):
+        monkeypatch.setattr(common, "now_ts", lambda step=step: start + step)
+        assert admin.post("/api/auth/keepalive").status_code == 200
+    monkeypatch.setattr(common, "now_ts", lambda: start + 3700)
+    assert admin.post("/api/auth/keepalive").status_code == 401
+
+
+def test_keepalive_requires_login(client):
+    token = csrf_token(client)
+    response = client.post("/api/auth/keepalive", headers={"X-CSRF-Token": token})
+    assert response.status_code == 401

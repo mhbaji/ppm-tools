@@ -18,7 +18,6 @@ const NUMERIC_CHARS_PATTERN = /^[-\d.,\s]+$/;
 
 const elements = {
   identity: $("#admin-identity"),
-  logout: $("#logout-button"),
   mode: $("#indicator-mode"),
   pageStatus: $("#indicator-page-status"),
   sections: {
@@ -553,6 +552,7 @@ function renderIndicators() {
   const { indicators, indicatorOffset: offset, indicatorTotal: total } = state;
   elements.indicatorPrev.disabled = offset === 0;
   elements.indicatorNext.disabled = offset + indicators.length >= total;
+  indicatorPager.set(Math.floor(offset / INDICATOR_PAGE_SIZE), Math.ceil(total / INDICATOR_PAGE_SIZE));
   elements.indicatorPageInfo.textContent = total
     ? `${offset + 1}–${offset + indicators.length} dari ${total} indikator`
     : "";
@@ -906,11 +906,17 @@ async function sendImport(dryRun) {
   elements.importApply.disabled = true;
   setStatus(dryRun ? "Memeriksa file..." : "Menerapkan impor...");
   try {
-    const response = await fetch(`/api/admin/indicator-tagging-types/${type.id}/import`, {
-      method: "POST",
-      body,
-      headers: { Accept: "application/json", "X-CSRF-Token": state.csrfToken },
-    });
+    const endBusy = window.PPM.beginBusy();
+    let response;
+    try {
+      response = await fetch(`/api/admin/indicator-tagging-types/${type.id}/import`, {
+        method: "POST",
+        body,
+        headers: { Accept: "application/json", "X-CSRF-Token": state.csrfToken },
+      });
+    } finally {
+      endBusy();
+    }
     let report = {};
     try { report = await response.json(); } catch { report = {}; }
     if (response.status === 401) { window.location.replace("/login"); return; }
@@ -997,6 +1003,14 @@ elements.filterQ.addEventListener("input", debounce(reloadIndicators));
 for (const filter of [elements.filterType, elements.filterLevel, elements.filterDepartment]) {
   filter.addEventListener("change", reloadIndicators);
 }
+const indicatorPager = window.PPM.attachPager({
+  previous: elements.indicatorPrev,
+  next: elements.indicatorNext,
+  goTo: (page) => {
+    state.indicatorOffset = page * INDICATOR_PAGE_SIZE;
+    void loadIndicators();
+  },
+});
 elements.indicatorPrev.addEventListener("click", () => {
   state.indicatorOffset = Math.max(0, state.indicatorOffset - INDICATOR_PAGE_SIZE);
   void loadIndicators();
@@ -1023,16 +1037,6 @@ elements.importApply.addEventListener("click", () => {
   if (state.checkedFile && state.checkedFile === elements.importFile.files[0]) void sendImport(false);
 });
 
-elements.logout.addEventListener("click", async () => {
-  elements.logout.disabled = true;
-  try {
-    await fetchJson("/api/auth/logout", { method: "POST" });
-    window.location.replace("/login");
-  } catch (error) {
-    elements.logout.disabled = false;
-    setStatus(error.message, "error");
-  }
-});
 
 void initialize();
 })();

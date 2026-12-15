@@ -237,6 +237,7 @@ function renderPagination() {
     : "";
   elements.previous.disabled = state.offset === 0;
   elements.next.disabled = state.offset + state.limit >= state.total;
+  pager.set(Math.floor(state.offset / state.limit), pageCount);
 }
 
 async function load() {
@@ -373,6 +374,15 @@ elements.searchClear.addEventListener("click", () => {
   updateDirectoryUrl();
   elements.searchClear.hidden = true;
   void load();
+});
+const pager = window.PPM.attachPager({
+  previous: elements.previous,
+  next: elements.next,
+  goTo: (page) => {
+    state.offset = page * state.limit;
+    updateDirectoryUrl();
+    void load();
+  },
 });
 elements.previous.addEventListener("click", () => {
   state.offset = Math.max(0, state.offset - state.limit);

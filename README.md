@@ -112,6 +112,8 @@ Tidak ada migrasi, variabel lingkungan, atau dependensi baru; cukup deploy kode 
 | `APBD_DATABASE` | Lokasi file SQLite | `data/ppm_tools.sqlite3` |
 | `APBD_COOKIE_SECURE` | Cookie sesi hanya via HTTPS | mati |
 | `APBD_ADMIN_USERNAME` / `APBD_ADMIN_PASSWORD` | Membuat admin awal bila belum ada | — |
+| `APBD_ADMIN_IDLE_MINUTES` | Admin keluar otomatis setelah sekian menit tanpa aktivitas (peringatan 60 detik sebelumnya) | `60` |
+| `APBD_ADMIN_SESSION_HOURS` | Umur maksimum sesi admin sejak login walau aktif; set `1` untuk batas mutlak 1 jam | `12` |
 | `APBD_TRUSTED_PROXY` | `cloudflare`: baca IP pengunjung dari `CF-Connecting-IP` (hanya untuk koneksi dari loopback) | kosong |
 | `APBD_PUBLIC_HOSTS` | Domain situs (pisahkan koma); shortlink tidak boleh mengarah ke sini | kosong (host request tetap diperiksa) |
 | `APBD_LOGIN_LIMIT_IP` / `APBD_LOGIN_LIMIT_USERNAME` | Batas login gagal per 15 menit | `5` / `20` |
@@ -124,3 +126,9 @@ Tidak ada migrasi, variabel lingkungan, atau dependensi baru; cukup deploy kode 
 | `APBD_STUNTING_FILE_DIR` | Folder penyimpanan file stunting (Excel sumber, PDF resmi, dokumen); ikut dibackup | `data/stunting_files` |
 | `APBD_STUNTING_MAX_PDF_MB` | Batas ukuran PDF resmi stunting (file lain tetap 5 MB) | `20` |
 | `APBD_STUNTING_SHOW_DRAFT` | `0`: sembunyikan data bulanan/semesteran yang belum punya PDF resmi dari halaman publik | `1` |
+
+## Pembaruan skema v11 (hierarki, realisasi e-Rekap, sub tagging)
+1. **Cadangkan database dulu** (salin file `.sqlite3` utama sebelum deploy).
+2. Deploy dan restart. Migrasi v11 berjalan sekali: kolom induk (urusan, bidang, program, kegiatan), kolom `realization`/`remark` pada rincian anggaran, tabel sub tagging; induk diisi otomatis dari kode.
+3. Impor file e-Rekap (kolom KODE/NAMA SKPD, UNIT SKPD, GIAT, SUB GIAT, TOTAL ANGGARAN, TOTAL REALISASI) didukung. File ini tidak memuat paket/sumber dana: mengimpornya ke tahapan yang sudah punya baris paket **mengganti** paket tersebut (respons impor memberi peringatan).
+4. Sub tagging dikelola di Admin → Tahapan dan Jenis Tagging; template Excel tagging diunduh dari halaman Tagging Sub Kegiatan.

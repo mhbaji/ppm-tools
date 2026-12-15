@@ -5,7 +5,6 @@ const elements = {
   status: document.querySelector("#statistics-status"),
   range: document.querySelector("#statistics-range"),
   identity: document.querySelector("#statistics-identity"),
-  logout: document.querySelector("#logout-button"),
   webTotal: document.querySelector("#web-statistics-total"),
   webLine: document.querySelector("#web-statistics-line"),
   webStart: document.querySelector("#web-statistics-start"),
@@ -142,19 +141,4 @@ async function initialize() {
   }
 }
 
-elements.logout.addEventListener("click", async () => {
-  elements.logout.disabled = true;
-  try {
-    const response = await fetch("/api/auth/logout", {
-      method: "POST",
-      headers: { "X-CSRF-Token": state.csrfToken, Accept: "application/json" },
-    });
-    if (!response.ok) throw new Error("Gagal keluar dari sesi admin.");
-    window.location.replace("/login");
-  } catch (error) {
-    elements.logout.disabled = false;
-    elements.status.textContent = error.message;
-    elements.status.classList.add("is-error");
-  }
-});
 void initialize();

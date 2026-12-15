@@ -106,6 +106,50 @@ REQUIRED_COLUMNS = {
 }
 
 
+# Nama kolom e-Rekap (dan variasinya) → nama kolom baku di atas. Nama baku
+# yang ada di berkas selalu didahulukan; alias hanya mengisi yang belum ada.
+HEADER_ALIASES = {
+    "KODE UNIT SKPD": "KODE SUB UNIT",
+    "NAMA UNIT SKPD": "NAMA SUB UNIT",
+    "KODE UNIT": "KODE SUB UNIT",
+    "NAMA UNIT": "NAMA SUB UNIT",
+    "KODE GIAT": "KODE KEGIATAN",
+    "NAMA GIAT": "NAMA KEGIATAN",
+    "KODE SUB GIAT": "KODE SUB KEGIATAN",
+    "NAMA SUB GIAT": "NAMA SUB KEGIATAN",
+    "KODE SUBKEGIATAN": "KODE SUB KEGIATAN",
+    "NAMA SUBKEGIATAN": "NAMA SUB KEGIATAN",
+    "TOTAL ANGGARAN": "PAGU",
+    "ANGGARAN": "PAGU",
+    "KODE SRO": "KODE REKENING",
+    "NAMA SRO": "NAMA REKENING",
+    "TOTAL REALISASI": "REALISASI",
+}
+
+
+def normalize_header(value: Any) -> str:
+    return " ".join(str(value).strip().upper().replace("_", " ").split())
+
+
+def build_headers(cells: Any) -> dict[str, int]:
+    """Peta nama kolom baku → indeks, dengan alias e-Rekap diterapkan."""
+    headers: dict[str, int] = {}
+    for index, cell in enumerate(cells):
+        value = getattr(cell, "value", cell)
+        if value is not None and str(value).strip():
+            headers.setdefault(normalize_header(value), index)
+    for alias, standard in HEADER_ALIASES.items():
+        if alias in headers and standard not in headers:
+            headers[standard] = headers[alias]
+    return headers
+
+
+def split_subtagging_names(value: Any) -> list[str]:
+    from .tagging_subtypes import split_subtagging_names as split
+
+    return split(value)
+
+
 def _text(value: Any) -> str | None:
     if value is None:
         return None
@@ -141,6 +185,92 @@ def _amount(value: Any) -> int | None:
     return int(amount)
 
 
+def _realization(value: Any, row_number: int) -> int | None:
+    """Realisasi dibulatkan ke rupiah; kosong = tidak ada data (bukan nol)."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Baris {row_number}: nilai realisasi tidak valid.")
+    try:
+        if isinstance(value, (int, float)):
+            amount = Decimal(str(value))
+        else:
+            normalized = str(value).strip().replace(" ", "")
+            if "," in normalized:
+                normalized = normalized.replace(".", "").replace(",", ".")
+            elif normalized.count(".") > 1:
+                normalized = normalized.replace(".", "")
+            amount = Decimal(normalized)
+    except InvalidOperation as error:
+        raise ValueError(f"Baris {row_number}: nilai realisasi tidak valid: {value}.") from error
+    return int(amount.to_integral_value())
+
+
+# Hierarki: (kolom kode anak, kolom kode induk, nama tingkat anak, nama tingkat induk)
+HIERARCHY_LINKS = (
+    ("bidang_urusan_code", "urusan_code", "Bidang urusan", "urusan"),
+    ("program_code", "bidang_urusan_code", "Program", "bidang urusan"),
+    ("kegiatan_code", "program_code", "Kegiatan", "program"),
+    ("sub_kegiatan_code", "kegiatan_code", "Sub kegiatan", "kegiatan"),
+)
+MAX_HIERARCHY_ERRORS = 5
+
+
+def validate_hierarchy(rows: list[dict[str, Any]]) -> None:
+    """Pastikan tiap kode memiliki satu induk saja (urusan → … → sub kegiatan).
+
+    Kesalahan ditampilkan dengan nomor baris pertama yang bermasalah."""
+    errors: list[str] = []
+    for child_field, parent_field, child_label, parent_label in HIERARCHY_LINKS:
+        seen: dict[str, tuple[str, int]] = {}
+        for row in rows:
+            child, parent = row[child_field], row[parent_field]
+            number = row.get("row_number", 0)
+            known = seen.get(child)
+            if known is None:
+                seen[child] = (parent, number)
+            elif known[0] != parent:
+                errors.append(
+                    f"{child_label} {child} berada di bawah {parent_label} berbeda "
+                    f"({known[0]} pada baris {known[1]}, {parent} pada baris {number})."
+                )
+                if len(errors) >= MAX_HIERARCHY_ERRORS:
+                    break
+        if len(errors) >= MAX_HIERARCHY_ERRORS:
+            break
+    if errors:
+        raise ValueError("Hierarki kode tidak konsisten: " + " ".join(errors))
+
+
+def import_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Ringkasan impor untuk respons admin: total, realisasi, dan peringatan."""
+    has_realization = any(row.get("realisasi") is not None for row in rows)
+    budget = sum(row["pagu"] or 0 for row in rows)
+    warnings: list[str] = []
+    over = [row for row in rows if row.get("realisasi") is not None and row["realisasi"] > (row["pagu"] or 0)]
+    if over:
+        first = over[0]
+        warnings.append(
+            f"{len(over)} baris memiliki realisasi lebih besar dari anggaran "
+            f"(pertama pada baris {first.get('row_number', '?')})."
+        )
+    prefix_mismatch = [
+        row for row in rows
+        if not str(row["sub_kegiatan_code"]).startswith(str(row["kegiatan_code"]) + ".")
+    ]
+    if prefix_mismatch:
+        warnings.append(
+            f"{len(prefix_mismatch)} baris memiliki kode sub kegiatan yang tidak diawali kode kegiatannya "
+            f"(pertama pada baris {prefix_mismatch[0].get('row_number', '?')})."
+        )
+    return {
+        "budget_total": budget,
+        "realization_total": sum(row["realisasi"] or 0 for row in rows) if has_realization else None,
+        "rows_with_realization": sum(1 for row in rows if row.get("realisasi") is not None),
+        "warnings": warnings,
+    }
+
+
 def parse_budget_workbook(file_bytes: bytes, year: int) -> list[dict[str, Any]]:
     ensure_xlsx_archive(file_bytes)
 
@@ -152,11 +282,7 @@ def parse_budget_workbook(file_bytes: bytes, year: int) -> list[dict[str, Any]]:
     try:
         worksheet = workbook.active
         header_cells = next(worksheet.iter_rows(min_row=1, max_row=1))
-        headers = {
-            str(cell.value).strip().upper(): index
-            for index, cell in enumerate(header_cells)
-            if cell.value is not None
-        }
+        headers = build_headers(header_cells)
         missing = REQUIRED_COLUMNS - headers.keys()
         if missing:
             raise ValueError(
@@ -200,6 +326,9 @@ def parse_budget_workbook(file_bytes: bytes, year: int) -> list[dict[str, Any]]:
                 value("NAMA PAKET/KELOMPOK")
             ) or _text(value("PAKET/KELOMPOK"))
             row["pagu"] = _amount(value("PAGU"))
+            row["row_number"] = row_number
+            row["realisasi"] = _realization(value("REALISASI"), row_number)
+            row["keterangan"] = _text(value("KETERANGAN"))
             rows.append(row)
 
         if not rows:
@@ -300,6 +429,7 @@ def parse_tagging_workbook(
             None,
         )
         package_column = headers.get("NAMA PAKET/KELOMPOK", headers.get("PAKET/KELOMPOK"))
+        subtagging_column = headers.get("SUB TAGGING", headers.get("SUBTAGGING"))
         if (organizational_unit_code_column is None and organizational_unit_name_column is None) or (
             subactivity_code_column is None and subactivity_name_column is None
         ):
@@ -328,6 +458,7 @@ def parse_tagging_workbook(
             package_name = (
                 _text(value(package_column))
             )
+            subtagging_names = split_subtagging_names(value(subtagging_column))
             if not any((organizational_unit_code, organizational_unit_name, subactivity_code, subactivity_name)):
                 continue
             if (organizational_unit_name or organizational_unit_code or "").isdigit() and (
@@ -347,7 +478,12 @@ def parse_tagging_workbook(
             normalized_package = package_name or ""
             unit_key = organizational_unit_code or f"name:{organizational_unit_name.casefold()}"
             activity_key = subactivity_code or f"name:{subactivity_name.casefold()}"
+            known = records.get((unit_key, activity_key, normalized_package))
+            if known is not None:
+                # Baris ganda untuk item yang sama: gabungkan sub tagging-nya.
+                subtagging_names = list(dict.fromkeys([*known["subtagging_names"], *subtagging_names]))
             records[(unit_key, activity_key, normalized_package)] = {
+                "subtagging_names": subtagging_names,
                 "row_number": row_number,
                 "sub_unit_code": organizational_unit_code,
                 "sub_unit_name": organizational_unit_name,
@@ -422,6 +558,7 @@ def save_budget_import(
             else row["sub_unit_name"]
         )
 
+    validate_hierarchy(rows)
     dimension_values: dict[type, dict[str, str]] = {
         model: {} for model, *_ in DIMENSION_COLUMNS
     }
@@ -461,6 +598,30 @@ def save_budget_import(
             elif item.name != name:
                 item.name = name
             references[model][code] = item.id
+
+    # Kolom induk: satu induk per kode (sudah divalidasi); data tahun itu diperbarui.
+    for child_model, child_field, parent_model, parent_field, column in (
+        (AffairField, "bidang_urusan_code", Affair, "urusan_code", "affair_id"),
+        (Program, "program_code", AffairField, "bidang_urusan_code", "affair_field_id"),
+        (Activity, "kegiatan_code", Program, "program_code", "program_id"),
+        (Subactivity, "sub_kegiatan_code", Activity, "kegiatan_code", "activity_id"),
+    ):
+        links = {row[child_field]: row[parent_field] for row in rows}
+        if not links:
+            continue
+        children = {
+            item.id: item
+            for item in session.scalars(
+                select(child_model).where(
+                    child_model.id.in_([references[child_model][code] for code in links])
+                )
+            ).all()
+        }
+        for code, parent_code in links.items():
+            item = children[references[child_model][code]]
+            parent_id = references[parent_model][parent_code]
+            if getattr(item, column) != parent_id:
+                setattr(item, column, parent_id)
 
     packages: dict[str, int] = {}
     for name in {
@@ -515,6 +676,8 @@ def save_budget_import(
                     else None
                 ),
                 budget=row["pagu"],
+                realization=row.get("realisasi"),
+                remark=row.get("keterangan"),
             )
         )
     session.add_all(imported_rows)
