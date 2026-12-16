@@ -11,6 +11,7 @@ const elements = {
   uploadFile: document.querySelector("#upload-file"),
   uploadSubmit: document.querySelector("#upload-submit"),
   uploadStatus: document.querySelector("#upload-status"),
+  uploadResults: document.querySelector("#upload-results"),
   uploadsYear: document.querySelector("#uploads-year"),
   uploadsStatus: document.querySelector("#uploads-status"),
   uploadRows: document.querySelector("#upload-rows"),
@@ -449,42 +450,62 @@ async function exportExcel() {
 
 async function uploadFile(event) {
   event.preventDefault();
-  if (!elements.uploadFile.files.length) return;
-  if (elements.uploadFile.files[0].size > MAX_UPLOAD_BYTES) {
-    setStatus(elements.uploadStatus, MAX_UPLOAD_MESSAGE, true);
+  const files = Array.from(elements.uploadFile.files);
+  if (!files.length) return;
+  const oversized = files.find((file) => file.size > MAX_UPLOAD_BYTES);
+  if (oversized) {
+    setStatus(elements.uploadStatus, `${oversized.name}: ${MAX_UPLOAD_MESSAGE}`, true);
     return;
   }
-  const formData = new FormData();
-  formData.append("file", elements.uploadFile.files[0]);
-  formData.append("year", elements.uploadYear.value);
-  formData.append("period_id", elements.uploadPeriod.value);
   elements.uploadSubmit.disabled = true;
-  setStatus(elements.uploadStatus, "Mengimpor file...");
-  try {
-    const result = await fetchJson("/api/admin/realisasi/import", {
-      method: "POST",
-      body: formData,
-    });
-    const warningText = result.warnings.length
-      ? ` ${result.warnings.length} peringatan: ${result.warnings.slice(0, 3).join(" ")}`
-      : "";
-    setStatus(
-      elements.uploadStatus,
-      `${result.imported_rows} baris diproses${
-        result.format === "e-Monev" ? ` (laporan e-Monev, ${result.strategic_rows} indikator Tujuan/Sasaran)` : ""
-      }.${warningText}`,
-      result.warnings.length > 0,
-    );
+  elements.uploadResults.replaceChildren();
+  let succeeded = 0;
+  let lastResult = null;
+  for (const [index, file] of files.entries()) {
+    setStatus(elements.uploadStatus, `Mengimpor file ${index + 1} dari ${files.length}: ${file.name}...`);
+    const item = document.createElement("li");
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("year", elements.uploadYear.value);
+    formData.append("period_id", elements.uploadPeriod.value);
+    try {
+      const result = await fetchJson("/api/admin/realisasi/import", {
+        method: "POST",
+        body: formData,
+      });
+      succeeded += 1;
+      lastResult = result;
+      const units = result.units > 1 ? `${result.units} sub unit, ` : "";
+      const warningText = result.warnings.length
+        ? ` ${result.warnings.length} peringatan: ${result.warnings.slice(0, 3).join(" ")}`
+        : "";
+      item.textContent = `${file.name}: ${units}${result.imported_rows} baris diproses${
+        result.format === "e-Monev" ? `, ${result.strategic_rows} indikator Tujuan/Sasaran` : ""
+      }.${warningText}`;
+      item.className = result.warnings.length ? "is-warning" : "is-success";
+    } catch (error) {
+      item.textContent = `${file.name}: gagal. ${error.message}`;
+      item.className = "is-error";
+    }
+    elements.uploadResults.append(item);
+  }
+  setStatus(
+    elements.uploadStatus,
+    `${succeeded} dari ${files.length} file berhasil diimpor.`,
+    succeeded !== files.length,
+  );
+  elements.uploadSubmit.disabled = false;
+  if (lastResult) {
     elements.uploadFile.value = "";
-    elements.uploadsYear.value = String(result.year);
-    elements.dataYear.value = String(result.year);
-    elements.dataPeriod.value = String(result.period_id);
+    elements.uploadsYear.value = String(lastResult.year);
+    elements.dataYear.value = String(lastResult.year);
+    elements.dataPeriod.value = String(lastResult.period_id);
     state.page = 0;
-    await Promise.all([loadUploads(), loadRows(), loadStrategic(true)]);
-  } catch (error) {
-    setStatus(elements.uploadStatus, error.message, true);
-  } finally {
-    elements.uploadSubmit.disabled = false;
+    try {
+      await Promise.all([loadUploads(), loadRows(), loadStrategic(true)]);
+    } catch (error) {
+      setStatus(elements.uploadStatus, error.message, true);
+    }
   }
 }
 

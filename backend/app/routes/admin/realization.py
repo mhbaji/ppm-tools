@@ -21,7 +21,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.utils import secure_filename
 
 from ...importing import MAX_IMPORT_SIZE, MAX_IMPORT_SIZE_MESSAGE
-from ...emonev_importing import looks_like_emonev, parse_emonev_report, save_emonev_import
+from ...emonev_importing import (
+    looks_like_emonev,
+    looks_like_emonev_workbook,
+    parse_emonev_report,
+    parse_emonev_workbook,
+    save_emonev_import,
+)
 from ...realization_importing import (
     parse_realization_workbook,
     save_realization_import,
@@ -60,11 +66,15 @@ def import_admin_realization():
     file_bytes = upload.read(MAX_IMPORT_SIZE + 1)
     if len(file_bytes) > MAX_IMPORT_SIZE:
         raise APIError(413, MAX_IMPORT_SIZE_MESSAGE)
-    emonev_report = None
+    emonev_reports: list | None = None
+    parse_warnings: list[str] = []
     import_rows = None
     try:
-        if looks_like_emonev(file_bytes):
-            emonev_report = parse_emonev_report(file_bytes)
+        if suffix == ".xlsx" and looks_like_emonev_workbook(file_bytes):
+            # Satu berkas berisi banyak sub unit (lembar "Daftar" + satu lembar per sub unit).
+            emonev_reports, parse_warnings = parse_emonev_workbook(file_bytes)
+        elif looks_like_emonev(file_bytes):
+            emonev_reports = [parse_emonev_report(file_bytes)]
         elif suffix == ".xls":
             raise ValueError(
                 "File .xls ini bukan laporan e-Monev. Simpan ulang sebagai .xlsx lalu unggah."
@@ -103,13 +113,23 @@ def import_admin_realization():
                 )
                 database_session.add(metadata)
                 database_session.flush()
-                if emonev_report is not None:
-                    try:
-                        imported, warnings = save_emonev_import(
-                            database_session, emonev_report, year, period, metadata.id
+                if emonev_reports is not None:
+                    imported = 0
+                    warnings = list(parse_warnings)
+                    multiple = len(emonev_reports) > 1
+                    for emonev_report in emonev_reports:
+                        prefix = f"{emonev_report['unit_name']}: " if multiple else ""
+                        try:
+                            count, unit_warnings = save_emonev_import(
+                                database_session, emonev_report, year, period, metadata.id
+                            )
+                        except ValueError as error:
+                            raise APIError(400, f"{prefix}{error}") from error
+                        imported += count
+                        warnings.extend(
+                            f"{prefix}{message}"
+                            for message in [*emonev_report.get("warnings", []), *unit_warnings]
                         )
-                    except ValueError as error:
-                        raise APIError(400, str(error)) from error
                 else:
                     imported, warnings = save_realization_import(
                         database_session,
@@ -127,8 +147,11 @@ def import_admin_realization():
                     "filename": metadata.original_filename,
                     "uploaded_at": metadata.uploaded_at.isoformat(sep=" "),
                     "imported_rows": imported,
-                    "format": "e-Monev" if emonev_report is not None else "tabel",
-                    "strategic_rows": len(emonev_report["strategic"]) if emonev_report else 0,
+                    "format": "e-Monev" if emonev_reports is not None else "tabel",
+                    "units": len(emonev_reports) if emonev_reports is not None else 0,
+                    "strategic_rows": sum(len(item["strategic"]) for item in emonev_reports)
+                    if emonev_reports
+                    else 0,
                     "warnings": warnings,
                 }
     except (APIError, SQLAlchemyError):

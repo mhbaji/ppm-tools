@@ -86,6 +86,25 @@ def _grid_from_xml(file_bytes: bytes) -> Grid:
     return grid
 
 
+def _grid_from_worksheet(worksheet) -> Grid:
+    grid: Grid = []
+    for row in worksheet.iter_rows():
+        if len(grid) > MAX_IMPORT_ROWS:
+            raise ValueError(f"File Excel maksimal {MAX_IMPORT_ROWS:,} baris data.")
+        values: dict[int, str] = {}
+        for cell in row:
+            if cell.value is None:
+                continue
+            text = str(cell.value).strip()
+            link = getattr(cell.hyperlink, "target", None) if cell.hyperlink else None
+            if link and URL_PATTERN.fullmatch(link.strip()):
+                text = link.strip()
+            if text:
+                values[cell.column - 1] = text
+        grid.append(values)
+    return grid
+
+
 def _grid_from_xlsx(file_bytes: bytes) -> Grid:
     ensure_xlsx_archive(file_bytes)
     try:
@@ -93,23 +112,7 @@ def _grid_from_xlsx(file_bytes: bytes) -> Grid:
     except Exception as error:
         raise ValueError("File Excel tidak dapat dibaca.") from error
     try:
-        worksheet = workbook.worksheets[0]
-        grid: Grid = []
-        for row in worksheet.iter_rows():
-            if len(grid) > MAX_IMPORT_ROWS:
-                raise ValueError(f"File Excel maksimal {MAX_IMPORT_ROWS:,} baris data.")
-            values: dict[int, str] = {}
-            for cell in row:
-                if cell.value is None:
-                    continue
-                text = str(cell.value).strip()
-                link = getattr(cell.hyperlink, "target", None) if cell.hyperlink else None
-                if link and URL_PATTERN.fullmatch(link.strip()):
-                    text = link.strip()
-                if text:
-                    values[cell.column - 1] = text
-            grid.append(values)
-        return grid
+        return _grid_from_worksheet(workbook.worksheets[0])
     finally:
         workbook.close()
 
@@ -325,6 +328,238 @@ def parse_emonev_report(file_bytes: bytes) -> dict[str, Any]:
     return report
 
 
+_strict_number = _number
+
+
+# ---------------------------------------------------------------------------
+# Berkas banyak sub unit: lembar "Daftar" + satu lembar per sub unit
+# ---------------------------------------------------------------------------
+
+DAFTAR_SHEET = "daftar"
+
+
+def _open_workbook(file_bytes: bytes):
+    ensure_xlsx_archive(file_bytes)
+    try:
+        return load_workbook(BytesIO(file_bytes), read_only=False, data_only=True)
+    except Exception as error:
+        raise ValueError("File Excel tidak dapat dibaca.") from error
+
+
+def looks_like_emonev_workbook(file_bytes: bytes) -> bool:
+    """xlsx dengan lembar "Daftar" dan lembar sub unit berjudul "CAPAIAN KINERJA TRIWULAN"."""
+    if is_emonev_bytes(file_bytes):
+        return False
+    try:
+        workbook = _open_workbook(file_bytes)
+    except ValueError:
+        return False
+    try:
+        names = [name.strip().casefold() for name in workbook.sheetnames]
+        if DAFTAR_SHEET not in names or len(names) < 2:
+            return False
+        for worksheet in workbook.worksheets:
+            if worksheet.title.strip().casefold() == DAFTAR_SHEET:
+                continue
+            title = str(worksheet.cell(row=2, column=1).value or "").upper()
+            return title.startswith("CAPAIAN KINERJA")
+        return False
+    finally:
+        workbook.close()
+
+
+def parse_emonev_sheet(grid: Grid) -> dict[str, Any]:
+    """Baca satu lembar sub unit (tata letak ringkas) menjadi laporan yang sama dengan parse_emonev_report."""
+    unit_name = _clean(grid[0].get(0)) if grid else None
+    period_text = grid[1].get(0, "") if len(grid) > 1 else ""
+    match = re.search(r"TRIWULAN\s+(IV|III|II|I)\b\s+TAHUN\s+(\d{4})", period_text.upper())
+    if not unit_name or not match:
+        raise ValueError("Nama sub unit atau periode laporan tidak ditemukan pada judul lembar.")
+    report: dict[str, Any] = {
+        "unit_name": unit_name,
+        "period": match.group(1),
+        "year": int(match.group(2)),
+        "summary": {},
+        "strategic": [],
+        "rows": [],
+        "totals": {},
+        "notes": {},
+        "signer": {},
+        "warnings": [],
+    }
+
+    def _number(value, label, row_number):
+        """Angka dari sel; teks seperti "2 paket" dibaca angka depannya dan dicatat."""
+        try:
+            return _strict_number(value, label, row_number)
+        except ValueError:
+            found = re.match(r"\s*(-?\d+(?:[.,]\d+)?)", value or "")
+            if found is None:
+                report["warnings"].append(f'Baris {row_number}: nilai {label} "{value}" tidak dibaca.')
+                return None
+            report["warnings"].append(
+                f'Baris {row_number}: nilai {label} "{value}" dibaca sebagai {found.group(1)}.'
+            )
+            return _strict_number(found.group(1), label, row_number)
+
+    summary_keys = {
+        "tujuan": "goal",
+        "sasaran": "objective",
+        "program": "program",
+        "sub kegiatan": "subactivity",
+        "serapan anggaran": "absorption",
+    }
+    footer_labels = (
+        ("faktor pendorong", "driving_factors"),
+        ("faktor penghambat", "inhibiting_factors"),
+        ("tindak lanjut yang diperlukan dalam renja", "follow_up_renja"),
+        ("tindak lanjut yang diperlukan dalam triwulan", "follow_up"),
+    )
+    section: str | None = None
+    last_work: dict[str, Any] | None = None
+    last_strategic: dict[str, Any] | None = None
+    for index, row in enumerate(grid):
+        row_number = index + 1
+        if not row or index < 2:
+            continue
+        first = row.get(0, "").strip()
+        second = row.get(1, "").strip()
+        if first.casefold() == "kode":
+            section = "strategic" if "TUJUAN" in second.upper() else "work"
+            last_work = last_strategic = None
+            continue
+        if section is None and second.casefold() in summary_keys:
+            report["summary"][summary_keys[second.casefold()]] = _number(
+                row.get(2), "tingkat capaian", row_number
+            )
+            continue
+        if second.upper() == "TOTAL" and section == "work":
+            report["totals"] = {
+                "budget": _number(row.get(5), "total anggaran", row_number),
+                "realization": _number(row.get(10), "total realisasi", row_number),
+                "percentage": _number(row.get(11), "persentase total", row_number),
+            }
+            section = "after-total"
+            continue
+        if section == "after-total" or section == "footer":
+            if first.upper().startswith("TW") and second:
+                section = "footer"
+                label = second.casefold()
+                for prefix, key in footer_labels:
+                    if label.startswith(prefix):
+                        report["notes"][key] = _clean(row.get(2))
+                        break
+            continue
+        if section == "strategic":
+            if not first and not row.get(2):
+                continue
+            if first and CODE_PATTERN.fullmatch(first) and row.get(2):
+                last_strategic = {
+                    "row_number": row_number,
+                    "level": "tujuan" if "." not in first else "sasaran",
+                    "code": first,
+                    "goal_name": _clean(second) or "",
+                }
+            elif not first and row.get(2) and last_strategic is not None:
+                last_strategic = dict(last_strategic, row_number=row_number)
+            else:
+                continue
+            item = dict(last_strategic)
+            item.update(
+                indicator=_clean(row.get(2)),
+                unit=_clean(row.get(3)),
+                iku=_clean(row.get(4)),
+                target=_number(row.get(5), "target tahun", row_number),
+                target_period=_number(row.get(6), "target triwulan", row_number),
+                achievement=_number(row.get(7), "capaian triwulan", row_number),
+                achievement_percentage=_number(row.get(8), "persentase capaian", row_number),
+            )
+            report["strategic"].append(item)
+            continue
+        if section == "work":
+            if first and CODE_PATTERN.fullmatch(first) and len(first) in WORK_CODE_LENGTHS:
+                work = {
+                    "row_number": row_number,
+                    "work_code": first,
+                    "work_name": _clean(second),
+                    "work_level": WORK_CODE_LENGTHS[len(first)],
+                    "indicator": _clean(row.get(2)),
+                    "unit": _clean(row.get(3)),
+                    "target": _number(row.get(4), "target tahun", row_number),
+                    "target_period": _number(row.get(6), "target triwulan", row_number),
+                    "achievement": _number(row.get(7), "capaian triwulan", row_number),
+                    "achievement_percentage": _number(row.get(8), "persentase capaian", row_number),
+                    "reported_budget": _number(row.get(5), "anggaran", row_number),
+                    "realization": _number(row.get(10), "realisasi", row_number),
+                    "realization_percentage": _number(row.get(11), "persentase realisasi", row_number),
+                    "remarks": [],
+                    "evidence_url": None,
+                }
+                keterangan = row.get(9, "").strip()
+                if _is_url(keterangan):
+                    work["evidence_url"] = keterangan
+                elif keterangan and keterangan != "-":
+                    work["remarks"].append(keterangan)
+                report["rows"].append(work)
+                last_work = work
+            elif last_work is not None and not first and 9 in row:
+                text = row[9].strip()
+                if _is_url(text):
+                    last_work["evidence_url"] = text
+                elif text and text != "-":
+                    last_work["remarks"].append(text)
+    for item in report["rows"]:
+        item["note"] = "\n".join(item.pop("remarks")) or None
+    return report
+
+
+def parse_emonev_workbook(file_bytes: bytes) -> tuple[list[dict[str, Any]], list[str]]:
+    """Baca semua lembar sub unit; kembalikan (laporan, peringatan).
+
+    Lembar "Daftar" menentukan lembar mana yang dibaca: baris dengan kolom data
+    selain "ada" dilewati dengan peringatan. Tanpa kolom itu semua lembar dibaca.
+    """
+    workbook = _open_workbook(file_bytes)
+    try:
+        skipped: set[str] = set()
+        warnings: list[str] = []
+        sheet_by_key = {name.strip().casefold(): name for name in workbook.sheetnames}
+        daftar = workbook[sheet_by_key[DAFTAR_SHEET]]
+        codes: dict[str, str] = {}
+        for number, row in enumerate(daftar.iter_rows(values_only=True)):
+            if number == 0 or not row or len(row) < 5:
+                continue
+            sheet_name, status = row[3], str(row[4] or "").strip().casefold()
+            if sheet_name and row[2]:
+                codes[str(sheet_name).strip().casefold()] = str(row[2]).strip()
+            if sheet_name and status and status != "ada":
+                skipped.add(str(sheet_name).strip().casefold())
+                warnings.append(f'Lembar "{sheet_name}" dilewati: data triwulan belum ada.')
+        reports: list[dict[str, Any]] = []
+        for worksheet in workbook.worksheets:
+            key = worksheet.title.strip().casefold()
+            if key == DAFTAR_SHEET or key in skipped:
+                continue
+            try:
+                report = parse_emonev_sheet(_grid_from_worksheet(worksheet))
+            except ValueError as error:
+                raise ValueError(f'Lembar "{worksheet.title}": {error}') from error
+            report["unit_code"] = codes.get(key)
+            if not report["rows"]:
+                warnings.append(f'Lembar "{worksheet.title}" dilewati: tidak ada baris program/kegiatan/sub kegiatan.')
+                continue
+            reports.append(report)
+        if not reports:
+            raise ValueError("Tidak ada lembar sub unit yang dapat diimpor.")
+        names = [report["unit_name"].strip().casefold() for report in reports]
+        duplicates = sorted({name for name in names if names.count(name) > 1})
+        if duplicates:
+            raise ValueError(f"Sub unit muncul di lebih dari satu lembar: {', '.join(duplicates)}.")
+        return reports, warnings
+    finally:
+        workbook.close()
+
+
 # ---------------------------------------------------------------------------
 # Penyimpanan
 # ---------------------------------------------------------------------------
@@ -334,12 +569,24 @@ def _normalized_unit_name(value: str) -> str:
     return re.sub(r"\s+(kota|kabupaten)\s+[a-z .]+$", "", value)
 
 
-def _resolve_unit(session: Session, year_id: int, unit_name: str) -> OrganizationalUnit:
+def _resolve_unit(
+    session: Session, year_id: int, unit_name: str, unit_code: str | None = None
+) -> OrganizationalUnit:
+    """Cari sub unit: kode (bila ada di berkas), nama persis, lalu nama tanpa awalan "BLUD"."""
     units = session.scalars(
         select(OrganizationalUnit).where(OrganizationalUnit.year_id == year_id)
     ).all()
+    if unit_code:
+        by_code = [unit for unit in units if unit.code == unit_code.strip()]
+        if len(by_code) == 1:
+            return by_code[0]
     wanted = _normalized_unit_name(unit_name)
     matches = [unit for unit in units if _normalized_unit_name(unit.name) == wanted]
+    if len(matches) != 1:
+        matches = [
+            unit for unit in units
+            if re.sub(r"^blud\s+", "", _normalized_unit_name(unit.name)) == wanted
+        ]
     if len(matches) != 1:
         raise ValueError(
             f"Perangkat daerah '{unit_name}' tidak ditemukan atau ambigu di master sub unit tahun ini."
@@ -371,7 +618,7 @@ def save_emonev_import(
     year_record = session.scalar(select(Year).where(Year.name == year))
     if year_record is None:
         raise ValueError(f"Tahun {year} tidak tersedia.")
-    unit = _resolve_unit(session, year_record.id, report["unit_name"])
+    unit = _resolve_unit(session, year_record.id, report["unit_name"], report.get("unit_code"))
 
     warnings: list[str] = []
     without_indicator = 0

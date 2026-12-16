@@ -909,3 +909,10 @@
 /* Realisasi admin: indentasi tingkat pohon */
 .realisasi-detail-row.realization-depth-1 .realization-name-cell { padding-left: 1.6rem; }
 .realisasi-detail-row.realization-depth-2 .realization-name-cell { padding-left: 3.2rem; }
+
+/* Hasil upload per file */
+.upload-results { list-style: none; margin: .25rem 0 .75rem; padding: 0; display: grid; gap: .25rem; }
+.upload-results li { padding: .35rem .6rem; border-left: 3px solid var(--line); background: var(--bg-blue-99); font-size: .9rem; overflow-wrap: anywhere; }
+.upload-results li.is-success { border-left-color: var(--fg-teal-24); }
+.upload-results li.is-warning { border-left-color: var(--accent); }
+.upload-results li.is-error { border-left-color: var(--fg-red-39); }

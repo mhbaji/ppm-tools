@@ -192,3 +192,108 @@ def test_mismatch_is_rejected_and_nothing_saved(app, admin, prepared, kwargs, me
 def test_binary_xls_is_rejected(admin, prepared):
     response = upload(admin, prepared, b"\xd0\xcf\x11\xe0" + b"0" * 100)
     assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Berkas banyak sub unit: lembar "Daftar" + satu lembar per sub unit
+# ---------------------------------------------------------------------------
+
+def _unit_sheet(workbook, name, unit_name, target="12"):
+    sheet = workbook.create_sheet(name)
+    for row in [
+        [unit_name],
+        ["CAPAIAN KINERJA TRIWULAN I TAHUN 2026"],
+        [],
+        ["no", "INDIKATOR", "TW 1 (%)"],
+        ["3", "Program", "100"],
+        ["6", "Serapan Anggaran", "25.5"],
+        [],
+        [],
+        ["Kode", "Tujuan / Sasaran", "Indikator", "Satuan", "IKU", "Target Tahun", "Triwulan I"],
+        ["", "", "", "", "", "", "Target", "Realisasi", "%", "Ket"],
+        ["1", "Tujuan satu", "Indeks A", "Indeks", "", "80", "80", "80", "100"],
+        [],
+        ["Kode", "PROGRAM / KEGIATAN / SUB KEGIATAN", "Indikator", "Satuan", "Target Tahun", "Anggaran",
+         "Triwulan I"],
+        ["", "", "", "", "", "", "Target", "Realisasi", "%", "Ket", "Realisasi Anggaran (Rp)",
+         "Realisasi Anggaran (%)"],
+        ["1.01.01", "Program 1", "Indeks Kematangan", "Indeks", "37", "1000", "9", "5", "55.5", "", "250", "25"],
+        ["1.01.01.2.01", "Kegiatan 1", "", "", "", "1000", "", "", "", "", "250", "25"],
+        ["1.01.01.2.01.0001", "Sub 1", "Jumlah Dokumen", "Dokumen", f"{target} paket", "1000", "1", "1", "100",
+         "https://drive.google.com/drive/folders/abc", "250", "25"],
+        ["", "TOTAL", "", "", "", "1000", "", "", "", "", "250", "25"],
+        [],
+        ["TW", "Catatan", "Isi"],
+        ["TW 1", "Faktor pendorong keberhasilan kinerja:", "Koordinasi baik"],
+    ]:
+        sheet.append(row)
+
+
+def make_multi_workbook(units, skipped=(), broken=None):
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    daftar = workbook.active
+    daftar.title = "Daftar"
+    daftar.append(["No", "Nama subunit", "Kode", "Sheet", "Data TW1"])
+    for number, name in enumerate(units, start=1):
+        daftar.append([number, name, "x", name, "ada"])
+    for name in skipped:
+        daftar.append([0, name, "x", name, "belum"])
+        _unit_sheet(workbook, name, name)
+    for name in units:
+        _unit_sheet(workbook, name, broken or name)
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def two_units(app, admin):
+    from conftest import budget_row, make_budget_workbook
+
+    stage_id = create_year_and_stage(admin)
+    rows = [
+        budget_row("1.01.0.00.0.00.01.0001", "Sekretariat Dinas", "1.01.01", "1.01.01.2.01.0001", 1_000),
+        budget_row("1.01.0.00.0.00.01.0002", "Bidang Lain", "1.01.01", "1.01.01.2.01.0001", 2_000),
+    ]
+    assert import_budget(admin, 2026, stage_id, make_budget_workbook(rows)).status_code == 201
+    with app.extensions["apbd_session_factory"]() as session:
+        period = Period(name="I")
+        session.add(period)
+        for name in ("Program", "Kegiatan", "Sub Kegiatan"):
+            session.add(JobLevel(name=name))
+        session.commit()
+        return period.id
+
+
+def test_multi_sheet_workbook_imports_every_unit(app, admin, two_units):
+    data = make_multi_workbook(["Sekretariat Dinas", "Bidang Lain"], skipped=["Belum Ada"])
+    response = upload(admin, two_units, data, filename="OPD TW1 2026.xlsx")
+    assert response.status_code == 201, response.get_json()
+    body = response.get_json()
+    assert body["units"] == 2 and body["imported_rows"] == 4  # program + sub kegiatan per sub unit
+    assert any("Belum Ada" in w and "dilewati" in w for w in body["warnings"])
+    assert any("dibaca sebagai 12" in w for w in body["warnings"])
+    with app.extensions["apbd_session_factory"]() as session:
+        assert len(session.scalars(select(PerformanceReport)).all()) == 2
+        assert len(session.scalars(select(PerformanceResult)).all()) == 4
+        sub = next(r for r in session.scalars(select(PerformanceResult)).all() if r.evidence_url)
+        assert float(sub.reported_budget) == 1000 and float(sub.realized_budget) == 250
+
+
+def test_multi_sheet_workbook_all_or_nothing(app, admin, two_units):
+    data = make_multi_workbook(["Sekretariat Dinas", "Bidang Lain"])
+    # Ubah nama sub unit pada satu lembar menjadi yang tidak dikenal.
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(BytesIO(data))
+    workbook["Bidang Lain"]["A1"] = "Sub Unit Tidak Dikenal"
+    buffer = BytesIO()
+    workbook.save(buffer)
+    response = upload(admin, two_units, buffer.getvalue(), filename="OPD TW1 2026.xlsx")
+    assert response.status_code == 400
+    assert "Sub Unit Tidak Dikenal" in response.get_json()["error"]
+    with app.extensions["apbd_session_factory"]() as session:
+        assert session.scalars(select(PerformanceReport)).all() == []
+        assert session.scalars(select(PerformanceResult)).all() == []

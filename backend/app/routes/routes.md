@@ -70,3 +70,7 @@
 
 ## Realisasi: kolom triwulan dan persentase
 - `GET /api/realisasi` (publik) dan `GET /api/admin/realisasi` kini mengirim `target_period`, `realization_percentage` (dihitung server, nol-aman) dan `realization_source`. Realisasi anggaran memakai e-Monev bila ada, bila tidak memakai jumlah `budget_details.realization` (e-Rekap, tahapan terakhir) dengan `realization_source: "rekap"`. `note` dan `evidence_url` hanya di endpoint admin. Ekspor Excel publik ikut menambah kolom Target Periode, Realisasi Anggaran, dan % Realisasi.
+
+## Upload realisasi: banyak file dan banyak sub unit
+- `POST /api/admin/realisasi/import` tetap menerima satu file per request; halaman admin mengirim beberapa file berurutan dan menampilkan hasil per file.
+- Satu file `.xlsx` boleh memuat banyak sub unit: lembar `Daftar` (No, Nama subunit, Kode, Sheet, Data TWx) + satu lembar per sub unit (A1 nama sub unit, A2 `CAPAIAN KINERJA TRIWULAN … TAHUN …`, tabel Tujuan/Sasaran, tabel Program/Kegiatan/Sub Kegiatan dengan kolom Anggaran dan Realisasi Anggaran, baris TOTAL, catatan). Sub unit dicari lewat kode di `Daftar`, lalu nama (juga tanpa awalan "BLUD"). Lembar dengan data bukan "ada" atau tanpa baris pekerjaan dilewati dengan peringatan; angka seperti "2 paket" dibaca angka depannya dengan peringatan. Semua lembar disimpan dalam satu transaksi: satu lembar gagal membatalkan seluruh file. Respons memuat `units`.

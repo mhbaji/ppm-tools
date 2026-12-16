@@ -353,6 +353,17 @@ def _rekap_realization(session, year_id: int, rows) -> dict:
     return result
 
 
+def _fill_from_children(parent: dict, children: list[dict]) -> None:
+    """Baris ringkasan tanpa realisasi e-Rekap: jumlahkan realisasi anak (e-Monev)."""
+    if not parent.get("synthetic") or parent["realization"] is not None:
+        return
+    values = [c["realization"] for c in children if c.get("realization") is not None]
+    if values:
+        parent["realization"] = sum(values)
+        parent["realization_source"] = "anak"
+        parent["realization_percentage"] = _percentage(parent["realization"], parent["budget"])
+
+
 def _realization_tree(session, year_id: int, rows, extended: bool = False) -> list[dict]:
     """Susun baris realisasi menjadi pohon Program > Kegiatan > Sub Kegiatan per Sub Unit.
 
@@ -504,8 +515,10 @@ def _realization_tree(session, year_id: int, rows, extended: bool = False) -> li
                         info[1] if info else "(Tanpa kegiatan)", (unit_id, activity_id), "activity",
                     )
                     act["row"]["depth"] = 1
+                _fill_from_children(act["row"], act["subs"])
                 result.append(act["row"])
                 result.extend(sorted(act["subs"], key=lambda s: (s["work_code"] or "", s["pagu_id"] or 0)))
+            _fill_from_children(node["row"], [a["row"] for a in node["acts"].values()])
     return result
 
 

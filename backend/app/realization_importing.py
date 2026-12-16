@@ -305,6 +305,39 @@ def _resolve_work(
     return actual_level, item
 
 
+def _budget_totals(session: Session, year_id: int) -> dict:
+    """Pagu tahapan terakhir per (unit, tingkat, pekerjaan), dihitung sekali per sesi.
+
+    Dulu setiap baris impor menjalankan dua query ke budget_details; dengan ribuan baris
+    (berkas banyak sub unit) itu memakan puluhan detik.
+    """
+    cache = session.info.setdefault("budget_totals", {})
+    if year_id in cache:
+        return cache[year_id]
+    totals: dict = {}
+    stage_id = session.scalar(
+        select(BudgetDetail.stage_id)
+        .where(BudgetDetail.year_id == year_id)
+        .order_by(BudgetDetail.id.desc())
+        .limit(1)
+    )
+    if stage_id is not None:
+        for level, column in (
+            ("program", BudgetDetail.program_id),
+            ("kegiatan", BudgetDetail.activity_id),
+            ("sub_kegiatan", BudgetDetail.subactivity_id),
+        ):
+            for unit_id, work_id, value in session.execute(
+                select(BudgetDetail.organizational_unit_id, column, func.sum(BudgetDetail.budget))
+                .where(BudgetDetail.year_id == year_id, BudgetDetail.stage_id == stage_id)
+                .group_by(BudgetDetail.organizational_unit_id, column)
+            ):
+                if value is not None:
+                    totals[(unit_id, level, work_id)] = Decimal(value)
+    cache[year_id] = totals
+    return totals
+
+
 def _budget_from_detail(
     session: Session,
     year_id: int,
@@ -312,28 +345,7 @@ def _budget_from_detail(
     work_level: str,
     work_id: int,
 ) -> Decimal | None:
-    stage_id = session.scalar(
-        select(BudgetDetail.stage_id)
-        .where(BudgetDetail.year_id == year_id)
-        .order_by(BudgetDetail.id.desc())
-        .limit(1)
-    )
-    if stage_id is None:
-        return None
-    work_column = {
-        "program": BudgetDetail.program_id,
-        "kegiatan": BudgetDetail.activity_id,
-        "sub_kegiatan": BudgetDetail.subactivity_id,
-    }[work_level]
-    value = session.scalar(
-        select(func.sum(BudgetDetail.budget)).where(
-            BudgetDetail.year_id == year_id,
-            BudgetDetail.stage_id == stage_id,
-            BudgetDetail.organizational_unit_id == subunit_id,
-            work_column == work_id,
-        )
-    )
-    return Decimal(value) if value is not None else None
+    return _budget_totals(session, year_id).get((subunit_id, work_level, work_id))
 
 
 def _apply_report_fields(record: PerformanceResult, row: dict[str, Any]) -> None:

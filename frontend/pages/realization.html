@@ -49,17 +49,26 @@
             </select>
           </div>
           <div class="realisasi-file-field">
-            <label class="field-label" for="upload-file">File Excel (.xlsx) atau laporan e-Monev (.xls), maks. 5 MB</label>
-            <input id="upload-file" class="text-control" type="file" accept=".xlsx,.xls" required>
+            <label class="field-label" for="upload-file">File Excel (.xlsx) atau laporan e-Monev (.xls), boleh lebih dari satu, maks. 5 MB per file</label>
+            <input id="upload-file" class="text-control" type="file" accept=".xlsx,.xls" multiple required>
           </div>
           <button id="upload-submit" class="button button-primary" type="submit">Upload</button>
         </form>
         <p id="upload-status" class="form-status" role="status" aria-live="polite"></p>
+        <ul id="upload-results" class="upload-results" aria-label="Hasil upload per file"></ul>
         <p class="helper-text">
           Kolom yang didukung termasuk Nama Sub Unit, Kode, Pekerjaan, Indikator, Satuan,
           Target, Capaian, Persentase Capaian, Anggaran, dan Realisasi. Nama perangkat daerah
           dapat menggunakan SKPD, Sub Unit, Perangkat Daerah, atau OPD.
           Baris tanpa Target akan dilewati dengan peringatan; baris tersebut tidak membatalkan impor.
+        </p>
+        <p class="helper-text">
+          <strong>Beberapa file sekaligus:</strong> pilih semua file di kotak pilih file (Ctrl/Shift + klik).
+          File diproses satu per satu dan hasil tiap file ditampilkan. Satu file boleh berisi banyak sub unit:
+          lembar <em>Daftar</em> berisi daftar sub unit (kolom Nama subunit, Kode, Sheet, Data TW), lalu satu lembar
+          per sub unit dengan judul sub unit di baris 1 dan "CAPAIAN KINERJA TRIWULAN … TAHUN …" di baris 2. Lembar
+          yang kolom datanya bukan "ada" atau tidak berisi baris pekerjaan dilewati dengan peringatan. Bila satu
+          lembar gagal (misalnya sub unit tidak dikenal), seluruh file dibatalkan dan tidak ada data yang tersimpan.
         </p>
         <p class="helper-text">
           Laporan <strong>Capaian Kinerja e-Monev</strong> (satu perangkat daerah per file) juga dapat
