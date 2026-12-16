@@ -1650,3 +1650,6 @@ button.is-busy::after { content: ""; display: inline-block; width: .85em; height
 .realization-depth-2 .frozen-3 { padding-left: 3rem; }
 .realization-depth-0 .frozen-3, .realization-depth-1 .frozen-3 { font-weight: 600; }
 .realization-depth-2 .frozen-3 { font-weight: 400; }
+
+.realization-toggle { margin-right: .35rem; border: 0; background: transparent; color: var(--ink); cursor: pointer; font-size: .9rem; line-height: 1; padding: .1rem .25rem; }
+tr[hidden] { display: none; }

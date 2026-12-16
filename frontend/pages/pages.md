@@ -201,4 +201,4 @@
 ## Tabel Realisasi (publik dan admin)
 - [x] Publik: header dua tingkat (Target Tahun N, Anggaran, grup "Target dan Capaian <periode>": Target, Realisasi, % Kinerja, Realisasi Anggaran, % Realisasi); kolom No, Kode, dan nama beku di kiri; gulir horizontal; tanpa Keterangan.
 - [x] Admin: kolom % Realisasi ditambah; Keterangan dan Bukti tetap hanya di admin.
-- [ ] Belum: pohon yang bisa dilipat per tingkat pada tabel publik (tabel masih datar per baris target).
+- [x] Pohon Sub Unit > Program > Kegiatan > Sub Kegiatan dengan tombol lipat/buka per baris (publik); admin memakai pohon yang sama dengan filter tingkat.

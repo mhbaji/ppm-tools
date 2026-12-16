@@ -127,6 +127,34 @@ function renderSummary(summary) {
   elements.summary.replaceChildren(fragment);
 }
 
+// Lipat/buka anak baris: tingkat -1 = Sub Unit, 0 = Program, 1 = Kegiatan.
+function makeToggle(row, depth) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "realization-toggle";
+  button.textContent = "▾";
+  button.setAttribute("aria-expanded", "true");
+  button.setAttribute("aria-label", "Lipat atau buka rincian");
+  button.addEventListener("click", () => {
+    const collapse = button.getAttribute("aria-expanded") === "true";
+    button.setAttribute("aria-expanded", String(!collapse));
+    button.textContent = collapse ? "▸" : "▾";
+    for (let next = row.nextElementSibling; next; next = next.nextElementSibling) {
+      const nextDepth = next.classList.contains("realization-unit-row")
+        ? -1
+        : Number((next.className.match(/realization-depth-(\d)/) || [])[1] ?? 0);
+      if (nextDepth <= depth) break;
+      next.hidden = collapse;
+      const nested = next.querySelector(".realization-toggle");
+      if (nested && !collapse) {
+        nested.setAttribute("aria-expanded", "true");
+        nested.textContent = "▾";
+      }
+    }
+  });
+  return button;
+}
+
 function renderRows(rows) {
   const fragment = document.createDocumentFragment();
   if (!rows.length) {
@@ -146,6 +174,7 @@ function renderRows(rows) {
       const unitCell = document.createElement("td");
       unitCell.colSpan = columns.length;
       unitCell.textContent = `${item.subunit_code || "—"} — ${item.subunit_name || "—"}`;
+      unitCell.prepend(makeToggle(unitRow, -1));
       unitRow.append(unitCell);
       fragment.append(unitRow);
     }
@@ -157,6 +186,7 @@ function renderRows(rows) {
       if (className) cell.className = className;
       cell.textContent = formatCell(item, key, kind, rowNumber);
       if (key === "work_name") {
+        if (item.depth !== undefined && item.depth < 2) cell.prepend(makeToggle(row, item.depth));
         const badge = document.createElement("span");
         badge.className = "realization-level";
         badge.textContent = item.level || "";
