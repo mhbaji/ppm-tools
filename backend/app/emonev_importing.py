@@ -526,13 +526,36 @@ def parse_emonev_workbook(file_bytes: bytes) -> tuple[list[dict[str, Any]], list
         sheet_by_key = {name.strip().casefold(): name for name in workbook.sheetnames}
         daftar = workbook[sheet_by_key[DAFTAR_SHEET]]
         codes: dict[str, str] = {}
+        columns: dict[str, int] = {}
         for number, row in enumerate(daftar.iter_rows(values_only=True)):
-            if number == 0 or not row or len(row) < 5:
+            if not row:
                 continue
-            sheet_name, status = row[3], str(row[4] or "").strip().casefold()
-            if sheet_name and row[2]:
-                codes[str(sheet_name).strip().casefold()] = str(row[2]).strip()
-            if sheet_name and status and status != "ada":
+            if number == 0:
+                # Kolom dibaca dari judulnya: "Kode", "Sheet", dan "Data TWx" (opsional);
+                # urutannya berbeda antara berkas per kelompok dan berkas semua unit.
+                for position, title in enumerate(row):
+                    label = str(title or "").strip().casefold()
+                    if label == "kode":
+                        columns["code"] = position
+                    elif label == "sheet":
+                        columns["sheet"] = position
+                    elif label.startswith("data"):
+                        columns["status"] = position
+                    elif label.startswith("nama"):
+                        columns["name"] = position
+                if "sheet" not in columns:
+                    raise ValueError('Lembar "Daftar" tidak memiliki kolom "Sheet".')
+                continue
+
+            def cell(key):
+                position = columns.get(key)
+                return row[position] if position is not None and position < len(row) else None
+
+            sheet_name = cell("sheet") or cell("name")
+            status = str(cell("status") or "").strip().casefold()
+            if sheet_name and cell("code"):
+                codes[str(sheet_name).strip().casefold()] = str(cell("code")).strip()
+            if sheet_name and "status" in columns and status and status != "ada":
                 skipped.add(str(sheet_name).strip().casefold())
                 warnings.append(f'Lembar "{sheet_name}" dilewati: data triwulan belum ada.')
         reports: list[dict[str, Any]] = []

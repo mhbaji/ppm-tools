@@ -229,18 +229,25 @@ def _unit_sheet(workbook, name, unit_name, target="12"):
         sheet.append(row)
 
 
-def make_multi_workbook(units, skipped=(), broken=None):
+def make_multi_workbook(units, skipped=(), broken=None, all_units_layout=False):
     from openpyxl import Workbook
 
     workbook = Workbook()
     daftar = workbook.active
     daftar.title = "Daftar"
-    daftar.append(["No", "Nama subunit", "Kode", "Sheet", "Data TW1"])
-    for number, name in enumerate(units, start=1):
-        daftar.append([number, name, "x", name, "ada"])
-    for name in skipped:
-        daftar.append([0, name, "x", name, "belum"])
-        _unit_sheet(workbook, name, name)
+    if all_units_layout:
+        # Berkas "semua unit": kolom Kategori + Kode + Sheet, tanpa kolom Data TW.
+        daftar.append(["No", "Nama subunit", "Kategori", "Kode", "Sheet"])
+        codes = {"Sekretariat Dinas": "1.01.0.00.0.00.01.0001", "Bidang Lain": "1.01.0.00.0.00.01.0002"}
+        for number, name in enumerate(units, start=1):
+            daftar.append([number, name, "OPD", codes[name], name])
+    else:
+        daftar.append(["No", "Nama subunit", "Kode", "Sheet", "Data TW1"])
+        for number, name in enumerate(units, start=1):
+            daftar.append([number, name, "x", name, "ada"])
+        for name in skipped:
+            daftar.append([0, name, "x", name, "belum"])
+            _unit_sheet(workbook, name, name)
     for name in units:
         _unit_sheet(workbook, name, broken or name)
     buffer = BytesIO()
@@ -331,3 +338,11 @@ def test_delete_realization_data_dry_run_then_real(app, admin, prepared):
         assert session.scalars(select(PerformanceReport)).all() == []
         assert session.scalars(select(StrategicIndicator)).all() == []
     assert admin.post("/api/admin/realisasi/delete", json={"year": 2026}).status_code == 400
+
+
+def test_all_units_layout_with_kode_before_sheet(app, admin, two_units):
+    """Berkas "semua unit": Daftar tanpa kolom Data TW; sub unit dicari lewat kolom Kode."""
+    data = make_multi_workbook(["Sekretariat Dinas", "Bidang Lain"], all_units_layout=True)
+    response = upload(admin, two_units, data, filename="Semua Unit TW1 2026.xlsx")
+    assert response.status_code == 201, response.get_json()
+    assert response.get_json()["units"] == 2 and response.get_json()["imported_rows"] == 4
