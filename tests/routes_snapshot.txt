@@ -53,9 +53,11 @@
 /api/admin/perangkat-daerah/<resource>/<int:item_id> DELETE admin_api.delete_admin_department_item
 /api/admin/perangkat-daerah/<resource>/<int:item_id> PATCH admin_api.update_admin_department_item
 /api/admin/realisasi GET admin_api.get_admin_realization
+/api/admin/realisasi/delete POST admin_api.delete_admin_realization_data
 /api/admin/realisasi/import POST admin_api.import_admin_realization
 /api/admin/realisasi/strategic GET admin_api.get_admin_realization_strategic
 /api/admin/realisasi/uploads GET admin_api.get_admin_realization_uploads
+/api/admin/realisasi/uploads/<int:upload_id> DELETE admin_api.delete_admin_realization_upload
 /api/admin/realisasi/uploads/<int:upload_id>/download GET admin_api.download_admin_realization_upload
 /api/admin/shortlinks GET admin_api.get_admin_shortlinks
 /api/admin/shortlinks POST admin_api.create_admin_shortlink
@@ -92,6 +94,7 @@
 /api/admin/tagging PUT admin_api.update_admin_tagging
 /api/admin/tagging-sub-kegiatan GET admin_api.get_admin_tagging
 /api/admin/tagging-sub-kegiatan PUT admin_api.update_admin_tagging
+/api/admin/tagging-sub-kegiatan/delete-all POST admin_api.delete_all_admin_tagging
 /api/admin/tagging-sub-kegiatan/import POST admin_api.import_admin_tagging
 /api/admin/tagging-sub-kegiatan/template GET admin_api.download_tagging_template
 /api/admin/tagging-subtypes/<int:subtype_id> DELETE admin_api.delete_tagging_subtype

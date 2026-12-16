@@ -74,3 +74,8 @@
 ## Upload realisasi: banyak file dan banyak sub unit
 - `POST /api/admin/realisasi/import` tetap menerima satu file per request; halaman admin mengirim beberapa file berurutan dan menampilkan hasil per file.
 - Satu file `.xlsx` boleh memuat banyak sub unit: lembar `Daftar` (No, Nama subunit, Kode, Sheet, Data TWx) + satu lembar per sub unit (A1 nama sub unit, A2 `CAPAIAN KINERJA TRIWULAN … TAHUN …`, tabel Tujuan/Sasaran, tabel Program/Kegiatan/Sub Kegiatan dengan kolom Anggaran dan Realisasi Anggaran, baris TOTAL, catatan). Sub unit dicari lewat kode di `Daftar`, lalu nama (juga tanpa awalan "BLUD"). Lembar dengan data bukan "ada" atau tanpa baris pekerjaan dilewati dengan peringatan; angka seperti "2 paket" dibaca angka depannya dengan peringatan. Semua lembar disimpan dalam satu transaksi: satu lembar gagal membatalkan seluruh file. Respons memuat `units`.
+
+## Hapus data (admin)
+- `DELETE /api/admin/realisasi/uploads/<id>` menghapus riwayat dan berkas sumber unggahan; data realisasi yang sudah masuk tetap (`performance_reports.upload_id` dikosongkan).
+- `POST /api/admin/realisasi/delete` `{year, period_id[, sub_unit_code][, dry_run]}` menghapus capaian kinerja, laporan e-Monev, dan capaian Tujuan/Sasaran pada tahun + periode itu, lalu target dan indikator yang tak lagi punya capaian. `dry_run: true` hanya menghitung. APBD dan master tidak disentuh.
+- `POST /api/admin/tagging-sub-kegiatan/delete-all` `{year[, tagging_code][, dry_run]}` menghapus semua penandaan sub kegiatan/paket (dan tautan sub taggingnya) pada tahun itu; jenis tagging dan sub tagging tetap.

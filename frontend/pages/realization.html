@@ -83,7 +83,7 @@
         <div class="section-heading">
           <div>
             <h2 id="uploads-title">File yang diunggah</h2>
-            <p class="helper-text">File sumber dapat diunduh kembali dari riwayat.</p>
+            <p class="helper-text">File sumber dapat diunduh kembali dari riwayat atau dihapus. Menghapus file tidak menghapus data realisasi yang sudah masuk.</p>
           </div>
           <div class="realisasi-filter">
             <label class="field-label" for="uploads-year">Tahun</label>
@@ -117,6 +117,9 @@
             <p id="data-count" class="helper-text">Pilih tahun dan periode.</p>
           </div>
           <div class="realisasi-detail-actions">
+            <button id="realisasi-delete-data" class="button button-danger" type="button" disabled>
+              Hapus data periode ini
+            </button>
             <button id="realisasi-toggle-all" class="button button-secondary" type="button">
               Buka semua rincian
             </button>

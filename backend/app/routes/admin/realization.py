@@ -16,7 +16,7 @@ from flask import (
     request,
     send_from_directory,
 )
-from sqlalchemy import func, select
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.utils import secure_filename
 
@@ -35,6 +35,8 @@ from ...realization_importing import (
 from ...models import (
     OrganizationalUnit,
     PerformanceReport,
+    PerformanceResult,
+    PerformanceTarget,
     Period,
     RealizationUpload,
     StrategicIndicator,
@@ -195,6 +197,114 @@ def get_admin_realization_uploads():
             ]
         }
     )
+
+
+@admin_blueprint.delete("/admin/realisasi/uploads/<int:upload_id>")
+@admin_required
+def delete_admin_realization_upload(upload_id: int):
+    """Hapus riwayat dan berkas sumber sebuah unggahan (data realisasi yang sudah masuk tidak ikut dihapus)."""
+    with get_session() as database_session:
+        with database_session.begin():
+            item = database_session.get(RealizationUpload, upload_id)
+            if item is None:
+                raise APIError(404, "File unggahan tidak ditemukan.")
+            stored = Path(current_app.config["REALIZATION_UPLOAD_DIR"]) / item.stored_filename
+            database_session.execute(
+                update(PerformanceReport)
+                .where(PerformanceReport.upload_id == item.id)
+                .values(upload_id=None)
+            )
+            database_session.delete(item)
+    stored.unlink(missing_ok=True)
+    return jsonify({"deleted": True, "id": upload_id})
+
+
+@admin_blueprint.post("/admin/realisasi/delete")
+@admin_required
+def delete_admin_realization_data():
+    """Hapus data realisasi satu tahun dan periode (opsional satu sub unit).
+
+    ``dry_run`` hanya menghitung. Yang dihapus: capaian per target, laporan e-Monev
+    (ringkasan, catatan, penandatangan), capaian Tujuan/Sasaran, lalu target dan
+    indikator Tujuan/Sasaran yang tidak lagi punya capaian di periode mana pun.
+    Master sub unit, program, dan data APBD tidak disentuh.
+    """
+    body = request.get_json(silent=True) or {}
+    year_value, period_value = body.get("year"), body.get("period_id")
+    sub_unit_code = str(body.get("sub_unit_code") or "").strip()
+    dry_run = body.get("dry_run") is True
+    try:
+        year, period_id = int(year_value), int(period_value)
+    except (TypeError, ValueError) as error:
+        raise APIError(400, "Tahun dan periode wajib dipilih.") from error
+    with get_session() as database_session:
+        with database_session.begin():
+            year_id = _year_id(database_session, year)
+            if year_id is None:
+                raise APIError(404, f"Tahun {year} tidak tersedia.")
+            if database_session.get(Period, period_id) is None:
+                raise APIError(404, "Periode tidak ditemukan.")
+            unit_filter = []
+            if sub_unit_code:
+                unit_ids = database_session.scalars(
+                    select(OrganizationalUnit.id).where(
+                        OrganizationalUnit.year_id == year_id,
+                        OrganizationalUnit.code == sub_unit_code,
+                    )
+                ).all()
+                if not unit_ids:
+                    raise APIError(404, "Sub unit tidak ditemukan untuk tahun tersebut.")
+                unit_filter = unit_ids
+
+            def targets_of_scope():
+                query = select(PerformanceTarget.id).where(PerformanceTarget.year_id == year_id)
+                if unit_filter:
+                    query = query.where(PerformanceTarget.organizational_unit_id.in_(unit_filter))
+                return query
+
+            def indicators_of_scope():
+                query = select(StrategicIndicator.id).where(StrategicIndicator.year_id == year_id)
+                if unit_filter:
+                    query = query.where(StrategicIndicator.organizational_unit_id.in_(unit_filter))
+                return query
+
+            results_where = (
+                PerformanceResult.period_id == period_id,
+                PerformanceResult.performance_target_id.in_(targets_of_scope()),
+            )
+            reports_where = [PerformanceReport.year_id == year_id, PerformanceReport.period_id == period_id]
+            if unit_filter:
+                reports_where.append(PerformanceReport.organizational_unit_id.in_(unit_filter))
+            strategic_where = (
+                StrategicResult.period_id == period_id,
+                StrategicResult.strategic_indicator_id.in_(indicators_of_scope()),
+            )
+            counts = {
+                "results": database_session.scalar(
+                    select(func.count()).select_from(PerformanceResult).where(*results_where)
+                ) or 0,
+                "reports": database_session.scalar(
+                    select(func.count()).select_from(PerformanceReport).where(*reports_where)
+                ) or 0,
+                "strategic_results": database_session.scalar(
+                    select(func.count()).select_from(StrategicResult).where(*strategic_where)
+                ) or 0,
+            }
+            if not dry_run:
+                database_session.execute(delete(PerformanceResult).where(*results_where))
+                database_session.execute(delete(PerformanceReport).where(*reports_where))
+                database_session.execute(delete(StrategicResult).where(*strategic_where))
+                orphan_targets = delete(PerformanceTarget).where(
+                    PerformanceTarget.id.in_(targets_of_scope()),
+                    ~exists().where(PerformanceResult.performance_target_id == PerformanceTarget.id),
+                )
+                counts["targets"] = database_session.execute(orphan_targets).rowcount or 0
+                orphan_indicators = delete(StrategicIndicator).where(
+                    StrategicIndicator.id.in_(indicators_of_scope()),
+                    ~exists().where(StrategicResult.strategic_indicator_id == StrategicIndicator.id),
+                )
+                counts["strategic_indicators"] = database_session.execute(orphan_indicators).rowcount or 0
+    return jsonify({"dry_run": dry_run, "year": year, "period_id": period_id, **counts})
 
 
 @admin_blueprint.get("/admin/realisasi/uploads/<int:upload_id>/download")

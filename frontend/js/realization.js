@@ -25,6 +25,7 @@ const elements = {
   dataRows: document.querySelector("#data-rows"),
   levelFilter: document.querySelector("#realisasi-level-filter"),
   toggleAll: document.querySelector("#realisasi-toggle-all"),
+  deleteData: document.querySelector("#realisasi-delete-data"),
   pageSizeSelect: document.querySelector("#realisasi-page-size"),
   previous: document.querySelector("#previous-page"),
   next: document.querySelector("#next-page"),
@@ -294,6 +295,66 @@ async function loadStrategic(force = false) {
   }
 }
 
+async function deleteUpload(item, button) {
+  const confirmed = window.confirm(
+    `Hapus file "${item.filename}" (${item.period}) dari riwayat?\n\n`
+    + "Hanya file dan riwayatnya yang dihapus; data realisasi yang sudah masuk tetap ada. "
+    + "Untuk menghapus datanya, pakai tombol \"Hapus data periode ini\".",
+  );
+  if (!confirmed) return;
+  button.disabled = true;
+  try {
+    await fetchJson(`/api/admin/realisasi/uploads/${item.id}`, { method: "DELETE" });
+    setStatus(elements.uploadsStatus, `File "${item.filename}" dihapus.`);
+    await loadUploads();
+  } catch (error) {
+    button.disabled = false;
+    setStatus(elements.uploadsStatus, error.message, true);
+  }
+}
+
+// Hapus semua data realisasi (capaian, laporan e-Monev, Tujuan/Sasaran) pada tahun dan periode terpilih.
+async function deleteRealizationData() {
+  const year = elements.dataYear.value;
+  const period = elements.dataPeriod.value;
+  if (!year || !period) return;
+  const periodName = elements.dataPeriod.selectedOptions[0]?.textContent || period;
+  elements.deleteData.disabled = true;
+  try {
+    const body = { year: Number(year), period_id: Number(period) };
+    const preview = await fetchJson("/api/admin/realisasi/delete", {
+      method: "POST",
+      body: JSON.stringify({ ...body, dry_run: true }),
+    });
+    if (preview.results + preview.reports + preview.strategic_results === 0) {
+      setStatus(elements.dataStatus, `Tidak ada data realisasi ${periodName} tahun ${year}.`);
+      return;
+    }
+    const confirmed = window.confirm(
+      `Hapus data realisasi ${periodName} tahun ${year}?\n\n`
+      + `${preview.results} capaian kinerja, ${preview.reports} laporan e-Monev, `
+      + `${preview.strategic_results} capaian Tujuan/Sasaran.\n`
+      + "Data APBD, master sub unit, dan file unggahan tidak ikut terhapus. "
+      + "Tindakan ini tidak dapat dibatalkan.",
+    );
+    if (!confirmed) return;
+    const result = await fetchJson("/api/admin/realisasi/delete", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    state.page = 0;
+    await Promise.all([loadRows(), loadStrategic(true)]);
+    setStatus(
+      elements.dataStatus,
+      `Data ${periodName} tahun ${year} dihapus: ${result.results} capaian, ${result.reports} laporan.`,
+    );
+  } catch (error) {
+    setStatus(elements.dataStatus, error.message, true);
+  } finally {
+    elements.deleteData.disabled = !(elements.dataYear.value && elements.dataPeriod.value);
+  }
+}
+
 async function loadUploads() {
   const year = elements.uploadsYear.value;
   if (!year) return;
@@ -324,7 +385,12 @@ async function loadUploads() {
       link.className = "button button-secondary";
       link.href = item.download_url;
       link.textContent = "Unduh";
-      actionCell.append(link);
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "button button-danger";
+      deleteButton.textContent = "Hapus";
+      deleteButton.addEventListener("click", () => void deleteUpload(item, deleteButton));
+      actionCell.append(link, " ", deleteButton);
       row.append(actionCell);
       fragment.append(row);
     }
@@ -338,6 +404,7 @@ async function loadUploads() {
 async function loadRows() {
   const year = elements.dataYear.value;
   const period = elements.dataPeriod.value;
+  elements.deleteData.disabled = !year || !period;
   if (!year || !period) return;
   const requestId = ++state.requestId;
   const parameters = new URLSearchParams({
@@ -571,6 +638,7 @@ elements.levelFilter.addEventListener("change", () => {
   state.showDetails = true;
   renderRows(state.currentRows || []);
 });
+elements.deleteData.addEventListener("click", () => void deleteRealizationData());
 elements.toggleAll.addEventListener("click", () => {
   state.showDetails = !state.showDetails;
   renderRows(state.currentRows || []);

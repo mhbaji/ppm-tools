@@ -205,3 +205,7 @@
 
 ## Upload realisasi banyak file (admin)
 - [x] Kotak pilih file menerima beberapa file sekaligus; hasil tiap file (jumlah sub unit, baris, peringatan, atau galat) tampil sebagai daftar.
+
+## Hapus data (admin)
+- [x] Realisasi: tombol **Hapus** per file di "File yang diunggah" (data tidak ikut terhapus) dan **Hapus data periode ini** (hitung dulu, konfirmasi dengan jumlah, lalu hapus).
+- [x] Tagging Sub Kegiatan: **Hapus semua tagging** untuk tahun terpilih, atau hanya jenis tagging yang dipilih di filter (hitung dulu, konfirmasi dengan jumlah).

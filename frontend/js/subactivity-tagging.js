@@ -7,6 +7,7 @@ const elements = {
   identity: document.querySelector("#admin-identity"),
   year: document.querySelector("#admin-year"),
   taggingTypeFilter: document.querySelector("#admin-tagging-type"),
+  deleteAll: document.querySelector("#admin-delete-all-tagging"),
   scope: document.querySelector("#admin-tagging-scope"),
   pageSize: document.querySelector("#admin-page-size"),
   importForm: document.querySelector("#tagging-import-form"),
@@ -54,6 +55,41 @@ function setStatus(message, kind = "") {
   elements.status.textContent = message;
   elements.status.classList.toggle("is-error", kind === "error");
   elements.status.classList.toggle("is-success", kind === "success");
+}
+
+// Hapus semua penandaan pada tahun terpilih (atau hanya jenis tagging yang dipilih).
+async function deleteAllTagging() {
+  const typeCode = elements.taggingTypeFilter.value;
+  const typeName = typeCode ? elements.taggingTypeFilter.selectedOptions[0].textContent : "";
+  const scopeText = typeCode ? `jenis tagging "${typeName}"` : "SEMUA jenis tagging";
+  elements.deleteAll.disabled = true;
+  try {
+    const body = { year: state.year, tagging_code: typeCode || null };
+    const preview = await fetchJson("/api/admin/tagging-sub-kegiatan/delete-all", {
+      method: "POST",
+      body: JSON.stringify({ ...body, dry_run: true }),
+    });
+    if (preview.count === 0) {
+      setStatus(`Tidak ada penandaan ${scopeText} pada tahun ${state.year}.`);
+      return;
+    }
+    const confirmed = window.confirm(
+      `Hapus ${preview.count} penandaan ${scopeText} pada tahun ${state.year}?\n\n`
+      + "Jenis tagging dan sub tagging tetap ada; hanya penandaan sub kegiatan/paket yang dihapus. "
+      + "Tindakan ini tidak dapat dibatalkan.",
+    );
+    if (!confirmed) return;
+    const result = await fetchJson("/api/admin/tagging-sub-kegiatan/delete-all", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    setStatus(`${result.deleted} penandaan ${scopeText} dihapus.`, "success");
+    await Promise.all([loadTagging(), reloadUploadedFiles()]);
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    elements.deleteAll.disabled = false;
+  }
 }
 
 function makeTaggingItem(subactivity) {
@@ -217,6 +253,7 @@ async function loadTagging() {
       );
     }
     elements.taggingTypeFilter.disabled = result.tagging_types.length === 0;
+    elements.deleteAll.disabled = state.year === null;
     elements.importType.disabled = result.tagging_types.length === 0;
     elements.taggingTypeFilter.value = state.taggingTypeCode;
     if (state.taggingTypeCode && !elements.importType.value) {
@@ -394,6 +431,7 @@ async function loadDefaultTahapan(year) {
   state.offset = 0;
   elements.taggingTypeFilter.replaceChildren(new Option("Semua jenis tagging", ""));
   elements.taggingTypeFilter.disabled = true;
+  elements.deleteAll.disabled = true;
   if (state.year === null) {
     elements.list.replaceChildren();
     setStatus("Pilih tahun untuk mengelola tagging.");
@@ -555,6 +593,8 @@ for (const link of [elements.templateEmpty, elements.templateFilled]) {
   });
 }
 elements.year.addEventListener("change", () => window.setTimeout(updateTemplateLinks, 0));
+
+elements.deleteAll.addEventListener("click", () => void deleteAllTagging());
 
 elements.importForm.addEventListener("submit", (event) => {
   void importTaggingWorkbook(event);

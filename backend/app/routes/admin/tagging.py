@@ -705,6 +705,55 @@ def delete_admin_tagging_type(code: int):
             database_session.delete(tagging_type)
     return jsonify({"deleted": True, "code": code})
 
+@admin_blueprint.post("/admin/tagging-sub-kegiatan/delete-all")
+@admin_required
+def delete_all_admin_tagging():
+    """Hapus semua penandaan tagging pada satu tahun (opsional satu jenis tagging).
+
+    ``dry_run`` hanya menghitung. Jenis tagging, sub tagging, dan master anggaran
+    tidak dihapus; hanya penandaan sub kegiatan/paket dan tautan sub taggingnya.
+    """
+    body = request.get_json(silent=True) or {}
+    dry_run = body.get("dry_run") is True
+    try:
+        year = int(body.get("year"))
+    except (TypeError, ValueError) as error:
+        raise APIError(400, "Tahun wajib dipilih.") from error
+    code = body.get("tagging_code")
+    with get_session() as database_session:
+        with database_session.begin():
+            year_id = _year_id(database_session, year)
+            if year_id is None:
+                raise APIError(404, f"Tahun {year} tidak tersedia.")
+            conditions = [SubactivityTagging.year_id == year_id]
+            type_name = None
+            if code not in (None, ""):
+                try:
+                    code_number = int(code)
+                except (TypeError, ValueError) as error:
+                    raise APIError(400, "Kode jenis tagging tidak valid.") from error
+                tagging_type = database_session.scalar(
+                    select(TaggingType).where(
+                        TaggingType.code == code_number, TaggingType.year_id == year_id
+                    )
+                )
+                if tagging_type is None:
+                    raise APIError(404, "Jenis tagging tidak ditemukan pada tahun tersebut.")
+                conditions.append(SubactivityTagging.tagging_type_id == tagging_type.id)
+                type_name = tagging_type.name
+            count = database_session.scalar(
+                select(func.count()).select_from(SubactivityTagging).where(*conditions)
+            ) or 0
+            if not dry_run and count:
+                delete_links_for_taggings(
+                    database_session, select(SubactivityTagging.id).where(*conditions)
+                )
+                database_session.execute(delete(SubactivityTagging).where(*conditions))
+    return jsonify(
+        {"dry_run": dry_run, "year": year, "tagging_name": type_name, "deleted": 0 if dry_run else count, "count": count}
+    )
+
+
 @admin_blueprint.put("/admin/tagging")
 @admin_blueprint.put("/admin/tagging-sub-kegiatan")
 @admin_required

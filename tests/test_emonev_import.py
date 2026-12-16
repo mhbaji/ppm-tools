@@ -297,3 +297,37 @@ def test_multi_sheet_workbook_all_or_nothing(app, admin, two_units):
     with app.extensions["apbd_session_factory"]() as session:
         assert session.scalars(select(PerformanceReport)).all() == []
         assert session.scalars(select(PerformanceResult)).all() == []
+
+
+# ---------------------------------------------------------------------------
+# Hapus unggahan dan hapus data realisasi
+# ---------------------------------------------------------------------------
+
+def test_delete_upload_removes_file_but_keeps_data(app, admin, prepared):
+    body = upload(admin, prepared, make_report()).get_json()
+    from pathlib import Path
+
+    folder = Path(app.config["REALIZATION_UPLOAD_DIR"])
+    assert any(folder.iterdir())
+    assert admin.delete(f"/api/admin/realisasi/uploads/{body['id']}").status_code == 200
+    assert not any(folder.iterdir())
+    assert admin.delete(f"/api/admin/realisasi/uploads/{body['id']}").status_code == 404
+    with app.extensions["apbd_session_factory"]() as session:
+        assert len(session.scalars(select(PerformanceResult)).all()) == 3
+        assert session.scalar(select(PerformanceReport)).upload_id is None
+
+
+def test_delete_realization_data_dry_run_then_real(app, admin, prepared):
+    assert upload(admin, prepared, make_report()).status_code == 201
+    payload = {"year": 2026, "period_id": prepared}
+    preview = admin.post("/api/admin/realisasi/delete", json={**payload, "dry_run": True}).get_json()
+    assert preview["dry_run"] is True and preview["results"] == 3 and preview["reports"] == 1
+    with app.extensions["apbd_session_factory"]() as session:
+        assert len(session.scalars(select(PerformanceResult)).all()) == 3  # dry run tidak mengubah apa pun
+    done = admin.post("/api/admin/realisasi/delete", json=payload).get_json()
+    assert done["results"] == 3 and done["targets"] == 3 and done["strategic_indicators"] == 2
+    with app.extensions["apbd_session_factory"]() as session:
+        assert session.scalars(select(PerformanceResult)).all() == []
+        assert session.scalars(select(PerformanceReport)).all() == []
+        assert session.scalars(select(StrategicIndicator)).all() == []
+    assert admin.post("/api/admin/realisasi/delete", json={"year": 2026}).status_code == 400

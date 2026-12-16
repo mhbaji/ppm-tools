@@ -241,3 +241,34 @@ def test_deleting_tagging_type_removes_its_subtypes(app, seeded):
     with engine.connect() as connection:
         assert connection.exec_driver_sql("SELECT count(*) FROM tagging_subtypes").scalar() == 0
         assert connection.exec_driver_sql("SELECT count(*) FROM subactivity_tagging_subtypes").scalar() == 0
+
+
+def test_delete_all_tagging_dry_run_then_real(seeded):
+    """Hapus semua penandaan pada satu tahun; jenis tagging dan sub tagging tetap."""
+    admin, app = seeded["admin"], seeded["app"] if "app" in seeded else None
+    code = make_type(admin)
+    strategy = make_subtype(admin, code, "Strategi 1")
+    other = make_type(admin, "Stunting")
+    items = admin_items(admin, seeded["stage_id"])
+    tag(admin, items["1.01.01.2.01.0001"], code, [strategy])
+    tag(admin, items["1.01.01.2.01.0002"], other)
+    only = admin.post(
+        "/api/admin/tagging-sub-kegiatan/delete-all",
+        json={"year": 2026, "tagging_code": other, "dry_run": True},
+    ).get_json()
+    assert only["count"] == 1 and only["deleted"] == 0
+    preview = admin.post(
+        "/api/admin/tagging-sub-kegiatan/delete-all", json={"year": 2026, "dry_run": True}
+    ).get_json()
+    assert preview["count"] == 2 and preview["deleted"] == 0
+    one = admin.post(
+        "/api/admin/tagging-sub-kegiatan/delete-all", json={"year": 2026, "tagging_code": other}
+    ).get_json()
+    assert one["deleted"] == 1
+    done = admin.post("/api/admin/tagging-sub-kegiatan/delete-all", json={"year": 2026}).get_json()
+    assert done["deleted"] == 1
+    again = admin.post("/api/admin/tagging-sub-kegiatan/delete-all", json={"year": 2026}).get_json()
+    assert again["count"] == 0
+    # Jenis tagging dan sub tagging tetap ada.
+    assert [s["name"] for s in admin.get(f"/api/admin/tagging-types/{code}/subtypes").get_json()["subtypes"]] == ["Strategi 1"]
+    assert admin.post("/api/admin/tagging-sub-kegiatan/delete-all", json={}).status_code == 400
