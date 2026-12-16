@@ -151,14 +151,18 @@ function renderRows(rows) {
       const normalizedLevel = String(item.level || "").toLocaleLowerCase("id-ID").replace(/[_-]/g, " ");
       const matchesLevel = selectedLevel === "program"
         ? normalizedLevel === "program"
-        : selectedLevel === "sub_kegiatan"
-          ? normalizedLevel === "sub kegiatan"
-          : true;
+        : selectedLevel === "kegiatan"
+          ? normalizedLevel === "kegiatan"
+          : selectedLevel === "sub_kegiatan"
+            ? normalizedLevel === "sub kegiatan"
+            : true;
       if (!matchesLevel) continue;
       const row = document.createElement("tr");
       row.className = "realisasi-detail-row";
       appendTextCell(row, item.work_code || item.subunit_code);
-      appendTextCell(row, `${item.subunit_name || "—"} / ${item.work_name || "—"}`);
+      row.classList.add(`realization-depth-${item.depth ?? 0}`);
+      appendTextCell(row, `[${item.level || ""}] ${item.work_name || "—"}`);
+      row.lastElementChild.classList.add("realization-name-cell");
       appendTextCell(row, item.indicator);
       appendTextCell(row, item.unit);
       appendTextCell(row, displayNumber(item.target), true);
@@ -392,7 +396,7 @@ async function exportExcel() {
     }
     const headers = [
       "Kode",
-      "SKPD / Program / Sub Kegiatan",
+      "Program / Kegiatan / Sub Kegiatan",
       "Indikator",
       "Satuan",
       "Target Tahun",
@@ -407,7 +411,7 @@ async function exportExcel() {
     ];
     const detailRows = rows.map((item) => [
       item.work_code || item.subunit_code,
-      `${item.subunit_name || "—"} / ${item.work_name || "—"}`,
+      `[${item.level || ""}] ${item.work_name || "—"}`,
       item.indicator,
       item.unit,
       item.target,

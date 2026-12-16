@@ -2,8 +2,7 @@
 
 from ..admin_helpers import (
     _realization_statement,
-    _rekap_realization,
-    _serialize_realization_rows,
+    _realization_tree,
     _year_id,
 )
 
@@ -223,17 +222,12 @@ def get_admin_realization():
             period_id,
             request.args.get("q", "").strip(),
         )
-        total = database_session.scalar(
-            select(func.count()).select_from(statement.order_by(None).subquery())
-        ) or 0
-        rows = database_session.execute(
-            statement.limit(limit).offset(offset)
-        ).all()
-        serialized_rows = _serialize_realization_rows(
-            rows,
-            extended=True,
-            rekap=_rekap_realization(database_session, year_id, rows),
-        )
+        # Pohon Program > Kegiatan > Sub Kegiatan per Sub Unit (Kegiatan/Program tanpa
+        # target dibuatkan baris ringkasan); paginasi atas baris pohon.
+        tree_rows = database_session.execute(statement).all()
+        full_items = _realization_tree(database_session, year_id, tree_rows, extended=True)
+        total = len(full_items)
+        serialized_rows = full_items[offset:offset + limit]
     return jsonify(
         {
             "year": year,

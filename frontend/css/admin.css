@@ -905,3 +905,7 @@
 .subtagging-option { font-size: .9em; }
 .tagging-template-links a { margin: 0 .35rem; }
 .tagging-template-links a[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+
+/* Realisasi admin: indentasi tingkat pohon */
+.realisasi-detail-row.realization-depth-1 .realization-name-cell { padding-left: 1.6rem; }
+.realisasi-detail-row.realization-depth-2 .realization-name-cell { padding-left: 3.2rem; }
