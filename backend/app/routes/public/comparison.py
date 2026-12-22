@@ -359,12 +359,17 @@ def get_budget_comparison():
                 )
                 row = rows_by_key.get(key)
                 if row is None:
+                    # Rincian tanpa paket tetap diberi tingkat Paket/Kelompok agar
+                    # rekeningnya tidak menempel langsung di bawah sub kegiatan.
+                    package_label, package_key = record[16], record[16]
+                    if not package_label and record[18]:
+                        package_label, package_key = "(Tanpa paket/kelompok)", ""
                     hierarchy_parts = [
                         f"{record[2]} / {record[5]}",
                         record[8],
                         record[11],
                         record[14],
-                        record[16],
+                        package_label,
                         record[19],
                     ]
                     hierarchy_keys = [
@@ -372,7 +377,7 @@ def get_budget_comparison():
                         record[7],
                         record[10],
                         record[13],
-                        record[16],
+                        package_key,
                         record[18],
                     ]
                     hierarchy_codes = [

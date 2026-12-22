@@ -396,6 +396,8 @@ function submitComparison() {
   state.submittedSources = state.sources.map((source) => ({ ...source }));
   state.offset = 0;
   state.showAll = false;
+  // Hasil baru selalu mulai dari tingkat SKPD agar ringan.
+  elements.levelFilter.value = "skpd";
   void loadComparison();
 }
 

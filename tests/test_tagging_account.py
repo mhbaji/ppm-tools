@@ -162,3 +162,18 @@ def test_subtagging_realization_from_emonev_and_comparison_summary(app, client, 
     assert [entry["budget"] for entry in result["summary"]] == [1500, 100]
     assert [entry["rekening_count"] for entry in result["summary"]] == [2, 1]
     assert [entry["paket_count"] for entry in result["summary"]] == [2, 1]
+
+
+def test_comparison_keeps_package_level_for_rows_without_package(client, prepared):
+    rows = client.get(
+        f"/api/perbandingan-anggaran?selection=stage:2026:{prepared['stage_id']}&tagging_tahapan="
+    ).get_json()["rows"]
+
+    def walk(nodes, parents=()):
+        for node in nodes:
+            if node["level"] == "rekening":
+                assert parents[-1] == "paket", node
+            yield node["name"]
+            yield from walk(node["children"], (*parents, node["level"]))
+
+    assert "(Tanpa paket/kelompok)" in set(walk(rows))
