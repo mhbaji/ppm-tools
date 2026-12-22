@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/css/stunting.css">
     <script src="/js/common.js" defer></script>
     <script src="/js/stunting-common.js" defer></script>
+    <script src="/js/poverty-quarterly.js" defer></script>
     <script src="/js/poverty-statistics.js" defer></script>
   </head>
   <body data-module="poverty">
@@ -37,21 +38,71 @@
         <div id="annual-charts" class="stunting-grid stunting-stack"></div>
       </section>
 
-      <section id="panel-triwulanan" class="panel" role="tabpanel" aria-labelledby="tab-triwulanan" hidden>
-        <h2>Rekap triwulanan per kelurahan</h2>
+      <section id="panel-triwulanan" role="tabpanel" aria-labelledby="tab-triwulanan" hidden>
         <p id="quarterly-status" class="stunting-empty-box">Memuat...</p>
         <div id="quarterly-content" hidden>
-          <div class="stunting-filters stunting-stack">
-            <label class="field-label">Periode <select id="quarterly-period" class="select-control"></select></label>
-            <label class="field-label">Satuan <select id="quarterly-unit" class="select-control">
-              <option value="households">Keluarga</option>
-              <option value="persons">Individu</option>
-            </select></label>
-            <a id="quarterly-excel" class="button button-export">Excel</a>
+          <div class="panel">
+            <div class="stunting-filters">
+              <label class="field-label">Periode <select id="quarterly-period" class="select-control"></select></label>
+              <label class="field-label">Wilayah <select id="quarterly-area" class="select-control"></select></label>
+              <label class="field-label">Satuan <select id="quarterly-unit" class="select-control">
+                <option value="households">Keluarga</option>
+                <option value="persons">Individu</option>
+              </select></label>
+              <a id="quarterly-excel" class="button button-export">Excel</a>
+            </div>
           </div>
-          <div id="quarterly-table" class="stunting-table-scroll stunting-stack"></div>
-          <p class="stunting-source">Sumber: DTSEN. Desil adalah peringkat kesejahteraan, bukan angka kemiskinan resmi BPS. Nonaktif tidak termasuk dalam kolom Jumlah.</p>
-          <div id="quarterly-trend" class="stunting-stack"></div>
+
+          <section class="panel stunting-stack" aria-labelledby="summary-title">
+            <h2 id="summary-title">Rangkuman <span data-area-name></span></h2>
+            <div id="quarterly-summary-box"></div>
+            <p class="stunting-source">Sumber: DTSEN. Desil membagi keluarga menjadi 10 kelompok kesejahteraan (Desil 1 terendah). Desil bukan angka kemiskinan resmi BPS.</p>
+          </section>
+
+          <section class="panel stunting-stack" aria-labelledby="composition-title">
+            <h2 id="composition-title">Komposisi desil <span data-area-name></span></h2>
+            <div id="quarterly-composition"></div>
+          </section>
+
+          <section class="panel stunting-stack" aria-labelledby="trend-title">
+            <h2 id="trend-title">Tren <span data-area-name></span></h2>
+            <p id="quarterly-trend-note" class="helper-text"></p>
+            <h3>Jumlah keluarga dan individu</h3>
+            <div id="quarterly-trend-total" class="stunting-trend-grid"></div>
+            <h3 class="stunting-stack">Tiap desil</h3>
+            <div id="quarterly-trend-desil" class="stunting-trend-grid"></div>
+            <h3 class="stunting-stack">Angka per triwulan</h3>
+            <div id="quarterly-trend-table" class="stunting-table-scroll"></div>
+          </section>
+
+          <section class="panel stunting-stack" aria-labelledby="compare-title">
+            <h2 id="compare-title">Perbandingan antarwilayah</h2>
+            <p class="helper-text">Diurutkan dari porsi tertinggi, agar wilayah besar dan kecil dapat dibandingkan secara adil.</p>
+            <div class="stunting-filters">
+              <label class="field-label">Tingkat <select id="compare-level" class="select-control">
+                <option value="kec">Kecamatan</option>
+                <option value="kel" selected>Kelurahan</option>
+              </select></label>
+              <label class="field-label">Kelompok <select id="compare-measure" class="select-control">
+                <option value="low" selected>Desil 1–4</option>
+                <option value="d1">Desil 1</option>
+                <option value="d2">Desil 2</option>
+                <option value="d3">Desil 3</option>
+                <option value="d4">Desil 4</option>
+                <option value="d5">Desil 5</option>
+                <option value="d6_10">Desil 6–10</option>
+                <option value="unranked">Belum pemeringkatan</option>
+                <option value="total">Jumlah terdata</option>
+              </select></label>
+            </div>
+            <div id="quarterly-compare" class="stunting-stack"></div>
+          </section>
+
+          <section class="panel stunting-stack" aria-labelledby="detail-title">
+            <h2 id="detail-title">Tabel per kelurahan</h2>
+            <div id="quarterly-table" class="stunting-table-scroll"></div>
+            <p class="stunting-source">Nonaktif tidak termasuk dalam kolom Jumlah.</p>
+          </section>
         </div>
       </section>
     </main>

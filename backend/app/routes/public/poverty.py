@@ -121,7 +121,7 @@ def get_poverty_annual():
 
 @public_blueprint.get("/kemiskinan/quarterly")
 def get_poverty_quarterly():
-    """Satu triwulan (bawaan: terbaru) per kecamatan → kelurahan, plus tren total kota."""
+    """Satu triwulan (bawaan: terbaru) per kecamatan → kelurahan, plus tren semua wilayah."""
     year = _int_arg("year", "year", required=False)
     quarter = _int_arg("quarter", "quarter", required=False)
     with get_session() as session:
@@ -136,8 +136,11 @@ def get_poverty_quarterly():
         if request.args.get("format") != "excel":
             data["periods"] = _periods(reports)
             data["trend"] = [
-                {"label": period_label("quarter", item.period, item.year), "total": _quarter_data(session, item)["total"]}
-                for item in reports
+                {
+                    "label": item["period_label"], "year": item["year"], "quarter": item["quarter"],
+                    "total": item["total"], "districts": item["districts"],
+                }
+                for item in (_quarter_data(session, report) for report in reports)
             ]
             return jsonify(data)
     columns = [("total", "Jumlah")] + [(group["code"], group["name"]) for group in data["groups"]]

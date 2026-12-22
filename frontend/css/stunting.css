@@ -265,6 +265,11 @@
 .stunting-scroll-10 { max-height: 412px; overflow-y: auto; padding-right: 6px; }
 .stunting-scroll-10 .stunting-bar { min-height: 34px; }
 
-/* Tabel DTSEN: nama kelurahan tidak terpotong, judul kolom panjang boleh dua baris. */
-#quarterly-table .sticky-col { min-width: 170px; }
-#quarterly-table thead th { white-space: normal; }
+/* Statistik DTSEN triwulanan. */
+#quarterly-table .sticky-col, #quarterly-trend-table .sticky-col { min-width: 170px; }
+#quarterly-table thead th, #quarterly-trend-table thead th { white-space: normal; }
+#quarterly-table tr.is-subtotal td { background: var(--bg-blue-99); font-weight: 700; }
+.stunting-summary-list { margin: 14px 0 0; padding-left: 20px; line-height: 1.7; }
+.stunting-trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.stunting-trend-item { min-width: 0; }
+.stunting-trend-item h4 { margin: 0 0 4px; font-size: 14px; }

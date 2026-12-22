@@ -97,6 +97,8 @@ def test_public_quarterly(client, admin_headers):
     assert summary["ready"] and summary["quarter"] == 4 and summary["total"]["dtsen_d1_households"] == 27
     data = client.get("/api/kemiskinan/quarterly?year=2026&quarter=3").get_json()
     assert data["quarter"] == 3 and len(data["periods"]) == 2 and len(data["trend"]) == 2
+    assert [item["quarter"] for item in data["trend"]] == [3, 4]
+    assert len(data["trend"][0]["districts"]) == 4 and data["trend"][0]["districts"][0]["villages"]
     excel = client.get("/api/kemiskinan/quarterly?format=excel")
     assert excel.status_code == 200 and excel.data[:2] == b"PK"
 

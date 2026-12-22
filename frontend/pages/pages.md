@@ -166,7 +166,7 @@
 
 ## Publik / Kemiskinan (`/kemiskinan/*`)
 - [x] Header sendiri ("Kemiskinan Kota Tegal") dengan navigasi Dashboard · Statistik · Anggaran · Data Dukung (partial `poverty-nav`), menu publik Tematik → Kemiskinan. `<body data-module="poverty">` membuat `stunting-common.js`, `stunting-budget.js`, `stunting-files.js` memakai API `/api/kemiskinan/*`.
-- [x] Dashboard (`poverty-dashboard.js`): kartu 8 indikator (utama KMS-01, selisih dengan tahun lalu, target), panel anggaran, rekap DTSEN triwulan terbaru (terdata, Desil 1, Desil 1–4, 5 kelurahan Desil 1 terbanyak), berkas terbaru. Statistik (`poverty-statistics.js`): tab Tahunan (tabel tahun × indikator, grafik garis dengan garis target putus-putus, Excel) dan Triwulanan (pilih periode dan satuan, tabel kecamatan/kelurahan per desil, tren Desil 1, Excel; data dari `/api/kemiskinan/quarterly`). Indikator polaritas netral (garis kemiskinan) tidak dinilai.
+- [x] Dashboard (`poverty-dashboard.js`): kartu 8 indikator (utama KMS-01, selisih dengan tahun lalu, target), panel anggaran, rekap DTSEN triwulan terbaru (terdata, Desil 1, Desil 1–4, 5 kelurahan Desil 1 terbanyak), berkas terbaru. Statistik (`poverty-statistics.js`): tab Tahunan (tabel tahun × indikator, grafik garis dengan garis target putus-putus, Excel) dan Triwulanan (`poverty-quarterly.js`: pilih periode, wilayah kota/kecamatan/kelurahan, satuan; rangkuman dengan perubahan dari triwulan sebelumnya, komposisi desil, tren keluarga, individu dan tiap desil, perbandingan antarwilayah berdasar porsi, tabel rinci, Excel; data dari `/api/kemiskinan/quarterly`). Indikator polaritas netral (garis kemiskinan) tidak dinilai.
 - [x] `/poverty` dan `/poverty/<path>` dialihkan 301 ke `/kemiskinan[/path]` beserta query.
 
 ## Publik / Stunting (`/stunting/*`)
