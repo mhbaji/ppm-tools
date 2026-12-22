@@ -10,6 +10,7 @@ from sqlalchemy import and_, exists, func, or_, select, tuple_
 from ..models import (
     SubactivityTaggingSubtype,
     TaggingSubtype,
+    Account,
     Activity,
     Program,
     BudgetDetail,
@@ -302,6 +303,44 @@ def _public_tagging_data(
                 }
             )
 
+    # Rekening belanja per (sub unit, sub kegiatan, paket); paket None = rincian tanpa paket.
+    accounts: dict[tuple[int, int, int | None], list[dict[str, Any]]] = defaultdict(list)
+    if item_rows:
+        account_rows = session.execute(
+            select(
+                BudgetDetail.organizational_unit_id,
+                BudgetDetail.subactivity_id,
+                BudgetDetail.package_group_id,
+                Account.code,
+                Account.name,
+                func.sum(func.coalesce(BudgetDetail.budget, 0)),
+            )
+            .join(Account, Account.id == BudgetDetail.account_id)
+            .where(
+                BudgetDetail.year_id == year_id,
+                BudgetDetail.stage_id == stage_id,
+                tuple_(
+                    BudgetDetail.organizational_unit_id,
+                    BudgetDetail.subactivity_id,
+                ).in_({(row[1], row[4]) for row in item_rows}),
+            )
+            .group_by(
+                BudgetDetail.organizational_unit_id,
+                BudgetDetail.subactivity_id,
+                BudgetDetail.package_group_id,
+                Account.code,
+                Account.name,
+            )
+            .order_by(Account.code, Account.name)
+        ).all()
+        for unit_id, activity_id, package_id, code, name, amount in account_rows:
+            accounts[(unit_id, activity_id, package_id)].append(
+                {"code": code, "name": name, "budget": int(amount or 0)}
+            )
+        for (unit_id, activity_id), children in children_by_parent.items():
+            for child in children:
+                child["accounts"] = accounts.get((unit_id, activity_id, child["paket_kelompok_id"]), [])
+
     periods = [
         {"id": period_id, "name": name, "label": _period_label(name)}
         for period_id, name in session.execute(
@@ -404,6 +443,7 @@ def _public_tagging_data(
                 "children": children_by_parent.get(pair, [])
                 if row[8] is None
                 else [],
+                "accounts": accounts.get((unit_id, activity_id, row[8]), []),
             }
         )
     return items, summary, periods, len(rows)

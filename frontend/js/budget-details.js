@@ -55,23 +55,12 @@ const hierarchyLevels = {
   kegiatan: 2,
   sub_kegiatan: 3,
   paket: 4,
-  kelompok: 5,
-  rekening: 6,
+  kelompok: 4,
+  rekening: 5,
 };
 
 function hasActiveSearch() {
   return Boolean(state.search || state.levelSearch);
-}
-
-function withoutAccountRows(rows) {
-  const visibleRows = rows.filter((row) => row.level !== "rekening");
-  const parentKeys = new Set(
-    visibleRows.map((row) => row.parent_key).filter(Boolean),
-  );
-  return visibleRows.map((row) => ({
-    ...row,
-    has_children: parentKeys.has(row.row_key),
-  }));
 }
 
 function setTableStatus(message, isError = false) {
@@ -135,6 +124,8 @@ function visibleRows() {
     if ((hierarchyLevels[record.level] ?? 0) >= hierarchyLevels[state.displayLevel]) return;
     if (!state.expandedRows.has(record.row_key)) return;
     for (const child of childrenByParent.get(record.row_key) || []) {
+      // Rekening belanja hanya tampil bila dipilih di "Tampilkan hingga".
+      if (child.level === "rekening" && state.displayLevel !== "rekening") continue;
       appendVisible(child);
     }
   }
@@ -145,11 +136,23 @@ function visibleRows() {
   return visible;
 }
 
+function expandableKeys() {
+  const keys = new Set();
+  for (const row of Array.from(state.detailRows.values()).flat()) {
+    if (row.level !== "rekening" || state.displayLevel === "rekening") keys.add(row.parent_key);
+  }
+  return keys;
+}
+
+function detailExpandableRows() {
+  const keys = expandableKeys();
+  return [...state.rootRows, ...Array.from(state.detailRows.values()).flat()].filter(
+    (row) => row.has_children && (!state.detailRows.has(row.root_code) || keys.has(row.row_key)),
+  );
+}
+
 function updateDetailsButton() {
-  const expandableRows = [
-    ...state.rootRows,
-    ...Array.from(state.detailRows.values()).flat(),
-  ].filter((row) => row.has_children);
+  const expandableRows = detailExpandableRows();
   const allExpanded = expandableRows.length > 0
     && expandableRows.every((row) => state.expandedRows.has(row.row_key));
   elements.toggleDetails.textContent = allExpanded
@@ -161,15 +164,21 @@ function updateDetailsButton() {
 
 function renderRows() {
   const records = visibleRows();
+  const expandable = expandableKeys();
   const levelLabels = {
     skpd: "SKPD",
     program: "PROGRAM",
     kegiatan: "KEGIATAN",
     sub_kegiatan: "SUBKEGIATAN",
     paket: "PAKET/KELOMPOK",
+    rekening: "REKENING BELANJA",
   };
   const fragment = document.createDocumentFragment();
-  for (const record of records) {
+  for (const source of records) {
+    const record = source.level === "skpd" || state.displayLevel === "rekening" || !source.has_children
+      || !state.detailRows.has(source.root_code)
+      ? source
+      : { ...source, has_children: expandable.has(source.row_key) };
     const row = document.createElement("tr");
     row.className = `hierarchy-row hierarchy-${record.level}${record.has_children ? " has-children" : ""}`;
     if (record.has_children) {
@@ -241,9 +250,8 @@ async function loadDetailsForSkpd(skpdCodes) {
     const result = await fetchJson(`/api/anggaran?${parameters.toString()}`);
     if (requestId !== state.requestId || selectionId !== state.selectionId) return;
 
-    const visibleRows = withoutAccountRows(result.rows);
     const rowsByRoot = new Map(missingCodes.map((code) => [code, []]));
-    for (const row of visibleRows) {
+    for (const row of result.rows) {
       if (row.level !== "skpd") rowsByRoot.get(row.root_code)?.push(row);
     }
     for (const [code, rows] of rowsByRoot) state.detailRows.set(code, rows);
@@ -252,7 +260,7 @@ async function loadDetailsForSkpd(skpdCodes) {
       loadedRoots.has(root.root_code)
         ? {
           ...root,
-          has_children: visibleRows.some((row) => row.parent_key === root.row_key),
+          has_children: result.rows.some((row) => row.parent_key === root.row_key),
         }
         : root
     ));
@@ -287,10 +295,7 @@ async function toggleRow(record) {
 }
 
 async function toggleAllDetails() {
-  const expandableRows = [
-    ...state.rootRows,
-    ...Array.from(state.detailRows.values()).flat(),
-  ].filter((row) => row.has_children);
+  const expandableRows = detailExpandableRows();
   const allExpanded = expandableRows.length > 0
     && expandableRows.every((row) => state.expandedRows.has(row.row_key));
   if (allExpanded) {
@@ -303,16 +308,10 @@ async function toggleAllDetails() {
 
   try {
     await loadDetailsForSkpd(state.rootRows.map((row) => row.root_code));
-    for (const row of state.rootRows) {
-      if (row.has_children) state.expandedRows.add(row.row_key);
-    }
-    for (const rows of state.detailRows.values()) {
-      for (const row of rows) {
-        if (row.has_children) state.expandedRows.add(row.row_key);
-      }
-    }
-    state.displayLevel = "kelompok";
-    elements.levelFilter.value = "kelompok";
+    // "Buka semua" sampai Paket/Kelompok, atau sampai rekening bila itu yang sedang dipilih.
+    state.displayLevel = state.displayLevel === "rekening" ? "rekening" : "kelompok";
+    elements.levelFilter.value = state.displayLevel;
+    for (const row of detailExpandableRows()) state.expandedRows.add(row.row_key);
     renderRows();
   } catch (error) {
     elements.yearStatus.textContent = error.message;
@@ -332,6 +331,7 @@ async function exportExcel() {
   if (state.search) parameters.set("q", state.search);
   if (state.levelSearch) parameters.set("level_q", state.levelSearch);
   parameters.set("search_level", state.searchLevel);
+  if (state.displayLevel === "rekening") parameters.set("detail", "rekening");
   for (const option of elements.exportSubunits.selectedOptions) {
     parameters.append("skpd_code", option.value);
   }
@@ -392,13 +392,11 @@ async function exportPdf() {
   elements.yearStatus.textContent = "Menyiapkan data PDF...";
   try {
     const result = await fetchJson(`/api/anggaran?${parameters}`);
-    state.rootRows = result.paginated
-      ? result.rows
-      : withoutAccountRows(result.rows);
+    state.rootRows = result.rows;
     state.detailRows.clear();
     state.expandedRows.clear();
-    state.displayLevel = "kelompok";
-    elements.levelFilter.value = "kelompok";
+    state.displayLevel = previousDisplayLevel === "rekening" ? "rekening" : "kelompok";
+    elements.levelFilter.value = state.displayLevel;
     renderRows();
     window.print();
   } catch (error) {
@@ -447,9 +445,7 @@ async function loadData() {
   try {
     const result = await fetchJson(`/api/anggaran?${parameters.toString()}`);
     if (requestId !== state.requestId) return;
-    state.rootRows = result.paginated
-      ? result.rows
-      : withoutAccountRows(result.rows);
+    state.rootRows = result.rows;
     state.detailRows.clear();
     state.expandedRows.clear();
     state.loadingRoots.clear();

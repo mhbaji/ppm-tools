@@ -166,11 +166,16 @@ function setTableStatus(message, isError = false) {
   elements.tableWrap.hidden = Boolean(message);
 }
 
+// Kedalaman rincian: sampai Paket/Kelompok, atau Rekening Belanja bila dipilih.
+function exportDepth() {
+  return elements.levelFilter.value === "rekening" ? 5 : 4;
+}
+
 function renderResult(result) {
   const header = document.createElement("tr");
   for (const label of [
     "Kode",
-    "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok",
+    "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok / Rekening Belanja",
     ...result.columns,
   ]) {
     const cell = document.createElement("th");
@@ -193,9 +198,10 @@ function renderResult(result) {
     kegiatan: 2,
     sub_kegiatan: 3,
     kelompok: 4,
+    rekening: 5,
   };
   const maxDepth = state.showAll
-    ? levelDepth.kelompok
+    ? exportDepth()
     : levelDepth[elements.levelFilter.value] ?? 0;
   appendVisibleRows(result.rows);
   const fragment = document.createDocumentFragment();
@@ -404,8 +410,8 @@ elements.levelFilter.addEventListener("change", () => {
 });
 elements.toggleAll.addEventListener("click", () => {
   state.showAll = !state.showAll;
-  if (state.showAll) elements.levelFilter.value = "kelompok";
-  else elements.levelFilter.value = "skpd";
+  if (!state.showAll) elements.levelFilter.value = "skpd";
+  else if (elements.levelFilter.value !== "rekening") elements.levelFilter.value = "kelompok";
   if (state.result) renderResult(state.result);
 });
 elements.searchForm.addEventListener("submit", (event) => {
@@ -446,10 +452,10 @@ elements.exportExcel.addEventListener("click", async () => {
     const result = await fetchJson(`/api/perbandingan-anggaran?${parameters}`);
     const headers = [
       "Kode",
-      "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok",
+      "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok / Rekening Belanja",
       ...result.columns,
     ];
-    const visibleRows = result.rows.filter((item) => item.depth <= 4);
+    const visibleRows = result.rows.filter((item) => item.depth <= exportDepth());
     const rows = visibleRows.map((item) => [
       item.code,
       `${" ".repeat(item.depth * 2)}${item.name}`,
@@ -490,7 +496,7 @@ elements.exportPdf.addEventListener("click", async () => {
   const title = "Perbandingan Anggaran";
   const columns = [
     "Kode",
-    "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok",
+    "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok / Rekening Belanja",
     ...result.columns,
   ];
   const headings = columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("");
@@ -498,7 +504,7 @@ elements.exportPdf.addEventListener("click", async () => {
     const parameters = requestParameters();
     parameters.set("format", "all");
     const fullResult = await fetchJson(`/api/perbandingan-anggaran?${parameters}`);
-    const items = fullResult.rows.filter((item) => item.depth <= 4);
+    const items = fullResult.rows.filter((item) => item.depth <= exportDepth());
     const body = items.map((item) =>
       `<tr class="${item.has_children ? "comparison-export-parent" : ""}"><td>${escapeHtml(item.code)}</td><td style="padding-left:${8 + item.depth * 14}px">${escapeHtml(item.name)}</td>${item.amounts.map((amount) =>
         `<td>${escapeHtml(formatCurrency(amount))}</td>`).join("")}</tr>`,

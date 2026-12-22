@@ -52,27 +52,23 @@ def test_budget_search_filters_rows(client, seeded):
     assert sum(row["pagu"] for row in roots) == 4_000_000
 
 
-def test_budget_public_rows_exclude_accounts(client, seeded):
+def test_budget_public_rows_include_accounts(client, seeded):
     url = f"/api/anggaran?year=2026&tahapan_id={seeded['stage_id']}&format=all"
-    body = client.get(url).get_json()
-    levels = {row["level"] for row in body["rows"]}
-    assert "rekening" not in levels
-    keys_with_children = {row["parent_key"] for row in body["rows"] if row["parent_key"]}
-    for row in body["rows"]:
+    rows = client.get(url).get_json()["rows"]
+    accounts = [row for row in rows if row["level"] == "rekening"]
+    assert accounts and all(row["code"] and row["name"] for row in accounts)
+    keys_with_children = {row["parent_key"] for row in rows if row["parent_key"]}
+    for row in rows:
         assert row["has_children"] == (row["row_key"] in keys_with_children)
 
 
-def test_budget_admin_still_sees_accounts(seeded):
-    url = f"/api/anggaran?year=2026&tahapan_id={seeded['stage_id']}&format=all"
-    levels = {row["level"] for row in seeded["admin"].get(url).get_json()["rows"]}
-    assert "rekening" in levels
+def test_budget_excel_includes_accounts_only_when_requested(client, seeded):
+    def codes(extra):
+        url = f"/api/anggaran?year=2026&tahapan_id={seeded['stage_id']}&format=excel{extra}"
+        sheet = load_workbook(BytesIO(client.get(url).data), read_only=True).worksheets[0]
+        return [row[0] for row in sheet.iter_rows(values_only=True)]
 
-
-def test_budget_search_by_account_level_hides_account_rows_for_public(client, seeded):
-    url = (f"/api/anggaran?year=2026&tahapan_id={seeded['stage_id']}"
-           "&search_level=rekening&level_q=Alat+Tulis")
-    rows = client.get(url).get_json()["rows"]
-    assert rows and all(row["level"] != "rekening" for row in rows)
+    assert len(codes("&detail=rekening")) > len(codes(""))
 
 
 def test_budget_excel_export(client, seeded):

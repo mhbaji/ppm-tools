@@ -744,6 +744,7 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .tagging-level-kegiatan { padding-left: 28px; }
 .tagging-level-sub_kegiatan { padding-left: 42px; }
 .tagging-level-paket { padding-left: 70px; }
+.tagging-level-rekening { padding-left: 98px; }
 .comparison-table th:first-child,
 .comparison-table td:first-child {
   position: sticky;

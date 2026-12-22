@@ -210,10 +210,16 @@ function periodForQuarter(quarter) {
   });
 }
 
+// Tingkat terdalam untuk "Buka semua": Paket/Kelompok, atau Rekening Belanja bila dipilih.
+function deepestLevel() {
+  return elements.levelFilter.value === "rekening" ? "rekening" : "paket";
+}
+
 function expandableNodes() {
   const nodes = [];
+  const maxLevel = levelIndex[deepestLevel()];
   walkTree(state.items, (node) => {
-    if (node.children.length > 0) nodes.push(node);
+    if (node.children.some((child) => levelIndex[child.level] <= maxLevel)) nodes.push(node);
   });
   return nodes;
 }
@@ -229,7 +235,7 @@ function updateToggleAll() {
     : "Buka semua rincian";
 }
 
-const LEVELS = ["sub_unit", "program", "kegiatan", "sub_kegiatan", "paket"];
+const LEVELS = ["sub_unit", "program", "kegiatan", "sub_kegiatan", "paket", "rekening"];
 const levelIndex = Object.fromEntries(LEVELS.map((name, index) => [name, index]));
 const codeCollator = new Intl.Collator("id", { numeric: true });
 
@@ -251,7 +257,16 @@ function addPeriods(target, source) {
   }
 }
 
-// Susun item datar menjadi pohon: Sub Unit → Program → Kegiatan → Sub Kegiatan → Paket.
+function addAccounts(parent, accounts) {
+  for (const account of accounts || []) {
+    childNode(parent, `rekening:${account.code}:${account.name}`, () => treeNode(
+      "rekening", `${parent.id}:rekening:${account.code}:${account.name}`, account.code, account.name,
+      { budget: Number(account.budget || 0), realization_total: null },
+    ));
+  }
+}
+
+// Susun item datar menjadi pohon: Sub Unit → Program → Kegiatan → Sub Kegiatan → Paket → Rekening.
 function buildTree(items) {
   const roots = { map: new Map() };
   for (const item of items) {
@@ -281,29 +296,40 @@ function buildTree(items) {
     if (isParentRow) {
       activity.parentBudget = Number(item.budget || 0);
       for (const child of item.children || []) {
-        activity.map.set(String(child.paket_kelompok_id), treeNode(
+        const packageNode = treeNode(
           "paket", child.id, "", child.paket_kelompok_name,
           { budget: Number(child.budget || 0), realization_total: null },
-        ));
+        );
+        addAccounts(packageNode, child.accounts);
+        activity.map.set(String(child.paket_kelompok_id), packageNode);
       }
+      addAccounts(activity, item.accounts);
     } else {
-      activity.map.set(String(item.paket_kelompok_id), treeNode(
+      const packageNode = treeNode(
         "paket", `package:${activityKey}:${item.paket_kelompok_id}`, "",
         item.paket_kelompok_name, { budget: Number(item.budget || 0), realization_total: null },
-      ));
+      );
+      addAccounts(packageNode, item.accounts);
+      activity.map.set(String(item.paket_kelompok_id), packageNode);
     }
   }
 
   function finish(node) {
     node.children = Array.from(node.map.values());
     delete node.map;
-    if (node.level !== "paket" && node.level !== "sub_kegiatan") {
+    if (node.level === "paket") {
+      // Anggaran paket sudah dari data; rekening hanya rinciannya (jangan dijumlah ulang).
+      node.children.forEach(finish);
+      return node;
+    }
+    if (node.level !== "sub_kegiatan") {
       node.children.sort((a, b) => codeCollator.compare(a.code, b.code));
     }
     if (node.level === "sub_kegiatan") {
       node.children.forEach(finish);
       node.budget = node.parentBudget
-        ?? node.children.reduce((total, child) => total + child.budget, 0);
+        ?? node.children.filter((child) => child.level === "paket")
+          .reduce((total, child) => total + child.budget, 0);
       delete node.parentBudget;
       return node;
     }
@@ -344,8 +370,8 @@ function renderItems(items, resetExpanded = true) {
     const row = document.createElement("tr");
     row.className = `tagging-hierarchy-row tagging-${item.level}`;
     const rowId = String(item.id);
-    const hasChildren = Array.isArray(item.children)
-      && item.children.length > 0;
+    const children = item.children.filter((child) => levelIndex[child.level] <= maxLevel);
+    const hasChildren = children.length > 0;
     const isExpanded = state.expandedRows.has(rowId);
     if (hasChildren && levelIndex[item.level] < maxLevel) {
       row.tabIndex = 0;
@@ -395,7 +421,7 @@ function renderItems(items, resetExpanded = true) {
     for (const quarter of [1, 2, 3, 4]) {
       const period = periodForQuarter(quarter);
       row.append(makeCell(
-        period && item.level !== "paket"
+        period && item.level !== "paket" && item.level !== "rekening"
           ? formatCurrency(item.realization_by_period?.[period.name])
           : null,
         true,
@@ -403,7 +429,7 @@ function renderItems(items, resetExpanded = true) {
     }
     container.append(row);
     if (hasChildren && isExpanded && levelIndex[item.level] < maxLevel) {
-      for (const child of item.children) appendItem(child, container, true);
+      for (const child of children) appendItem(child, container, true);
     }
   }
 
@@ -501,6 +527,27 @@ function escapeHtml(value) {
   })[character]);
 }
 
+// Rincian rekening untuk unduhan (tanpa duplikat antar jenis tagging).
+function accountRows(items) {
+  const rows = new Map();
+  for (const item of items) {
+    const groups = [[item.paket_kelompok_name, item.paket_kelompok_id, item.accounts],
+      ...(item.children || []).map((child) => [child.paket_kelompok_name, child.paket_kelompok_id, child.accounts])];
+    for (const [packageName, packageId, accounts] of groups) {
+      for (const account of accounts || []) {
+        rows.set(`${item.sub_unit_id}:${item.sub_kegiatan_id}:${packageId}:${account.code}:${account.name}`, [
+          item.sub_unit_name, item.sub_kegiatan_code, item.sub_kegiatan_name,
+          packageName || "", account.code, account.name, account.budget,
+        ]);
+      }
+    }
+  }
+  return Array.from(rows.values());
+}
+
+const ACCOUNT_HEADERS = ["Sub Unit", "Kode Sub Kegiatan", "Sub Kegiatan", "Paket/Kelompok",
+  "Kode Rekening", "Rekening Belanja", "Anggaran"];
+
 async function exportExcel() {
   const sheetMode = await window.chooseExportSheetMode();
   if (!sheetMode) return;
@@ -585,6 +632,9 @@ async function exportExcel() {
         sheets.push({ name: unitName, rows: [headers, ...unitRows] });
       }
     }
+    if (elements.levelFilter.value === "rekening") {
+      sheets.push({ name: "Rekening Belanja", rows: [ACCOUNT_HEADERS, ...accountRows(items)] });
+    }
     window.downloadXlsx(`${exportName}-${state.year}.xlsx`, sheets);
   } catch (error) {
     setStatus(error.message, true);
@@ -646,6 +696,10 @@ async function exportPdf() {
         )}%)`,
       ]),
     );
+    const accountTable = elements.levelFilter.value === "rekening"
+      ? `<h2>Rincian Rekening Belanja</h2><table><thead><tr>${ACCOUNT_HEADERS.map((label) => `<th>${label}</th>`).join("")}</tr></thead><tbody>${accountRows(items).map((row) =>
+        `<tr>${row.map((value, index) => `<td>${escapeHtml(index === row.length - 1 ? formatCurrency(value) : value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+      : "";
     const summaryTableRows = summaryRows.map(([label, value]) =>
       `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`,
     ).join("");
@@ -654,7 +708,7 @@ async function exportPdf() {
     const title = `${exportTitle} '${selectedType}' - '${state.year}'`;
     printWindow.document.open();
     printWindow.document.write(
-      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${items.length} data</p><table><thead><tr><th>No</th><th>Perangkat Daerah</th><th>Program</th><th>Kegiatan</th><th>Sub Kegiatan</th><th>Paket/Kelompok</th><th>Sub Tagging</th><th>Anggaran</th><th>Realisasi Total</th><th>Triwulan I</th><th>Triwulan II</th><th>Triwulan III</th><th>Triwulan IV</th></tr></thead><tbody>${rows}</tbody></table></body></html>`,
+      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${items.length} data</p><table><thead><tr><th>No</th><th>Perangkat Daerah</th><th>Program</th><th>Kegiatan</th><th>Sub Kegiatan</th><th>Paket/Kelompok</th><th>Sub Tagging</th><th>Anggaran</th><th>Realisasi Total</th><th>Triwulan I</th><th>Triwulan II</th><th>Triwulan III</th><th>Triwulan IV</th></tr></thead><tbody>${rows}</tbody></table>${accountTable}</body></html>`,
     );
     printWindow.document.close();
     printWindow.focus();
@@ -686,7 +740,7 @@ elements.toggleAll.addEventListener("click", () => {
   state.expandedRows.clear();
   if (!allExpanded) {
     for (const node of expandable) state.expandedRows.add(node.id);
-    elements.levelFilter.value = "paket";
+    elements.levelFilter.value = deepestLevel();
   } else {
     elements.levelFilter.value = "sub_unit";
   }

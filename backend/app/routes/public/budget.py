@@ -35,7 +35,6 @@ from ...models import (
 from ..common import (
     APIError,
     build_hierarchy_rows,
-    current_admin_id,
     escape_like,
     get_search_filters,
     get_session,
@@ -43,16 +42,6 @@ from ..common import (
     requested_year,
 )
 from . import public_blueprint
-
-
-def _rows_without_accounts(rows: list[dict]) -> list[dict]:
-    """Drop account-level rows for public callers and refresh has_children flags."""
-    visible = [row for row in rows if row.get("level") != "rekening"]
-    parent_keys = {row.get("parent_key") for row in visible if row.get("parent_key")}
-    for row in visible:
-        if "has_children" in row:
-            row["has_children"] = row.get("row_key") in parent_keys
-    return visible
 
 
 @public_blueprint.get("/years")
@@ -377,15 +366,13 @@ def get_budget():
             result_rows, tagging_by_subactivity=tagging_by_subactivity
         )
 
-    if current_admin_id() is None:
-        # Publik hanya sampai Paket/Kelompok; admin Sub Kegiatan tetap melihat rekening.
-        rows = _rows_without_accounts(rows)
-
     if export_format == "excel":
+        # Baris rekening ikut diekspor hanya bila tabel sedang ditampilkan hingga Rekening Belanja.
+        with_accounts = request.args.get("detail") == "rekening"
         workbook = Workbook(write_only=True)
         headers = [
             "Kode",
-            "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok",
+            "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok / Rekening Belanja",
             "Pagu",
             "Sumber Dana",
         ]
@@ -395,12 +382,13 @@ def get_budget():
             "kegiatan": 2,
             "sub_kegiatan": 3,
             "paket": 4,
+            "rekening": 5,
         }
         worksheets = {}
         used_titles: set[str] = set()
 
         for item in rows:
-            if item["level"] == "rekening":
+            if item["level"] == "rekening" and not with_accounts:
                 continue
             root_code = item.get("root_code") or "Tanpa Sub Unit"
             if sheet_mode == "single":
