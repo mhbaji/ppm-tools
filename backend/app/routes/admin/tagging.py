@@ -35,6 +35,7 @@ from ...models import (
     BudgetDetail,
     SubactivityTaggingSubtype,
     TaggingSubtype,
+    Account,
     TaggingType,
     PackageGroup,
     Department,
@@ -127,7 +128,7 @@ def import_admin_tagging():
                 if tagging_type is None:
                     raise APIError(400, "Jenis tagging tidak tersedia untuk tahun tersebut.")
 
-                tagged_items: dict[tuple[int, int, int | None], set[str]] = {}
+                tagged_items: dict[tuple[int, int, int | None, int | None], set[str]] = {}
                 warnings: list[str] = []
                 known_subtypes = subtypes_by_name(database_session, tagging_type.id)
                 unknown_subtypes = sorted(
@@ -210,8 +211,11 @@ def import_admin_tagging():
 
                     package_name = import_row["paket_kelompok_name"]
                     include_package = scope in {"paket_kelompok", "both"} and bool(package_name)
+                    account_code = import_row["rekening_code"]
+                    account_name = import_row["rekening_name"]
+                    include_account = scope != "sub_kegiatan" and bool(account_code or account_name)
                     statement = (
-                        select(BudgetDetail.package_group_id)
+                        select(BudgetDetail.package_group_id, BudgetDetail.account_id)
                         .where(
                             BudgetDetail.year_id == year_id,
                             BudgetDetail.organizational_unit_id == unit.id,
@@ -220,68 +224,92 @@ def import_admin_tagging():
                         .distinct()
                     )
                     if include_package:
-                        statement = (
-                            statement.join(
-                                PackageGroup,
-                                PackageGroup.id == BudgetDetail.package_group_id,
-                            )
-                            .where(PackageGroup.name == package_name)
+                        statement = statement.join(
+                            PackageGroup, PackageGroup.id == BudgetDetail.package_group_id
+                        ).where(PackageGroup.name == package_name)
+                    if include_account:
+                        statement = statement.join(Account, Account.id == BudgetDetail.account_id).where(
+                            Account.code == account_code
+                            if account_code
+                            else func.lower(Account.name) == account_name.casefold()
                         )
-                    package_ids = database_session.scalars(statement).all()
-                    if not package_ids:
-                        warnings.append(
-                            f"Baris {row_number}: tidak ditemukan rincian anggaran untuk "
-                            f"{unit.code}/{activity.code}"
-                            + (f"/{package_name}" if include_package else "")
-                            + "."
-                        )
+                    matches = database_session.execute(statement).all()
+                    label = (
+                        f"{unit.code}/{activity.code}"
+                        + (f"/{package_name}" if include_package else "")
+                        + (f"/{account_code or account_name}" if include_account else "")
+                    )
+                    if not matches:
+                        warnings.append(f"Baris {row_number}: tidak ditemukan rincian anggaran untuk {label}.")
                         continue
-                    for package_id in package_ids:
-                        if not include_package:
-                            package_id = None
-                        tagged_items.setdefault((unit.id, activity.id, package_id), set()).update(
-                            import_row.get("subtagging_names", [])
-                        )
+                    if include_account:
+                        account_ids = {account_id for _, account_id in matches}
+                        if len(account_ids) > 1:
+                            warnings.append(
+                                f"Baris {row_number}: rekening {account_name} ambigu; isi KODE REKENING."
+                            )
+                            continue
+                        account = database_session.get(Account, next(iter(account_ids)))
+                        if account_name and account.name.strip().casefold() != account_name.strip().casefold():
+                            warnings.append(
+                                f"Baris {row_number}: nama rekening berbeda; kode rekening digunakan."
+                            )
+                    for package_id, account_id in matches:
+                        if include_account:
+                            key = (unit.id, activity.id, package_id, account_id)
+                        else:
+                            key = (unit.id, activity.id, package_id if include_package else None, None)
+                        tagged_items.setdefault(key, set()).update(import_row.get("subtagging_names", []))
 
                 imported = 0
                 ignored = 0
                 linked = 0
-                for (organizational_unit_id, subactivity_id, package_id), subtype_names in tagged_items.items():
-                    exact_match = database_session.scalar(
+
+                def find_tagging(key):
+                    unit_id, subactivity_id, package_id, account_id = key
+                    return database_session.scalar(
                         select(SubactivityTagging).where(
                             SubactivityTagging.year_id == year_id,
-                            SubactivityTagging.organizational_unit_id == organizational_unit_id,
+                            SubactivityTagging.organizational_unit_id == unit_id,
                             SubactivityTagging.subactivity_id == subactivity_id,
                             SubactivityTagging.tagging_type_id == tagging_type.id,
                             SubactivityTagging.package_group_id == package_id,
-                        )
+                            SubactivityTagging.account_id == account_id,
+                        ).limit(1)
                     )
-                    if exact_match is not None:
+
+                for key, subtype_names in tagged_items.items():
+                    unit_id, subactivity_id, package_id, account_id = key
+                    target = find_tagging(key)
+                    if target is not None:
                         ignored += 1
-                        linked += _link_subtypes(database_session, exact_match, subtype_names, known_subtypes)
+                        linked += _link_subtypes(database_session, target, subtype_names, known_subtypes)
                         continue
-                    base_match = database_session.scalar(
-                        select(SubactivityTagging).where(
-                            SubactivityTagging.year_id == year_id,
-                            SubactivityTagging.organizational_unit_id == organizational_unit_id,
-                            SubactivityTagging.subactivity_id == subactivity_id,
-                            SubactivityTagging.tagging_type_id == tagging_type.id,
-                            SubactivityTagging.package_group_id.is_(None),
-                        )
-                    )
-                    if package_id is not None and base_match is not None:
-                        base_match.package_group_id = package_id
-                        target = base_match
-                    else:
+                    # Impor yang lebih rinci menyempitkan tagging lama yang lebih luas,
+                    # kecuali yang luas itu juga tertulis di file ini.
+                    broader = []
+                    if account_id is not None and package_id is not None:
+                        broader.append((unit_id, subactivity_id, package_id, None))
+                    if account_id is not None or package_id is not None:
+                        broader.append((unit_id, subactivity_id, None, None))
+                    for broad_key in broader:
+                        if broad_key not in tagged_items:
+                            target = find_tagging(broad_key)
+                        if target is not None:
+                            target.package_group_id = package_id
+                            target.account_id = account_id
+                            break
+                    if target is None:
                         target = SubactivityTagging(
                             year_id=year_id,
-                            organizational_unit_id=organizational_unit_id,
+                            organizational_unit_id=unit_id,
                             subactivity_id=subactivity_id,
                             tagging_type_id=tagging_type.id,
                             package_group_id=package_id,
+                            account_id=account_id,
                         )
                         database_session.add(target)
-                        database_session.flush()
+                    database_session.flush()
                     linked += _link_subtypes(database_session, target, subtype_names, known_subtypes)
                     imported += 1
                 if dry_run:
@@ -323,7 +351,7 @@ def get_admin_tagging():
     search = request.args.get("q", "").strip()
     tagging_code_value = request.args.get("tagging_code", "")
     scope = request.args.get("scope", "sub_kegiatan")
-    if scope not in {"sub_kegiatan", "paket_kelompok"}:
+    if scope not in {"sub_kegiatan", "paket_kelompok", "rekening"}:
         raise APIError(400, "Parameter scope tidak valid.")
     if tagging_code_value and not tagging_code_value.isdecimal():
         raise APIError(400, "Parameter tagging_code harus berupa ID jenis tagging.")
@@ -342,6 +370,13 @@ def get_admin_tagging():
                 or_(
                     Subactivity.code.ilike(pattern, escape="\\"),
                     Subactivity.name.ilike(pattern, escape="\\"),
+                    *(
+                        [BudgetDetail.account.has(or_(
+                            Account.code.ilike(pattern, escape="\\"),
+                            Account.name.ilike(pattern, escape="\\"),
+                        ))]
+                        if scope == "rekening" else []
+                    ),
                 )
             )
 
@@ -369,6 +404,14 @@ def get_admin_tagging():
                 PackageGroup,
                 PackageGroup.id == BudgetDetail.package_group_id,
             )
+        elif scope == "rekening":
+            item_statement = (
+                item_statement.add_columns(
+                    PackageGroup.id, PackageGroup.name, Account.id, Account.code, Account.name
+                )
+                .join(Account, Account.id == BudgetDetail.account_id)
+                .outerjoin(PackageGroup, PackageGroup.id == BudgetDetail.package_group_id)
+            )
 
         if tagging_code_value:
             tagging_code = int(tagging_code_value)
@@ -380,29 +423,30 @@ def get_admin_tagging():
             )
             if tagging_type is None:
                 raise APIError(400, "Jenis tagging tidak tersedia untuk tahun yang dipilih.")
+            if scope == "paket_kelompok":
+                level = (
+                    SubactivityTagging.package_group_id == PackageGroup.id,
+                    SubactivityTagging.account_id.is_(None),
+                )
+            elif scope == "rekening":
+                level = (
+                    SubactivityTagging.package_group_id.is_not_distinct_from(PackageGroup.id),
+                    SubactivityTagging.account_id == Account.id,
+                )
+            else:
+                level = (
+                    SubactivityTagging.package_group_id.is_(None),
+                    SubactivityTagging.account_id.is_(None),
+                )
             tag_exists = exists(
                 select(1).where(
                     SubactivityTagging.year_id == year_id,
                     SubactivityTagging.tagging_type_id == tagging_type.id,
                     SubactivityTagging.organizational_unit_id == OrganizationalUnit.id,
                     SubactivityTagging.subactivity_id == Subactivity.id,
-                    (
-                        SubactivityTagging.package_group_id.is_not(None)
-                        if scope == "paket_kelompok"
-                        else SubactivityTagging.package_group_id.is_(None)
-                    ),
+                    *level,
                 )
             )
-            if scope == "paket_kelompok":
-                tag_exists = exists(
-                    select(1).where(
-                        SubactivityTagging.year_id == year_id,
-                        SubactivityTagging.tagging_type_id == tagging_type.id,
-                        SubactivityTagging.organizational_unit_id == OrganizationalUnit.id,
-                        SubactivityTagging.subactivity_id == Subactivity.id,
-                        SubactivityTagging.package_group_id == PackageGroup.id,
-                    )
-                )
             item_statement = item_statement.where(tag_exists)
 
         item_statement = item_statement.distinct()
@@ -417,6 +461,8 @@ def get_admin_tagging():
         sort_columns = [OrganizationalUnit.name.asc(), Subactivity.name.asc()]
         if scope == "paket_kelompok":
             sort_columns.append(PackageGroup.name.asc())
+        elif scope == "rekening":
+            sort_columns.extend([PackageGroup.name.asc(), Account.code.asc()])
         items = database_session.execute(
             item_statement.order_by(*sort_columns).limit(limit).offset(offset)
         ).all()
@@ -434,19 +480,24 @@ def get_admin_tagging():
                     SubactivityTagging.package_group_id,
                     TaggingType.code,
                     SubactivityTagging.id,
+                    SubactivityTagging.account_id,
                 )
                 .join(TaggingType)
                 .where(
                     SubactivityTagging.year_id == year_id,
                     SubactivityTagging.organizational_unit_id.in_(organizational_unit_ids),
                     SubactivityTagging.subactivity_id.in_(subactivity_ids),
-                    (
-                        SubactivityTagging.package_group_id.is_not(None)
-                        if scope == "paket_kelompok"
-                        else SubactivityTagging.package_group_id.is_(None)
-                    ),
+                    SubactivityTagging.account_id.is_not(None)
+                    if scope == "rekening"
+                    else SubactivityTagging.account_id.is_(None),
                 )
             )
+            if scope != "rekening":
+                tag_statement = tag_statement.where(
+                    SubactivityTagging.package_group_id.is_not(None)
+                    if scope == "paket_kelompok"
+                    else SubactivityTagging.package_group_id.is_(None)
+                )
             tagging_rows = database_session.execute(tag_statement).all()
         links = links_for_taggings(database_session, [row[4] for row in tagging_rows])
         subtypes_by_type: dict[str, list[dict]] = defaultdict(list)
@@ -458,10 +509,19 @@ def get_admin_tagging():
         ).all():
             subtypes_by_type[str(type_code)].append({"id": subtype.id, "name": subtype.name})
 
-    tags_by_item: dict[tuple[int, int, int | None], list[str]] = defaultdict(list)
-    subtags_by_item: dict[tuple[int, int, int | None], dict[str, list[int]]] = defaultdict(dict)
-    for organizational_unit_id, subactivity_id, package_id, tagging_code, row_id in tagging_rows:
-        key = (organizational_unit_id, subactivity_id, package_id)
+    def item_key(item):
+        """(sub unit, sub kegiatan, paket, rekening) sesuai cakupan daftar."""
+        return (
+            item[0],
+            item[3],
+            item[7] if scope in {"paket_kelompok", "rekening"} else None,
+            item[9] if scope == "rekening" else None,
+        )
+
+    tags_by_item: dict[tuple, list[str]] = defaultdict(list)
+    subtags_by_item: dict[tuple, dict[str, list[int]]] = defaultdict(dict)
+    for organizational_unit_id, subactivity_id, package_id, tagging_code, row_id, account_id in tagging_rows:
+        key = (organizational_unit_id, subactivity_id, package_id, account_id)
         tags_by_item[key].append(str(tagging_code))
         subtags_by_item[key][str(tagging_code)] = links.get(row_id, [])
     return jsonify(
@@ -489,26 +549,13 @@ def get_admin_tagging():
                     "sub_kegiatan_code": item[4],
                     "sub_kegiatan_name": item[5],
                     "skpd_name": item[6],
-                    "paket_kelompok_id": item[7] if scope == "paket_kelompok" else None,
-                    "paket_kelompok_name": item[8] if scope == "paket_kelompok" else None,
-                    "subtagging_ids": subtags_by_item.get(
-                        (
-                            item[0],
-                            item[3],
-                            item[7] if scope == "paket_kelompok" else None,
-                        ),
-                        {},
-                    ),
-                    "tagging_codes": sorted(
-                        tags_by_item.get(
-                            (
-                                item[0],
-                                item[3],
-                                item[7] if scope == "paket_kelompok" else None,
-                            ),
-                            [],
-                        )
-                    ),
+                    "paket_kelompok_id": item_key(item)[2],
+                    "paket_kelompok_name": item[8] if scope in {"paket_kelompok", "rekening"} else None,
+                    "rekening_id": item_key(item)[3],
+                    "rekening_kode": item[10] if scope == "rekening" else None,
+                    "rekening_nama": item[11] if scope == "rekening" else None,
+                    "subtagging_ids": subtags_by_item.get(item_key(item), {}),
+                    "tagging_codes": sorted(tags_by_item.get(item_key(item), [])),
                 }
                 for item in items
             ],
@@ -780,6 +827,7 @@ def update_admin_tagging():
     organizational_unit_id = body.get("sub_unit_id")
     subactivity_id = body.get("sub_kegiatan_id")
     package_id = body.get("paket_kelompok_id")
+    account_id = body.get("rekening_id") if scope == "rekening" else None
     tagging_codes = body.get("tagging_codes")
     subtagging_ids = body.get("subtagging_ids")
     if subtagging_ids is not None and (
@@ -796,7 +844,9 @@ def update_admin_tagging():
         raise APIError(400, "Data sub tagging tidak valid.")
     if (
         not _valid_year(year)
-        or scope not in {"sub_kegiatan", "paket_kelompok"}
+        or scope not in {"sub_kegiatan", "paket_kelompok", "rekening"}
+        or (scope == "rekening" and (not isinstance(account_id, int) or isinstance(account_id, bool)))
+        or (scope == "rekening" and package_id is not None and not isinstance(package_id, int))
         or not isinstance(organizational_unit_id, int)
         or isinstance(organizational_unit_id, bool)
         or not isinstance(subactivity_id, int)
@@ -830,6 +880,11 @@ def update_admin_tagging():
                 availability_filters.append(
                     BudgetDetail.package_group_id == package_id
                 )
+            elif scope == "rekening":
+                availability_filters += [
+                    BudgetDetail.package_group_id == package_id,
+                    BudgetDetail.account_id == account_id,
+                ]
             available_subactivity = database_session.scalar(
                 select(BudgetDetail.id)
                 .where(*availability_filters)
@@ -854,11 +909,8 @@ def update_admin_tagging():
                 SubactivityTagging.year_id == year_id,
                 SubactivityTagging.organizational_unit_id == organizational_unit_id,
                 SubactivityTagging.subactivity_id == subactivity_id,
-                (
-                    SubactivityTagging.package_group_id == package_id
-                    if scope == "paket_kelompok"
-                    else SubactivityTagging.package_group_id.is_(None)
-                ),
+                SubactivityTagging.package_group_id == (None if scope == "sub_kegiatan" else package_id),
+                SubactivityTagging.account_id == account_id,
             )
             # Sub tagging lama dipertahankan untuk jenis tagging yang tetap dipilih, kecuali
             # klien mengirim subtagging_ids untuk jenis tersebut.
@@ -888,7 +940,8 @@ def update_admin_tagging():
                     organizational_unit_id=organizational_unit_id,
                     subactivity_id=subactivity_id,
                     tagging_type_id=type_ids[tagging_code],
-                    package_group_id=package_id if scope == "paket_kelompok" else None,
+                    package_group_id=None if scope == "sub_kegiatan" else package_id,
+                    account_id=account_id,
                 )
                 database_session.add(row)
                 new_rows.append((tagging_code, row))
@@ -920,7 +973,8 @@ def update_admin_tagging():
             "scope": scope,
             "sub_unit_id": organizational_unit_id,
             "sub_kegiatan_id": subactivity_id,
-            "paket_kelompok_id": package_id if scope == "paket_kelompok" else None,
+            "paket_kelompok_id": None if scope == "sub_kegiatan" else package_id,
+            "rekening_id": account_id,
             "tagging_codes": tagging_codes,
             "subtagging_ids": {
                 str(code): sorted(

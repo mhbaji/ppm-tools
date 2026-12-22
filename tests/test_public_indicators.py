@@ -81,7 +81,7 @@ def seed_renja(app):
             OrganizationalUnit.code == SUB_UNIT, OrganizationalUnit.year_id == year_id))
         program_id = session.scalar(select(Program.id).where(
             Program.code == "1.01.01", Program.year_id == year_id))
-        level = JobLevel(name="Program")
+        level = session.scalar(select(JobLevel).where(JobLevel.name == "Program"))
         indicator = Indicator(name="Persentase sekolah terakreditasi")
         unit = Unit(name="Persen Renja")
         periods = [Period(name="I"), Period(name="II")]

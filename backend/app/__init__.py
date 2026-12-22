@@ -15,6 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import generate_password_hash
 
+from .job_levels import seed_job_levels
 from .importing import MAX_IMPORT_SIZE_MESSAGE
 from .stunting_catalog import seed_regions as seed_stunting_regions
 from .models import (
@@ -232,6 +233,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         Base.metadata.create_all(engine)
         with engine.begin() as connection:
             seed_stunting_regions(connection)
+            seed_job_levels(connection)
             connection.execute(
                 MaintenanceRun.__table__.insert().prefix_with("OR IGNORE"),
                 {"task": REQUEST_EVENT_CLEANUP_TASK, "last_run_at": None},

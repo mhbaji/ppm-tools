@@ -430,6 +430,15 @@ def parse_tagging_workbook(
         )
         package_column = headers.get("NAMA PAKET/KELOMPOK", headers.get("PAKET/KELOMPOK"))
         subtagging_column = headers.get("SUB TAGGING", headers.get("SUBTAGGING"))
+        account_code_column = headers.get("KODE REKENING", headers.get("KODE REKENING BELANJA"))
+        account_name_column = next(
+            (
+                headers[name]
+                for name in ("NAMA REKENING", "NAMA REKENING BELANJA", "REKENING BELANJA", "REKENING")
+                if name in headers
+            ),
+            None,
+        )
         if (organizational_unit_code_column is None and organizational_unit_name_column is None) or (
             subactivity_code_column is None and subactivity_name_column is None
         ):
@@ -441,7 +450,7 @@ def parse_tagging_workbook(
                 "File Excel untuk tagging paket harus memiliki kolom NAMA PAKET/KELOMPOK."
             )
 
-        records: dict[tuple[str, str, str], dict[str, Any]] = {}
+        records: dict[tuple[str, str, str, str], dict[str, Any]] = {}
         for row_number, values in enumerate(
             worksheet.iter_rows(min_row=header_row + 1, values_only=True),
             start=header_row + 1,
@@ -451,6 +460,8 @@ def parse_tagging_workbook(
             def value(column: int | None) -> Any:
                 return values[column] if column is not None and column < len(values) else None
 
+            account_code = _text(value(account_code_column))
+            account_name = _text(value(account_name_column))
             organizational_unit_code = _text(value(organizational_unit_code_column))
             organizational_unit_name = _text(value(organizational_unit_name_column))
             subactivity_code = _text(value(subactivity_code_column))
@@ -478,11 +489,15 @@ def parse_tagging_workbook(
             normalized_package = package_name or ""
             unit_key = organizational_unit_code or f"name:{organizational_unit_name.casefold()}"
             activity_key = subactivity_code or f"name:{subactivity_name.casefold()}"
-            known = records.get((unit_key, activity_key, normalized_package))
+            account_key = account_code or (f"name:{account_name.casefold()}" if account_name else "")
+            record_key = (unit_key, activity_key, normalized_package, account_key)
+            known = records.get(record_key)
             if known is not None:
                 # Baris ganda untuk item yang sama: gabungkan sub tagging-nya.
                 subtagging_names = list(dict.fromkeys([*known["subtagging_names"], *subtagging_names]))
-            records[(unit_key, activity_key, normalized_package)] = {
+            records[record_key] = {
+                "rekening_code": account_code or "",
+                "rekening_name": account_name or "",
                 "subtagging_names": subtagging_names,
                 "row_number": row_number,
                 "sub_unit_code": organizational_unit_code,

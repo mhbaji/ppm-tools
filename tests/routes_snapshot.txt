@@ -4,7 +4,6 @@
 /admin/dashboard GET pages.admin_dashboard_page
 /admin/indikator GET pages.admin_master_catalog_page
 /admin/indikator-pembangunan GET pages.admin_development_indicator_page
-/admin/level-pekerjaan GET pages.admin_master_catalog_page
 /admin/perangkat-daerah GET pages.admin_department_page
 /admin/realisasi GET pages.admin_realization_page
 /admin/referensi GET pages.admin_master_catalog_page

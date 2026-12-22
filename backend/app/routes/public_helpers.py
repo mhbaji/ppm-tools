@@ -27,6 +27,7 @@ from ..models import (
 )
 from .excel_helpers import safe_sheet_title
 from .common import escape_like
+from ..tag_scope import effective_keys, emonev_realization, match_condition
 
 def _period_label(name: str) -> str:
     """Normalize realization period names for display."""
@@ -101,6 +102,15 @@ def _public_tagging_data(
                 BudgetDetail.package_group.has(
                     PackageGroup.name.ilike(pattern, escape="\\")
                 ),
+                BudgetDetail.account.has(
+                    and_(
+                        SubactivityTagging.account_id.is_not(None),
+                        or_(
+                            Account.code.ilike(pattern, escape="\\"),
+                            Account.name.ilike(pattern, escape="\\"),
+                        ),
+                    )
+                ),
             )
         )
 
@@ -124,6 +134,9 @@ def _public_tagging_data(
             func.min(BudgetDetail.activity_id),
             func.sum(func.coalesce(BudgetDetail.realization, 0)),
             func.count(BudgetDetail.realization),
+            SubactivityTagging.account_id,
+            func.min(Account.code),
+            func.min(Account.name),
         )
         .select_from(SubactivityTagging)
         .join(OrganizationalUnit, OrganizationalUnit.id == SubactivityTagging.organizational_unit_id)
@@ -133,6 +146,7 @@ def _public_tagging_data(
             PackageGroup,
             PackageGroup.id == SubactivityTagging.package_group_id,
         )
+        .outerjoin(Account, Account.id == SubactivityTagging.account_id)
         .join(
             BudgetDetail,
             and_(
@@ -140,11 +154,7 @@ def _public_tagging_data(
                 BudgetDetail.stage_id == stage_id,
                 BudgetDetail.organizational_unit_id == SubactivityTagging.organizational_unit_id,
                 BudgetDetail.subactivity_id == SubactivityTagging.subactivity_id,
-                or_(
-                    SubactivityTagging.package_group_id.is_(None),
-                    BudgetDetail.package_group_id
-                    == SubactivityTagging.package_group_id,
-                ),
+                match_condition(),
             ),
         )
         .join(Department, Department.id == BudgetDetail.department_id)
@@ -158,6 +168,7 @@ def _public_tagging_data(
             Subactivity.code,
             Subactivity.name,
             SubactivityTagging.package_group_id,
+            SubactivityTagging.account_id,
             TaggingType.code,
             TaggingType.name,
         )
@@ -166,48 +177,13 @@ def _public_tagging_data(
             OrganizationalUnit.code,
             Subactivity.code,
             PackageGroup.name,
+            func.min(Account.code),
             TaggingType.name,
         )
     )
     rows = session.execute(statement).all()
     pairs = {(row[1], row[4]) for row in rows}
-    realization_by_pair: dict[tuple[int, int], dict[str, float]] = defaultdict(dict)
-    level_id = session.scalar(
-        select(JobLevel.id).where(
-            func.lower(func.replace(JobLevel.name, "_", " ")) == "sub kegiatan"
-        )
-    )
-    if pairs and level_id is not None:
-        realization_rows = session.execute(
-            select(
-                PerformanceTarget.organizational_unit_id,
-                PerformanceTarget.job_id,
-                PerformanceResult.period_id,
-                func.max(PerformanceResult.realized_budget),
-            )
-            .join(
-                PerformanceResult,
-                PerformanceResult.performance_target_id == PerformanceTarget.id,
-            )
-            .where(
-                PerformanceTarget.year_id == year_id,
-                PerformanceTarget.job_level_id == level_id,
-                tuple_(
-                    PerformanceTarget.organizational_unit_id,
-                    PerformanceTarget.job_id,
-                ).in_(pairs),
-                PerformanceResult.realized_budget.is_not(None),
-            )
-            .group_by(
-                PerformanceTarget.organizational_unit_id,
-                PerformanceTarget.job_id,
-                PerformanceResult.period_id,
-            )
-        ).all()
-        period_names = dict(session.execute(select(Period.id, Period.name)).all())
-        for unit_id, activity_id, period_id, amount in realization_rows:
-            name = period_names.get(period_id, str(period_id))
-            realization_by_pair[(unit_id, activity_id)][name] = float(amount or 0)
+    realization_by_pair = emonev_realization(session, year_id, pairs)
 
     item_rows = (
         rows
@@ -216,10 +192,20 @@ def _public_tagging_data(
     )
     # Realisasi e-Rekap (budget_details.realization) dipakai bila sub kegiatan tidak
     # punya realisasi dari data kinerja (e-Monev).
+    # Kunci (paket, rekening) yang ditag per sub kegiatan, beserta anggaran dan e-Rekap-nya.
+    key_values: dict[tuple[int, int], dict[tuple, tuple[int, int, int]]] = defaultdict(dict)
+    for row in rows:
+        key_values[(row[1], row[4])][(row[8], row[18])] = (
+            int(row[12] or 0), int(row[16] or 0), int(row[17] or 0)
+        )
+    covered = {
+        pair: [values[key] for key in effective_keys(values)]
+        for pair, values in key_values.items()
+    }
     rekap_by_pair = {
-        (row[1], row[4]): int(row[16] or 0)
-        for row in rows
-        if row[8] is None and (row[17] or 0) > 0
+        pair: sum(value[1] for value in values)
+        for pair, values in covered.items()
+        if any(value[2] > 0 for value in values)
     }
 
     def pair_realization(pair: tuple[int, int], periods_: list[dict[str, Any]]) -> float:
@@ -261,7 +247,7 @@ def _public_tagging_data(
     parent_keys = {
         (row[1], row[4])
         for row in item_rows
-        if row[8] is None
+        if row[8] is None and row[18] is None
     }
     children_by_parent: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
     if parent_keys:
@@ -348,36 +334,24 @@ def _public_tagging_data(
         ).all()
     ]
     organizational_unit_ids: set[int] = set()
-    subactivities: set[tuple[int, int]] = set()
-    packages: set[tuple[int, int, int]] = set()
+    subactivities: set[tuple[int, int]] = set(key_values)
+    packages: set[tuple[int, int, int]] = {
+        (*pair, package_id)
+        for pair, values in key_values.items()
+        for package_id, _ in values
+        if package_id is not None
+    }
     department_ids: set[int] = set()
     program_ids: set[int] = set()
-    activity_budgets: dict[tuple[int, int], int] = {}
-    package_budgets: dict[tuple[int, int, int], int] = {}
     realization_totals = {item["name"]: 0.0 for item in periods}
     for row in rows:
-        unit_id, activity_id = row[1], row[4]
-        pair = (unit_id, activity_id)
-        realization = realization_by_pair.get(pair, {})
-        organizational_unit_ids.add(unit_id)
-        subactivities.add(pair)
+        organizational_unit_ids.add(row[1])
         department_ids.add(row[13])
         program_ids.add(row[14])
-        budget = int(row[12] or 0)
-        if row[8] is not None:
-            package_key = (unit_id, activity_id, row[8])
-            packages.add(package_key)
-            package_budgets[package_key] = budget
-        else:
-            activity_budgets[pair] = budget
     for pair in subactivities:
         for name, amount in realization_by_pair.get(pair, {}).items():
             realization_totals[name] = realization_totals.get(name, 0) + amount
-    budget = sum(activity_budgets.values()) + sum(
-        amount
-        for (unit_id, activity_id, _), amount in package_budgets.items()
-        if (unit_id, activity_id) not in activity_budgets
-    )
+    budget = sum(value[0] for values in covered.values() for value in values)
     realization_total = sum(pair_realization(pair, periods) for pair in subactivities)
     total_apbd = int(
         session.scalar(
@@ -422,6 +396,9 @@ def _public_tagging_data(
                 "opd_name": row[7] or row[3],
                 "paket_kelompok_id": row[8],
                 "paket_kelompok_name": row[9],
+                "rekening_id": row[18],
+                "rekening_kode": row[19],
+                "rekening_nama": row[20],
                 "tagging_code": row[10],
                 "tagging_name": row[11],
                 "budget": int(row[12] or 0),
@@ -441,9 +418,13 @@ def _public_tagging_data(
                 "kegiatan_code": activity_names.get(row[15], ("", ""))[0],
                 "kegiatan_name": activity_names.get(row[15], ("", ""))[1],
                 "children": children_by_parent.get(pair, [])
-                if row[8] is None
+                if row[8] is None and row[18] is None
                 else [],
-                "accounts": accounts.get((unit_id, activity_id, row[8]), []),
+                "accounts": (
+                    accounts.get((unit_id, activity_id, row[8]), [])
+                    if row[18] is None
+                    else [{"code": row[19], "name": row[20], "budget": int(row[12] or 0)}]
+                ),
             }
         )
     return items, summary, periods, len(rows)

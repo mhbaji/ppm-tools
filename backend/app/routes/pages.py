@@ -272,12 +272,11 @@ def pages_blueprint(frontend_dir: Path) -> Blueprint:
         """Serve the department management page."""
         return send_page("departments.html")
 
-    @blueprint.get("/admin/level-pekerjaan")
     @blueprint.get("/admin/referensi")
     @blueprint.get("/admin/indikator")
     @blueprint.get("/admin/satuan")
     def admin_master_catalog_page():
-        """Serve the master-reference catalog management page."""
+        """Serve the unit (satuan) catalog page."""
         return send_page("master-catalog.html")
 
     return blueprint

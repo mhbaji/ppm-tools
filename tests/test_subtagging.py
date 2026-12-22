@@ -217,10 +217,10 @@ def test_template_download_has_headers_instructions_and_reference(seeded):
     assert response.status_code == 200
     assert "spreadsheetml" in response.headers["Content-Type"]
     book = load_workbook(BytesIO(response.data))
-    assert book.sheetnames == ["Tagging", "Petunjuk", "Referensi"]
+    assert book.sheetnames == ["Tagging", "Petunjuk", "Referensi", "Referensi Rekening"]
     assert [cell.value for cell in book["Tagging"][1]] == [
         "KODE SUB UNIT", "NAMA SUB UNIT", "KODE SUB KEGIATAN", "NAMA SUB KEGIATAN",
-        "NAMA PAKET/KELOMPOK", "SUB TAGGING",
+        "NAMA PAKET/KELOMPOK", "KODE REKENING", "NAMA REKENING", "SUB TAGGING",
     ]
     assert any(row[0].value == "Strategi 1" for row in book["Petunjuk"].iter_rows())
     assert book["Referensi"].max_row >= 4  # header + pasangan sub unit/sub kegiatan dari anggaran
@@ -236,7 +236,7 @@ def test_filled_template_roundtrips_into_import(client, seeded):
     response = admin.get(f"/api/admin/tagging-sub-kegiatan/template?year=2026&tagging_code={code}&isi=1")
     book = load_workbook(BytesIO(response.data))
     rows = [[cell.value for cell in row] for row in book["Tagging"].iter_rows(min_row=2)]
-    assert rows[0][2] == "1.01.01.2.01.0002" and rows[0][5] == "Strategi 1; Strategi 2"
+    assert rows[0][2] == "1.01.01.2.01.0002" and rows[0][7] == "Strategi 1; Strategi 2"
     # File yang sama diimpor ulang: tidak ada yang baru, tidak ada galat.
     again = admin.post(
         "/api/admin/tagging-sub-kegiatan/import",

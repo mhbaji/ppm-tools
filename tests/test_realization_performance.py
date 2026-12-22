@@ -49,8 +49,10 @@ def seed_targets(app):
         session.add_all([indicator, unit, period])
         session.flush()
         for level_name, job_id in jobs.items():
-            level = JobLevel(name=level_name)
-            session.add(level)
+            level = session.query(JobLevel).filter_by(name=level_name).one_or_none()
+            if level is None:
+                level = JobLevel(name=level_name)
+                session.add(level)
             session.flush()
             session.add(
                 PerformanceTarget(

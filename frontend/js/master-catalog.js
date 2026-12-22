@@ -1,17 +1,14 @@
 "use strict";
 
 const state = { csrfToken: "" };
-const singlePage = window.location.pathname === "/admin/level-pekerjaan";
 
-function createCatalog(catalog, label, prefix = "catalog") {
+function createCatalog(catalog, label, prefix) {
   return {
     catalog,
     label,
     form: document.querySelector(`#${prefix}-form`),
     name: document.querySelector(`#${prefix}-name`),
-    submit: prefix === "catalog"
-      ? document.querySelector("#catalog-submit")
-      : document.querySelector(`#${prefix}-form button[type="submit"]`),
+    submit: document.querySelector(`#${prefix}-form button[type="submit"]`),
     cancel: document.querySelector(`#${prefix}-cancel`),
     status: document.querySelector(`#${prefix}-status`),
     rows: document.querySelector(`#${prefix}-rows`),
@@ -28,22 +25,9 @@ function createCatalog(catalog, label, prefix = "catalog") {
   };
 }
 
-const catalogs = singlePage
-  ? [createCatalog("level-pekerjaan", "Level Pekerjaan")]
-  : [
-    createCatalog("indikator", "Indikator", "indikator"),
-    createCatalog("satuan", "Satuan", "satuan"),
-  ];
+const catalogs = [createCatalog("satuan", "Satuan", "satuan")];
 
-const elements = {
-  identity: document.querySelector("#admin-identity"),
-  title: document.querySelector("#catalog-title"),
-  singlePanel: document.querySelector("#single-catalog-panel"),
-  combinedGrid: document.querySelector("#combined-catalog-grid"),
-  nameLabel: document.querySelector("#catalog-name-label"),
-  nameHeading: document.querySelector("#catalog-name-heading"),
-  year: document.querySelector("#catalog-year"),
-};
+const elements = { identity: document.querySelector("#admin-identity") };
 
 function fetchJson(url, options = {}) {
   return window.PPM.fetchJson(url, {
@@ -69,12 +53,7 @@ function makeButton(label, className, action) {
 }
 
 async function loadItems(context) {
-  const parameters = new URLSearchParams();
-  if (!singlePage && context.catalog !== "level-pekerjaan" && elements.year.value) {
-    parameters.set("year", elements.year.value);
-  }
-  const suffix = parameters.size ? `?${parameters}` : "";
-  const result = await fetchJson(`/api/admin/catalog/${context.catalog}${suffix}`);
+  const result = await fetchJson(`/api/admin/catalog/${context.catalog}`);
   context.items = result.items;
   renderItems(context);
 }
@@ -171,19 +150,6 @@ async function deleteItem(context, item) {
 }
 
 async function initialize() {
-  if (singlePage) {
-    elements.singlePanel.hidden = false;
-    elements.combinedGrid.hidden = true;
-    elements.title.textContent = "Level Pekerjaan";
-    elements.nameLabel.textContent = "Nama level pekerjaan";
-    elements.nameHeading.textContent = "Nama Level Pekerjaan";
-    document.title = "Level Pekerjaan | PPM Tools";
-  } else {
-    elements.singlePanel.hidden = true;
-    elements.combinedGrid.hidden = false;
-    elements.title.textContent = "Indikator Kinerja dan Satuan";
-    document.title = "Indikator Kinerja dan Satuan | PPM Tools";
-  }
   try {
     const auth = await fetchJson("/api/auth/session");
     state.csrfToken = auth.csrf_token;
@@ -192,18 +158,6 @@ async function initialize() {
       return;
     }
     elements.identity.textContent = `Login sebagai ${auth.username}`;
-    if (!singlePage) {
-      const years = await fetchJson("/api/admin/years");
-      elements.year.replaceChildren(new Option("Pilih tahun", ""));
-      for (const item of years.years) {
-        elements.year.add(new Option(String(item.year), String(item.year)));
-      }
-      const currentYear = new Date().getFullYear();
-      const selectedYear = years.years.find((item) => item.year === currentYear)
-        || years.years[0];
-      elements.year.disabled = years.years.length === 0;
-      if (selectedYear) elements.year.value = String(selectedYear.year);
-    }
     await Promise.all(catalogs.map((context) => loadItems(context)));
   } catch (error) {
     for (const context of catalogs) setStatus(context, error.message, true);
@@ -249,13 +203,4 @@ for (const context of catalogs) {
     });
   }
 }
-if (elements.year) {
-  elements.year.addEventListener("change", () => {
-    for (const context of catalogs) {
-      context.page = 0;
-      void loadItems(context).catch((error) => setStatus(context, error.message, true));
-    }
-  });
-}
-
 void initialize();

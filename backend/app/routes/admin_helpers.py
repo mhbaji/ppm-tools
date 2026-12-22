@@ -599,14 +599,12 @@ def _year_has_data(database_session, year_id: int) -> bool:
     return False
 
 _CATALOG_MODELS = {
-    "level-pekerjaan": JobLevel,
     "indikator": Indicator,
     "satuan": Unit,
     "periode": Period,
 }
 
 _CATALOG_DEPENDENCIES = {
-    "level-pekerjaan": (PerformanceTarget,),
     "indikator": (PerformanceTarget,),
     "satuan": (PerformanceTarget,),
     "periode": (PerformanceResult, RealizationUpload),
@@ -626,7 +624,6 @@ def _valid_name(value) -> bool:
 def _catalog_item_used(database_session, catalog: str, item_id: int) -> bool:
     """Check whether a reference item is still linked to imported records."""
     foreign_key_name = {
-        "level-pekerjaan": "level_pekerjaan_id",
         "indikator": "indikator_id",
         "satuan": "satuan_id",
         "periode": "periode_id",

@@ -163,6 +163,7 @@ def download_tagging_template():
     if not year_value.isdecimal() or not code_value.isdecimal() or scope not in {
         "sub_kegiatan",
         "paket_kelompok",
+        "rekening",
         "both",
     }:
         raise APIError(400, "Tahun dan jenis tagging wajib dipilih.")

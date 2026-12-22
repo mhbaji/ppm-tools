@@ -56,6 +56,7 @@
                   <option value="sub_unit">Sub Unit</option>
                   <option value="sub_kegiatan">Sub Kegiatan</option>
                   <option value="paket">Paket/Kelompok</option>
+                  <option value="rekening">Rekening Belanja</option>
                 </select>
               </label>
               <div class="field-label export-subunit-picker">
@@ -73,11 +74,12 @@
             </div>
           </div>
           <div class="tagging-public-list-wrap">
-            <table class="tagging-public-table">
+            <table class="tagging-public-table has-subtagging">
               <thead>
                 <tr>
                   <th scope="col">Kode</th>
-                  <th scope="col">Sub Unit / Sub Kegiatan / Paket/Kelompok</th>
+                  <th scope="col" id="tagging-subtagging-head">Sub Tagging</th>
+                  <th scope="col">Sub Unit / Sub Kegiatan / Paket/Kelompok / Rekening Belanja</th>
                   <th scope="col" class="numeric-cell">Anggaran</th>
                   <th scope="col" class="numeric-cell">Realisasi Total</th>
                   <th scope="col" class="numeric-cell">Triwulan I</th>
@@ -87,7 +89,7 @@
                 </tr>
               </thead>
               <tbody id="tagging-rows">
-                <tr><td colspan="8">Memuat data...</td></tr>
+                <tr><td colspan="9">Memuat data...</td></tr>
               </tbody>
             </table>
           </div>

@@ -171,7 +171,69 @@ function exportDepth() {
   return elements.levelFilter.value === "rekening" ? 5 : 4;
 }
 
+const SUMMARY_COUNTS = [
+  ["sub_unit_count", "Sub Unit"],
+  ["program_count", "Program"],
+  ["kegiatan_count", "Kegiatan"],
+  ["sub_kegiatan_count", "Sub Kegiatan"],
+  ["paket_count", "Paket/Kelompok"],
+  ["rekening_count", "Rekening Belanja"],
+];
+
+// Selisih terhadap sumber pertama: "+Rp 1.000 (+5%)".
+function differenceText(value, base, format) {
+  const difference = value - base;
+  if (difference === 0) return "Sama";
+  const sign = difference > 0 ? "+" : "−";
+  const percent = base ? ` (${sign}${formatNumber(Math.round((Math.abs(difference) / base) * 10000) / 100)}%)` : "";
+  return `${sign}${format(Math.abs(difference))}${percent}`;
+}
+
+function renderSummary(summary) {
+  const panel = document.querySelector("#comparison-summary-panel");
+  panel.hidden = summary.length === 0;
+  if (summary.length === 0) return;
+  const element = (tag, text, className = "") => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = className;
+    return node;
+  };
+  const base = summary[0];
+  document.querySelector("#comparison-summary-note").textContent = [
+    summary.length > 1 ? "Selisih dihitung terhadap sumber pertama." : "",
+    state.search ? `Mengikuti pencarian “${state.search}”.` : "",
+  ].filter(Boolean).join(" ");
+
+  document.querySelector("#comparison-summary-cards").replaceChildren(...summary.map((entry, index) => {
+    const card = element("article", "", "comparison-summary-card");
+    card.append(element("span", entry.display), element("strong", formatCurrency(entry.budget)));
+    if (index > 0) {
+      const tone = entry.budget > base.budget ? "is-up" : entry.budget < base.budget ? "is-down" : "";
+      card.append(element("small", differenceText(entry.budget, base.budget, formatCurrency), tone));
+    } else if (summary.length > 1) {
+      card.append(element("small", "Acuan selisih"));
+    }
+    return card;
+  }));
+
+  const header = element("tr", "");
+  header.append(element("th", "Uraian"), ...summary.map((entry) => element("th", entry.display, "numeric-cell")));
+  document.querySelector("#comparison-summary-head").replaceChildren(header);
+  document.querySelector("#comparison-summary-rows").replaceChildren(...SUMMARY_COUNTS.map(([key, label]) => {
+    const row = element("tr", "");
+    row.append(element("td", `Jumlah ${label}`), ...summary.map((entry, index) => {
+      const change = index > 0 && entry[key] !== base[key]
+        ? ` (${entry[key] > base[key] ? "+" : "−"}${formatNumber(Math.abs(entry[key] - base[key]))})`
+        : "";
+      return element("td", `${formatNumber(entry[key])}${change}`, "numeric-cell");
+    }));
+    return row;
+  }));
+}
+
 function renderResult(result) {
+  renderSummary(result.summary || []);
   const header = document.createElement("tr");
   for (const label of [
     "Kode",
@@ -274,6 +336,7 @@ async function loadComparison() {
   ) {
     state.requestId += 1;
     state.result = null;
+    renderSummary([]);
     elements.exportExcel.disabled = true;
     elements.exportPdf.disabled = true;
     elements.toggleAll.disabled = true;
@@ -293,6 +356,7 @@ async function loadComparison() {
   elements.count.textContent = "";
   elements.pagination.hidden = true;
   state.result = null;
+  renderSummary([]);
   setTableStatus("Memuat perbandingan anggaran...");
   try {
     const result = await fetchJson(`/api/perbandingan-anggaran?${requestParameters()}`);
@@ -315,6 +379,7 @@ function markPendingComparison() {
   state.submittedSources = [];
   state.result = null;
   state.showAll = false;
+  renderSummary([]);
   elements.exportExcel.disabled = true;
   elements.exportPdf.disabled = true;
   elements.toggleAll.disabled = true;

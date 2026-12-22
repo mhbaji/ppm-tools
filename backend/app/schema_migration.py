@@ -1127,6 +1127,16 @@ def migrate_v11(connection: sqlite3.Connection) -> None:
         connection.executemany(f"UPDATE {child} SET {column} = ? WHERE id = ?", updates)
 
 
+def migrate_v12(connection: sqlite3.Connection) -> None:
+    """Tagging sampai rekening belanja: kolom `subactivity_taggings.account_id`."""
+    if _has_table(connection, "subactivity_taggings") and "account_id" not in _table_columns(
+        connection, "subactivity_taggings"
+    ):
+        connection.execute(
+            "ALTER TABLE subactivity_taggings ADD COLUMN account_id INTEGER REFERENCES accounts(id)"
+        )
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
     (6, migrate_v6),
@@ -1135,6 +1145,7 @@ MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (9, migrate_v9),
     (10, migrate_v10),
     (11, migrate_v11),
+    (12, migrate_v12),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

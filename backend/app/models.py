@@ -265,6 +265,8 @@ class SubactivityTagging(YearMixin, Base):
     package_group_id: Mapped[int | None] = mapped_column(
         ForeignKey("package_groups.id")
     )
+    # Terisi bila tagging sampai rekening belanja (lihat tag_scope.py).
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
 
     organizational_unit: Mapped[OrganizationalUnit] = relationship()
     subactivity: Mapped[Subactivity] = relationship(back_populates="taggings")

@@ -347,6 +347,8 @@ def get_budget():
                 .join(TaggingType)
                 .where(
                     SubactivityTagging.year_id == year_id,
+                    # Lencana hanya untuk tagging sub kegiatan/paket utuh, bukan per rekening.
+                    SubactivityTagging.account_id.is_(None),
                     tuple_(
                         SubactivityTagging.organizational_unit_id,
                         SubactivityTagging.subactivity_id,

@@ -94,6 +94,22 @@ async function deleteAllTagging() {
   }
 }
 
+const rekeningLabel = (item) => [item.rekening_kode, item.rekening_nama].filter(Boolean).join(" ");
+const SCOPE_LABELS = { sub_kegiatan: "Sub Kegiatan", paket_kelompok: "Paket/Kelompok", rekening: "Rekening Belanja" };
+
+// Kolom tambahan unduhan menurut cakupan daftar.
+function scopeColumns() {
+  if (state.scope === "paket_kelompok") return [["Paket/Kelompok", (item) => item.paket_kelompok_name]];
+  if (state.scope === "rekening") {
+    return [
+      ["Paket/Kelompok", (item) => item.paket_kelompok_name || ""],
+      ["Kode Rekening", (item) => item.rekening_kode],
+      ["Rekening Belanja", (item) => item.rekening_nama],
+    ];
+  }
+  return [];
+}
+
 function makeTaggingItem(subactivity) {
   const item = document.createElement("article");
   item.className = "tagging-item";
@@ -102,6 +118,7 @@ function makeTaggingItem(subactivity) {
   item.dataset.packageId = subactivity.paket_kelompok_id === null
     ? ""
     : String(subactivity.paket_kelompok_id);
+  item.dataset.accountId = subactivity.rekening_id == null ? "" : String(subactivity.rekening_id);
 
   const description = document.createElement("div");
   const skpd = document.createElement("span");
@@ -110,13 +127,17 @@ function makeTaggingItem(subactivity) {
   const name = document.createElement("h3");
   name.className = "tagging-item-name";
   name.textContent = `${subactivity.sub_kegiatan_code} — ${subactivity.sub_kegiatan_name}`;
-  if (state.scope === "paket_kelompok") {
-    const packageName = document.createElement("span");
-    packageName.className = "tagging-item-package";
-    packageName.textContent = subactivity.paket_kelompok_name;
-    description.append(skpd, name, packageName);
-  } else {
-    description.append(skpd, name);
+  description.append(skpd, name);
+  const details = [];
+  if (state.scope === "paket_kelompok") details.push(subactivity.paket_kelompok_name);
+  if (state.scope === "rekening") {
+    details.push(subactivity.paket_kelompok_name || "Tanpa paket/kelompok", rekeningLabel(subactivity));
+  }
+  for (const detail of details) {
+    const line = document.createElement("span");
+    line.className = "tagging-item-package";
+    line.textContent = detail;
+    description.append(line);
   }
 
   const options = document.createElement("div");
@@ -201,6 +222,7 @@ async function saveTagging(item, button) {
         paket_kelompok_id: item.dataset.packageId
           ? Number(item.dataset.packageId)
           : null,
+        rekening_id: item.dataset.accountId ? Number(item.dataset.accountId) : null,
         tagging_codes: taggingCodes,
         subtagging_ids: subtaggingIds,
       }),
@@ -264,9 +286,7 @@ async function loadTagging() {
     } else {
       const firstItem = state.offset + 1;
       const lastItem = Math.min(state.offset + result.items.length, state.total);
-      const itemLabel = state.scope === "paket_kelompok"
-        ? "Paket/Kelompok"
-        : "Sub Kegiatan";
+      const itemLabel = SCOPE_LABELS[state.scope];
       setStatus(`${state.total} ${itemLabel}. Menampilkan ${firstItem}–${lastItem}.`);
     }
     elements.pageIndicator.textContent = state.total === 0
@@ -320,15 +340,14 @@ async function printTagging() {
       const result = await fetchJson(`/api/admin/tagging-sub-kegiatan?${parameters}`);
       items.push(...result.items);
     }
-    const packageColumn = state.scope === "paket_kelompok"
-      ? "<th>Paket/Kelompok</th>"
-      : "";
+    const columns = scopeColumns();
+    const packageColumn = columns.map(([label]) => `<th>${label}</th>`).join("");
     const rows = items.map((item, index) => {
       const taggingNames = state.taggingTypes
         .filter((type) => item.tagging_codes.includes(String(type.code)))
         .map((type) => type.name)
         .join(", ");
-      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.sub_unit_name)}</td><td>${escapeHtml(item.sub_kegiatan_code)}</td><td>${escapeHtml(item.sub_kegiatan_name)}</td>${state.scope === "paket_kelompok" ? `<td>${escapeHtml(item.paket_kelompok_name)}</td>` : ""}<td>${escapeHtml(taggingNames || "—")}</td></tr>`;
+      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.sub_unit_name)}</td><td>${escapeHtml(item.sub_kegiatan_code)}</td><td>${escapeHtml(item.sub_kegiatan_name)}</td>${columns.map(([, value]) => `<td>${escapeHtml(value(item))}</td>`).join("")}<td>${escapeHtml(taggingNames || "—")}</td></tr>`;
     }).join("");
     printWindow.document.open();
     printWindow.document.write(
@@ -367,7 +386,8 @@ async function downloadTaggingExcel() {
       "Kode Sub Kegiatan",
       "Sub Kegiatan",
     ];
-    if (state.scope === "paket_kelompok") headers.push("Paket/Kelompok");
+    const columns = scopeColumns();
+    headers.push(...columns.map(([label]) => label));
     headers.push("Jenis Tagging");
     const rows = items.map((item, index) => {
       const row = [
@@ -377,9 +397,7 @@ async function downloadTaggingExcel() {
         item.sub_kegiatan_code,
         item.sub_kegiatan_name,
       ];
-      if (state.scope === "paket_kelompok") {
-        row.push(item.paket_kelompok_name);
-      }
+      row.push(...columns.map(([, value]) => value(item)));
       row.push(
         state.taggingTypes
           .filter((type) => item.tagging_codes.includes(String(type.code)))

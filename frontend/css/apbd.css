@@ -702,7 +702,7 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .hierarchy-level-filter .select-control { min-width: 145px; }
 .comparison-detail-actions { margin: 0 0 14px; }
 .realisasi-detail-actions { margin: 12px 0; }
-.tagging-summary-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tagging-summary-counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tagging-summary-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tagging-summary-periods { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tagging-summary-card .tagging-period-percentage {
@@ -745,6 +745,22 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .tagging-level-sub_kegiatan { padding-left: 42px; }
 .tagging-level-paket { padding-left: 70px; }
 .tagging-level-rekening { padding-left: 98px; }
+/* Daftar dengan kolom Sub Tagging: Kode, Sub Tagging, lalu nama hierarki. */
+.tagging-public-table.has-subtagging { min-width: 1630px; }
+.tagging-public-table.has-subtagging th:nth-child(2),
+.tagging-public-table.has-subtagging td:nth-child(2) { left: 140px; width: 180px; min-width: 180px; max-width: 180px; }
+.tagging-public-table.has-subtagging th:nth-child(3),
+.tagging-public-table.has-subtagging td:nth-child(3) { position: sticky; z-index: 3; left: 320px; width: 390px; min-width: 390px; max-width: 390px; }
+.tagging-public-table.has-subtagging th:nth-child(3) { z-index: 5; }
+.tagging-public-table.has-subtagging th:nth-child(n + 4),
+.tagging-public-table.has-subtagging td:nth-child(n + 4) { min-width: 150px; }
+.tagging-subtagging-cell .subtagging-badge { display: inline-block; margin: 0 .25rem .25rem 0; white-space: normal; }
+@media (max-width: 900px) {
+  .tagging-public-table.has-subtagging th:nth-child(2),
+  .tagging-public-table.has-subtagging td:nth-child(2),
+  .tagging-public-table.has-subtagging th:nth-child(3),
+  .tagging-public-table.has-subtagging td:nth-child(3) { position: static; }
+}
 .comparison-table th:first-child,
 .comparison-table td:first-child {
   position: sticky;
@@ -1654,3 +1670,17 @@ button.is-busy::after { content: ""; display: inline-block; width: .85em; height
 
 .realization-toggle { margin-right: .35rem; border: 0; background: transparent; color: var(--ink); cursor: pointer; font-size: .9rem; line-height: 1; padding: .1rem .25rem; }
 tr[hidden] { display: none; }
+
+/* Rangkuman perbandingan anggaran. */
+.comparison-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.comparison-summary-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-neutral-98); }
+.comparison-summary-card span { color: var(--muted); font-size: 12px; font-weight: 700; }
+.comparison-summary-card strong { font-size: 20px; overflow-wrap: anywhere; }
+.comparison-summary-card small { font-weight: 700; color: var(--muted); }
+.comparison-summary-card small.is-up { color: var(--accent-strong); }
+.comparison-summary-card small.is-down { color: var(--fg-red-40); }
+.comparison-summary-wrap { overflow-x: auto; }
+.comparison-summary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.comparison-summary-table th, .comparison-summary-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.comparison-summary-table th { color: var(--fg-neutral-40); font-size: 11px; }
+.comparison-summary-table .numeric-cell { text-align: right; }

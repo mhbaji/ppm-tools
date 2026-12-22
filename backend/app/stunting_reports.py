@@ -9,6 +9,7 @@ from typing import Any
 from flask import current_app
 from sqlalchemy import delete, func, or_, select, tuple_
 
+from .tag_scope import covers
 from .models import (
     BudgetDetail,
     Department,
@@ -521,13 +522,15 @@ def _tagged_budget_rows(session, year_id: int, stage_id: int, tagging_type_id: i
             SubactivityTagging.organizational_unit_id,
             SubactivityTagging.subactivity_id,
             SubactivityTagging.package_group_id,
+            SubactivityTagging.account_id,
         ).where(SubactivityTagging.tagging_type_id == tagging_type_id)
     ).all()
     if not taggings:
         return []
-    whole = {(unit_id, sub_id) for unit_id, sub_id, group_id in taggings if group_id is None}
-    groups = {(unit_id, sub_id, group_id) for unit_id, sub_id, group_id in taggings if group_id is not None}
-    pairs = sorted({(unit_id, sub_id) for unit_id, sub_id, _ in taggings})
+    keys: dict[tuple[int, int], set] = defaultdict(set)
+    for unit_id, sub_id, group_id, account_id in taggings:
+        keys[(unit_id, sub_id)].add((group_id, account_id))
+    pairs = sorted(keys)
     totals: dict[tuple, int] = defaultdict(int)
     for start in range(0, len(pairs), 400):
         chunk = pairs[start:start + 400]
@@ -543,6 +546,7 @@ def _tagged_budget_rows(session, year_id: int, stage_id: int, tagging_type_id: i
                 BudgetDetail.organizational_unit_id,
                 BudgetDetail.subactivity_id,
                 BudgetDetail.package_group_id,
+                BudgetDetail.account_id,
                 func.sum(func.coalesce(BudgetDetail.budget, 0)),
             )
             .join(Department, Department.id == BudgetDetail.department_id)
@@ -557,11 +561,11 @@ def _tagged_budget_rows(session, year_id: int, stage_id: int, tagging_type_id: i
             .group_by(
                 Department.code, Department.name, Program.code, Program.name, Subactivity.code,
                 Subactivity.name, OrganizationalUnit.name, BudgetDetail.organizational_unit_id,
-                BudgetDetail.subactivity_id, BudgetDetail.package_group_id,
+                BudgetDetail.subactivity_id, BudgetDetail.package_group_id, BudgetDetail.account_id,
             )
         ):
-            *labels, unit_id, sub_id, group_id, amount = row
-            if (unit_id, sub_id) in whole or (unit_id, sub_id, group_id) in groups:
+            *labels, unit_id, sub_id, group_id, account_id, amount = row
+            if covers(keys[(unit_id, sub_id)], group_id, account_id):
                 totals[tuple(labels)] += int(amount or 0)
     # urutan: nama PD, kode program, kode sub kegiatan (sama seperti sebelumnya)
     return [

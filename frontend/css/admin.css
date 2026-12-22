@@ -461,7 +461,6 @@
   gap: 18px;
 }
 .combined-catalog-grid > .catalog-panel { min-width: 0; }
-.catalog-year-filter { grid-column: 1 / -1; max-width: 260px; }
 .catalog-search { display: block; margin: 12px 0; }
 .combined-catalog-grid .catalog-form {
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -469,9 +468,8 @@
 }
 .combined-catalog-grid .catalog-form > div { min-width: 0; }
 .combined-catalog-grid .catalog-form > .button { justify-self: start; }
-#combined-catalog-grid[hidden],
-#single-catalog-panel[hidden] { display: none; }
 .catalog-panel { margin-bottom: 18px; padding: 20px; }
+.unit-catalog-grid > .catalog-panel { grid-column: 1 / -1; }
 .catalog-filter { max-width: 260px; }
 .catalog-form {
   display: grid;

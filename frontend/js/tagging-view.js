@@ -46,6 +46,9 @@ const state = {
   subUnits: [],
 };
 
+// Halaman yang punya kolom "Sub Tagging" menaruh lencananya di kolom itu.
+const subtaggingColumn = Boolean($("tagging-subtagging-head"));
+
 function fetchJson(url, options = {}) {
   return window.PPM.fetchJson(url, options);
 }
@@ -150,7 +153,7 @@ function buildSubtypePanel(data) {
   table.className = "tagging-subtypes-table";
   const head = document.createElement("thead");
   const headRow = document.createElement("tr");
-  for (const label of ["Sub tagging", "Sub kegiatan", "Anggaran", "% dari total jenis tagging", "Realisasi (e-Rekap)", ""]) {
+  for (const label of ["Sub tagging", "Sub kegiatan", "Anggaran", "% dari total jenis tagging", "Realisasi", ""]) {
     const th = document.createElement("th");
     th.scope = "col";
     th.textContent = label;
@@ -170,7 +173,7 @@ function buildSubtypePanel(data) {
     row.append(makeCell(formatNumber(item.subactivity_count), true));
     row.append(makeCell(formatCurrency(item.budget), true));
     row.append(makeCell(share(item.budget), true));
-    row.append(makeCell(item.realization_rekap === null ? "—" : formatCurrency(item.realization_rekap), true));
+    row.append(makeCell(item.realization === null ? "—" : formatCurrency(item.realization), true));
     const action = document.createElement("td");
     const button = document.createElement("button");
     button.type = "button";
@@ -192,7 +195,7 @@ function buildSubtypePanel(data) {
   foot.append(makeCell(formatNumber(total.subactivity_count), true));
   foot.append(makeCell(formatCurrency(total.budget), true));
   foot.append(makeCell("100%", true));
-  foot.append(makeCell(total.realization_rekap === null ? "—" : formatCurrency(total.realization_rekap), true));
+  foot.append(makeCell(total.realization === null ? "—" : formatCurrency(total.realization), true));
   foot.append(document.createElement("td"));
   body.append(foot);
   table.append(head, body);
@@ -242,7 +245,7 @@ const codeCollator = new Intl.Collator("id", { numeric: true });
 function treeNode(level, id, code, name, extra = {}) {
   return {
     id, code: code || "", name, level, children: [], map: new Map(),
-    budget: 0, realization_total: 0, realization_by_period: {}, ...extra,
+    budget: 0, realization_total: 0, realization_by_period: {}, subtags: new Map(), ...extra,
   };
 }
 
@@ -257,13 +260,25 @@ function addPeriods(target, source) {
   }
 }
 
+function addSubtaggings(node, subtaggings) {
+  for (const entry of subtaggings || []) node.subtags.set(entry.id, entry.name);
+}
+
 function addAccounts(parent, accounts) {
+  let last = null;
   for (const account of accounts || []) {
-    childNode(parent, `rekening:${account.code}:${account.name}`, () => treeNode(
+    last = childNode(parent, `rekening:${account.code}:${account.name}`, () => treeNode(
       "rekening", `${parent.id}:rekening:${account.code}:${account.name}`, account.code, account.name,
       { budget: Number(account.budget || 0), realization_total: null },
     ));
   }
+  return last;
+}
+
+function packageChild(activity, activityKey, id, name) {
+  return childNode(activity, String(id), () => treeNode(
+    "paket", `package:${activityKey}:${id}`, "", name, { fullBudget: null, realization_total: null },
+  ));
 }
 
 // Susun item datar menjadi pohon: Sub Unit → Program → Kegiatan → Sub Kegiatan → Paket → Rekening.
@@ -287,39 +302,44 @@ function buildTree(items) {
       "sub_kegiatan", `sub_kegiatan:${activityKey}`, item.sub_kegiatan_code,
       item.sub_kegiatan_name, {
         parentBudget: null,
-        subtaggings: item.subtaggings || [],
         realization_total: Number(item.realization_total || 0),
         realization_by_period: item.realization_by_period || {},
       },
     ));
-    const isParentRow = item.paket_kelompok_id === null || item.paket_kelompok_id === undefined;
-    if (isParentRow) {
+    const hasPackage = item.paket_kelompok_id !== null && item.paket_kelompok_id !== undefined;
+    const packageNode = hasPackage
+      ? packageChild(activity, activityKey, item.paket_kelompok_id, item.paket_kelompok_name)
+      : null;
+    if (item.rekening_id !== null && item.rekening_id !== undefined) {
+      // Tagging sampai rekening belanja: hanya rekening itu yang muncul.
+      const account = addAccounts(packageNode || activity, item.accounts);
+      if (account) addSubtaggings(account, item.subtaggings);
+    } else if (packageNode) {
+      packageNode.fullBudget = Number(item.budget || 0);
+      addSubtaggings(packageNode, item.subtaggings);
+      addAccounts(packageNode, item.accounts);
+    } else {
       activity.parentBudget = Number(item.budget || 0);
+      addSubtaggings(activity, item.subtaggings);
       for (const child of item.children || []) {
-        const packageNode = treeNode(
-          "paket", child.id, "", child.paket_kelompok_name,
-          { budget: Number(child.budget || 0), realization_total: null },
-        );
-        addAccounts(packageNode, child.accounts);
-        activity.map.set(String(child.paket_kelompok_id), packageNode);
+        const node = packageChild(activity, activityKey, child.paket_kelompok_id, child.paket_kelompok_name);
+        node.fullBudget = Number(child.budget || 0);
+        addAccounts(node, child.accounts);
       }
       addAccounts(activity, item.accounts);
-    } else {
-      const packageNode = treeNode(
-        "paket", `package:${activityKey}:${item.paket_kelompok_id}`, "",
-        item.paket_kelompok_name, { budget: Number(item.budget || 0), realization_total: null },
-      );
-      addAccounts(packageNode, item.accounts);
-      activity.map.set(String(item.paket_kelompok_id), packageNode);
     }
   }
+
+  const sumBudget = (nodes) => nodes.reduce((total, child) => total + child.budget, 0);
 
   function finish(node) {
     node.children = Array.from(node.map.values());
     delete node.map;
+    if (node.level === "rekening") return node;
     if (node.level === "paket") {
-      // Anggaran paket sudah dari data; rekening hanya rinciannya (jangan dijumlah ulang).
       node.children.forEach(finish);
+      // Paket yang ditag utuh memakai anggaran paket; selain itu jumlah rekening yang ditag.
+      node.budget = node.fullBudget ?? sumBudget(node.children);
       return node;
     }
     if (node.level !== "sub_kegiatan") {
@@ -327,10 +347,11 @@ function buildTree(items) {
     }
     if (node.level === "sub_kegiatan") {
       node.children.forEach(finish);
-      node.budget = node.parentBudget
-        ?? node.children.filter((child) => child.level === "paket")
-          .reduce((total, child) => total + child.budget, 0);
-      delete node.parentBudget;
+      node.budget = node.parentBudget ?? sumBudget(node.children);
+      // Baris sub kegiatan menampilkan gabungan sub tagging paket/rekening di dalamnya.
+      walkTree(node.children, (child) => {
+        for (const [id, name] of child.subtags) node.subtags.set(id, name);
+      });
       return node;
     }
     for (const child of node.children) {
@@ -357,7 +378,7 @@ function renderItems(items, resetExpanded = true) {
   if (items.length === 0) {
     const row = document.createElement("tr");
     const cell = makeCell("Tidak ada tagging untuk filter ini.");
-    cell.colSpan = 8;
+    cell.colSpan = subtaggingColumn ? 9 : 8;
     row.append(cell);
     fragment.append(row);
   }
@@ -389,6 +410,19 @@ function renderItems(items, resetExpanded = true) {
     }
 
     row.append(makeCell(item.code));
+    const badges = Array.from(item.subtags.values(), (name) => {
+      const badge = document.createElement("span");
+      badge.className = "subtagging-badge";
+      badge.textContent = name;
+      return badge;
+    });
+    if (subtaggingColumn) {
+      const cell = document.createElement("td");
+      cell.className = "tagging-subtagging-cell";
+      if (badges.length) cell.append(...badges);
+      else cell.textContent = "—";
+      row.append(cell);
+    }
     const hierarchy = document.createElement("td");
     hierarchy.className = "tagging-hierarchy-cell";
     const details = document.createElement("div");
@@ -408,12 +442,7 @@ function renderItems(items, resetExpanded = true) {
     const text = document.createElement("span");
     text.textContent = item.name || "—";
     details.append(text);
-    for (const subtagging of item.subtaggings || []) {
-      const badge = document.createElement("span");
-      badge.className = "subtagging-badge";
-      badge.textContent = subtagging.name;
-      details.append(badge);
-    }
+    if (!subtaggingColumn) details.append(...badges);
     hierarchy.append(details);
     row.append(hierarchy);
     row.append(makeCell(formatCurrency(item.budget), true));
@@ -527,6 +556,10 @@ function escapeHtml(value) {
   })[character]);
 }
 
+// Kolom rekening hanya ada bila sebagian item ditag sampai rekening belanja.
+const hasAccountItems = (items) => items.some((item) => item.rekening_id !== null && item.rekening_id !== undefined);
+const accountLabel = (item) => [item.rekening_kode, item.rekening_nama].filter(Boolean).join(" ");
+
 // Rincian rekening untuk unduhan (tanpa duplikat antar jenis tagging).
 function accountRows(items) {
   const rows = new Map();
@@ -575,6 +608,7 @@ async function exportExcel() {
       "Kode Sub Kegiatan",
       "Sub Kegiatan",
       "Paket/Kelompok",
+      ...(hasAccountItems(items) ? ["Rekening Belanja"] : []),
       "Sub Tagging",
       "Anggaran",
       "Realisasi Total",
@@ -588,6 +622,7 @@ async function exportExcel() {
       item.sub_kegiatan_code,
       item.sub_kegiatan_name,
       item.paket_kelompok_name,
+      ...(hasAccountItems(items) ? [accountLabel(item)] : []),
       (item.subtaggings || []).map((entry) => entry.name).join("; "),
       item.budget,
       item.realization_total,
@@ -673,7 +708,7 @@ async function exportPdf() {
           : "—";
         return `<td>${escapeHtml(value)}</td>`;
       }).join("");
-      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.perangkat_daerah_name || item.sub_unit_name)}</td><td>${escapeHtml(item.program_code || "")} ${escapeHtml(item.program_name || "")}</td><td>${escapeHtml(item.kegiatan_code || "")} ${escapeHtml(item.kegiatan_name || "")}</td><td>${escapeHtml(item.sub_kegiatan_code)} — ${escapeHtml(item.sub_kegiatan_name)}</td><td>${escapeHtml(item.paket_kelompok_name || "—")}</td><td>${escapeHtml((item.subtaggings || []).map((entry) => entry.name).join("; ") || "—")}</td><td>${escapeHtml(formatCurrency(item.budget))}</td><td>${escapeHtml(formatCurrency(item.realization_total))}</td>${quarters}</tr>`;
+      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.perangkat_daerah_name || item.sub_unit_name)}</td><td>${escapeHtml(item.program_code || "")} ${escapeHtml(item.program_name || "")}</td><td>${escapeHtml(item.kegiatan_code || "")} ${escapeHtml(item.kegiatan_name || "")}</td><td>${escapeHtml(item.sub_kegiatan_code)} — ${escapeHtml(item.sub_kegiatan_name)}</td><td>${escapeHtml(item.paket_kelompok_name || "—")}</td>${hasAccountItems(items) ? `<td>${escapeHtml(accountLabel(item) || "—")}</td>` : ""}<td>${escapeHtml((item.subtaggings || []).map((entry) => entry.name).join("; ") || "—")}</td><td>${escapeHtml(formatCurrency(item.budget))}</td><td>${escapeHtml(formatCurrency(item.realization_total))}</td>${quarters}</tr>`;
     }).join("");
     const summaryRows = [
       ["Jumlah Perangkat Daerah", filteredSummary.summary.department_count],
@@ -708,7 +743,7 @@ async function exportPdf() {
     const title = `${exportTitle} '${selectedType}' - '${state.year}'`;
     printWindow.document.open();
     printWindow.document.write(
-      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${items.length} data</p><table><thead><tr><th>No</th><th>Perangkat Daerah</th><th>Program</th><th>Kegiatan</th><th>Sub Kegiatan</th><th>Paket/Kelompok</th><th>Sub Tagging</th><th>Anggaran</th><th>Realisasi Total</th><th>Triwulan I</th><th>Triwulan II</th><th>Triwulan III</th><th>Triwulan IV</th></tr></thead><tbody>${rows}</tbody></table>${accountTable}</body></html>`,
+      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${items.length} data</p><table><thead><tr><th>No</th><th>Perangkat Daerah</th><th>Program</th><th>Kegiatan</th><th>Sub Kegiatan</th><th>Paket/Kelompok</th>${hasAccountItems(items) ? "<th>Rekening Belanja</th>" : ""}<th>Sub Tagging</th><th>Anggaran</th><th>Realisasi Total</th><th>Triwulan I</th><th>Triwulan II</th><th>Triwulan III</th><th>Triwulan IV</th></tr></thead><tbody>${rows}</tbody></table>${accountTable}</body></html>`,
     );
     printWindow.document.close();
     printWindow.focus();

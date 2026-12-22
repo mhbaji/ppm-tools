@@ -8,6 +8,7 @@ from typing import Any
 from flask import jsonify, request
 from sqlalchemy import func, select, tuple_
 
+from ...tag_scope import covers
 from ...tagging_subtypes import subtagging_summary
 from ...models import (
     TaggingSubtype,
@@ -59,6 +60,7 @@ def get_tagging_summary():
                 BudgetDetail.organizational_unit_id,
                 BudgetDetail.package_group_id,
                 BudgetDetail.budget,
+                BudgetDetail.account_id,
             ).where(
                 BudgetDetail.year_id == year_id,
                 BudgetDetail.stage_id == stage_id,
@@ -72,7 +74,7 @@ def get_tagging_summary():
         ]
         activity_keys = {
             (organizational_unit_id, subactivity_id)
-            for subactivity_id, organizational_unit_id, _, _ in rows
+            for subactivity_id, organizational_unit_id, *_ in rows
         }
         level_id = session.scalar(
             select(JobLevel.id).where(
@@ -126,17 +128,16 @@ def get_tagging_summary():
                 SubactivityTagging.subactivity_id,
                 SubactivityTagging.package_group_id,
                 TaggingType.code,
+                SubactivityTagging.account_id,
             )
             .join(TaggingType)
             .where(SubactivityTagging.year_id == year_id)
         ).all()
 
-    tags_by_subactivity: dict[
-        tuple[int, int, int | None], set[str]
-    ] = defaultdict(set)
-    for organizational_unit_id, subactivity_id, package_id, tagging_code in tagging_rows:
-        tags_by_subactivity[(organizational_unit_id, subactivity_id, package_id)].add(
-            str(tagging_code)
+    tags_by_pair: dict[tuple[int, int], dict[str, set]] = defaultdict(lambda: defaultdict(set))
+    for organizational_unit_id, subactivity_id, package_id, tagging_code, account_id in tagging_rows:
+        tags_by_pair[(organizational_unit_id, subactivity_id)][str(tagging_code)].add(
+            (package_id, account_id)
         )
     type_stats: dict[str, dict[str, Any]] = {
         str(code): {
@@ -156,20 +157,14 @@ def get_tagging_summary():
     tagged_subactivities: set[tuple[int, int]] = set()
     tagged_organizational_units: set[int] = set()
     realization_totals = {period["name"]: 0.0 for period in periods}
-    for subactivity_id, organizational_unit_id, package_id, budget in rows:
+    for subactivity_id, organizational_unit_id, package_id, budget, account_id in rows:
         subactivity_key = (organizational_unit_id, subactivity_id)
         all_subactivities.add(subactivity_key)
-        tags = tags_by_subactivity.get(
-            (organizational_unit_id, subactivity_id, None),
-            set(),
-        ).copy()
-        if package_id is not None:
-            tags.update(
-                tags_by_subactivity.get(
-                    (organizational_unit_id, subactivity_id, package_id),
-                    set(),
-                )
-            )
+        tags = {
+            code
+            for code, keys in tags_by_pair.get(subactivity_key, {}).items()
+            if covers(keys, package_id, account_id)
+        }
         if not tags:
             untagged_rows += 1
             untagged_subactivities.add(subactivity_key)

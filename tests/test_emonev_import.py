@@ -89,8 +89,6 @@ def prepared(app, admin):
     with app.extensions["apbd_session_factory"]() as session:
         period = Period(name="I")
         session.add(period)
-        for name in ("Program", "Kegiatan", "Sub Kegiatan"):
-            session.add(JobLevel(name=name))
         session.commit()
         return period.id
 
@@ -268,8 +266,6 @@ def two_units(app, admin):
     with app.extensions["apbd_session_factory"]() as session:
         period = Period(name="I")
         session.add(period)
-        for name in ("Program", "Kegiatan", "Sub Kegiatan"):
-            session.add(JobLevel(name=name))
         session.commit()
         return period.id
 

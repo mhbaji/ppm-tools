@@ -16,6 +16,7 @@ from sqlalchemy import (
     select,
 )
 
+from ...tag_scope import match_condition
 from ...models import (
     BudgetDetail,
     TaggingType,
@@ -294,11 +295,7 @@ def get_budget_comparison():
                         SubactivityTagging.subactivity_id
                         == BudgetDetail.subactivity_id,
                         tagging_match,
-                        or_(
-                            SubactivityTagging.package_group_id.is_(None),
-                            SubactivityTagging.package_group_id
-                            == BudgetDetail.package_group_id,
-                        ),
+                        match_condition(),
                     )
                     .exists()
                 )
@@ -410,14 +407,33 @@ def get_budget_comparison():
                         "hierarchy_depths": list(hierarchy_depths),
                         "hierarchy_codes": list(hierarchy_codes),
                         "amounts": [0 for _ in selections],
+                        "present": set(),
                     }
                     rows_by_key[key] = row
+                row["present"].add(index)
                 row["amounts"][index] += float(record[-1] or 0)
 
     comparison_rows = sorted(
         rows_by_key.values(),
         key=lambda item: (item["hierarchy"].casefold(), str(item["code"])),
     )
+    # Rangkuman per sumber: anggaran dan jumlah unsur yang punya rincian (mengikuti pencarian).
+    summaries = []
+    for index, selection in enumerate(selections):
+        keys = [key for key, row in rows_by_key.items() if index in row["present"]]
+        summaries.append(
+            {
+                "display": selection["display"],
+                "budget": sum(rows_by_key[key]["amounts"][index] for key in keys),
+                "sub_unit_count": len({key[:2] for key in keys}),
+                "program_count": len({key[2] for key in keys}),
+                "kegiatan_count": len({key[3] for key in keys}),
+                "sub_kegiatan_count": len({key[4] for key in keys}),
+                "paket_count": len({(key[1], key[4], key[5]) for key in keys if key[5]}),
+                "rekening_count": len({key[6] for key in keys if key[6]}),
+            }
+        )
+
     hierarchy_rows = []
     if export_format in {"", "all", "excel"}:
         roots: dict[tuple[Any, ...], dict[str, Any]] = {}
@@ -481,6 +497,7 @@ def get_budget_comparison():
             for selection in selections
         ],
         "columns": [selection["display"] for selection in selections],
+        "summary": summaries,
         "total": hierarchy_total,
         "limit": limit,
         "offset": offset,

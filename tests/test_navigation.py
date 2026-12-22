@@ -22,7 +22,7 @@ ADMIN_PATHS = [
     "/admin/sub-kegiatan", "/admin/tagging-sub-kegiatan", "/admin/realisasi",
     "/admin/indikator-pembangunan", "/admin/stunting", "/admin/tematik", "/admin/tematik/stunting",
     "/admin/tematik/kemiskinan", "/admin/tahapan",
-    "/admin/tagging-types", "/admin/perangkat-daerah", "/admin/level-pekerjaan",
+    "/admin/tagging-types", "/admin/perangkat-daerah",
     "/admin/referensi", "/admin/indikator", "/admin/satuan",
 ]
 VERSIONED = re.compile(r'(?:href|src)="/(?:css|js)/[\w.-]+\.(?:css|js)\?v=[0-9a-f]{10}"')
