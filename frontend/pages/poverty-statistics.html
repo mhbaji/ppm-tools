@@ -19,7 +19,7 @@
       <section class="stunting-hero" aria-labelledby="page-title">
         <p class="eyebrow">STATISTIK</p>
         <h1 id="page-title">Statistik Kemiskinan</h1>
-        <p class="page-description">Indikator kemiskinan tahunan dari BPS dan rekap triwulanan penerima per kelurahan.</p>
+        <p class="page-description">Indikator kemiskinan tahunan dari BPS dan rekap DTSEN triwulanan per kelurahan.</p>
       </section>
       <div class="stunting-tabs" role="tablist" aria-label="Jenis statistik">
         <button class="stunting-tab" type="button" role="tab" id="tab-tahunan" aria-controls="panel-tahunan" data-tab="tahunan">Tahunan</button>
@@ -40,6 +40,19 @@
       <section id="panel-triwulanan" class="panel" role="tabpanel" aria-labelledby="tab-triwulanan" hidden>
         <h2>Rekap triwulanan per kelurahan</h2>
         <p id="quarterly-status" class="stunting-empty-box">Memuat...</p>
+        <div id="quarterly-content" hidden>
+          <div class="stunting-filters stunting-stack">
+            <label class="field-label">Periode <select id="quarterly-period" class="select-control"></select></label>
+            <label class="field-label">Satuan <select id="quarterly-unit" class="select-control">
+              <option value="households">Keluarga</option>
+              <option value="persons">Individu</option>
+            </select></label>
+            <a id="quarterly-excel" class="button button-export">Excel</a>
+          </div>
+          <div id="quarterly-table" class="stunting-table-scroll stunting-stack"></div>
+          <p class="stunting-source">Sumber: DTSEN. Desil adalah peringkat kesejahteraan, bukan angka kemiskinan resmi BPS. Nonaktif tidak termasuk dalam kolom Jumlah.</p>
+          <div id="quarterly-trend" class="stunting-stack"></div>
+        </div>
       </section>
     </main>
     <footer class="site-footer">Data kemiskinan Kota Tegal · PPM Tools</footer>

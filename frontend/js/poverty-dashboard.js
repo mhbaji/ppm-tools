@@ -74,10 +74,39 @@ function renderBudget(budget) {
   box.replaceChildren(cards);
 }
 
+function quarterCard(label, households, persons, primary = false) {
+  const node = S.el("article", `stunting-card${primary ? " is-primary" : ""}`);
+  node.append(S.el("span", "stunting-card-label", label),
+    S.el("strong", "stunting-card-value", S.num(households)),
+    S.el("span", "stunting-card-note", `keluarga · ${S.num(persons)} individu`));
+  return node;
+}
+
 function renderQuarterly(quarterly) {
-  $("#quarterly-summary").replaceChildren(S.el("p", "stunting-empty-box", quarterly && quarterly.ready
-    ? "Data triwulanan tersedia di halaman Statistik."
-    : "Rekap triwulanan per kelurahan belum tersedia. Data akan tampil setelah rekap diunggah admin."));
+  const box = $("#quarterly-summary");
+  if (!quarterly || !quarterly.ready) {
+    box.replaceChildren(S.el("p", "stunting-empty-box",
+      "Rekap triwulanan per kelurahan belum tersedia. Data akan tampil setelah rekap diunggah admin."));
+    return;
+  }
+  const total = quarterly.total;
+  const sum = (unit) => [1, 2, 3, 4].reduce((all, n) => all + (total[`dtsen_d${n}_${unit}`] || 0), 0);
+  const cards = S.el("div", "stunting-cards");
+  cards.append(
+    quarterCard("Terdata di DTSEN", total.dtsen_total_households, total.dtsen_total_persons),
+    quarterCard("Desil 1", total.dtsen_d1_households, total.dtsen_d1_persons, true),
+    quarterCard("Desil 1–4", sum("households"), sum("persons")),
+  );
+  const top = quarterly.districts
+    .flatMap((district) => district.villages.map((village) => ({
+      name: village.name, sub: `Kec. ${district.name}`, value: village.values.dtsen_d1_households,
+      display: S.num(village.values.dtsen_d1_households),
+    })))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 5);
+  box.replaceChildren(S.el("p", "helper-text", `Posisi ${quarterly.period_label}`), cards,
+    S.el("h3", "", "5 kelurahan dengan keluarga Desil 1 terbanyak"), S.bars(top),
+    S.el("p", "stunting-source", "Sumber: DTSEN. Desil adalah peringkat kesejahteraan, bukan angka kemiskinan resmi BPS."));
 }
 
 function renderFiles(files) {

@@ -19,11 +19,10 @@ from ...models import (
     StuntingRegion,
     StuntingRegionAlias,
     StuntingReport,
-    StuntingValue,
     TaggingType,
     Year,
 )
-from ...poverty_importing import district_warnings, dtsen_summary, guess_period, parse_dtsen_workbook
+from ...poverty_importing import district_warnings, dtsen_summary, guess_period, parse_dtsen_workbook, report_values
 from ...poverty_indicators import overview_items as poverty_overview_items
 from ...poverty_indicators import setup_indicators as setup_poverty_indicators
 from ...stunting_catalog import (
@@ -353,7 +352,7 @@ def _thematic_overview(module: str, year: int):
                      if item.is_current and item.role == "source_data"),
                     None,
                 )
-                data["total"] = dtsen_summary(_dtsen_values(session, report.id), villages, districts)["total"]
+                data["total"] = dtsen_summary(report_values(session, report.id), villages, districts)["total"]
             quarters.append({"quarter": number, "label": QUARTER_NAMES[number - 1], "report": data})
         return jsonify(
             {
@@ -371,16 +370,6 @@ def _thematic_overview(module: str, year: int):
         )
 
 
-def _dtsen_values(session, report_id: int) -> dict[int, dict[str, float]]:
-    values: dict[int, dict[str, float]] = defaultdict(dict)
-    for region_id, code, value in session.execute(
-        select(StuntingValue.region_id, StuntingValue.metric_code, StuntingValue.value)
-        .where(StuntingValue.report_id == report_id)
-    ):
-        values[region_id][code] = float(value)
-    return dict(values)
-
-
 @admin_blueprint.get("/admin/stunting/reports/<int:report_id>/dtsen")
 @admin_required
 def get_dtsen_report(report_id: int):
@@ -393,7 +382,7 @@ def get_dtsen_report(report_id: int):
         return jsonify(
             {
                 "period_label": period_label(report.period_type, report.period, report.year),
-                **dtsen_summary(_dtsen_values(session, report.id), villages, districts),
+                **dtsen_summary(report_values(session, report.id), villages, districts),
             }
         )
 

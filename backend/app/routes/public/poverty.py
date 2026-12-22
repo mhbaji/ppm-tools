@@ -1,8 +1,8 @@
-"""API publik modul Kemiskinan: dashboard, statistik tahunan (BPS), anggaran, data dukung.
+"""API publik modul Kemiskinan: dashboard, statistik tahunan (BPS) dan triwulanan (DTSEN), anggaran, data dukung.
 
 Capaian tahunan datang dari Indikator Pembangunan (dokumen tematik "Kemiskinan"); anggaran dari
-tagging sub kegiatan bernama "miskin"; file dari arsip tematik modul `poverty`. Rekap BNBA
-triwulanan (diunggah admin) belum ditampilkan publik: `quarterly.ready = false`.
+tagging sub kegiatan bernama "miskin"; file dari arsip tematik modul `poverty`. Angka triwulanan
+dari rekap DTSEN per kelurahan yang diterapkan admin (hanya rekap; file aslinya privat).
 """
 
 from __future__ import annotations
@@ -11,8 +11,9 @@ from flask import jsonify, request
 from sqlalchemy import select
 
 from ...models import StuntingFile
+from ...poverty_importing import dtsen_summary, quarterly_reports, report_values
 from ...poverty_indicators import MODULE, annual_data, summary_cards
-from ...stunting_catalog import DOCUMENT_CATEGORIES
+from ...stunting_catalog import DOCUMENT_CATEGORIES, period_label
 from ...stunting_files import send_stored_file
 from ...stunting_reports import (
     budget_headline,
@@ -20,6 +21,7 @@ from ...stunting_reports import (
     budget_years,
     file_json,
     latest_public_files,
+    load_regions,
     thematic_document,
 )
 from ..common import (
@@ -35,7 +37,22 @@ from ..common import (
 from . import public_blueprint
 from .stunting import DOWNLOAD_LIMIT, _excel, _int_arg
 
-QUARTERLY = {"ready": False, "note": "Rekap DTSEN triwulanan belum ditampilkan di halaman publik."}
+def _periods(reports):
+    return [
+        {"year": item.year, "quarter": item.period, "label": period_label("quarter", item.period, item.year)}
+        for item in reports
+    ]
+
+
+def _quarter_data(session, report):
+    districts, villages, _ = load_regions(session)
+    return {
+        "year": report.year,
+        "quarter": report.period,
+        "period_label": period_label("quarter", report.period, report.year),
+        "data_date": report.data_pulled_at.date().isoformat() if report.data_pulled_at else None,
+        **dtsen_summary(report_values(session, report.id), villages, districts),
+    }
 
 
 def _fmt(value):
@@ -46,13 +63,14 @@ def _fmt(value):
 def get_poverty_options():
     with get_session() as session:
         data = annual_data(session)
+        reports = quarterly_reports(session)
         return jsonify(
             {
                 "thematic": thematic_document(session, MODULE),
                 "annual_ready": data["ready"],
                 "annual_years": data["years"],
                 "budget_years": budget_years(session),
-                "quarterly": QUARTERLY,
+                "quarterly": {"ready": bool(reports), "periods": _periods(reports)},
             }
         )
 
@@ -61,10 +79,14 @@ def get_poverty_options():
 def get_poverty_summary():
     with get_session() as session:
         data = annual_data(session)
+        reports = quarterly_reports(session)
+        quarterly = {"ready": False}
+        if reports:
+            quarterly = {"ready": True, **_quarter_data(session, reports[-1])}
         return jsonify(
             {
                 "annual": {"ready": data["ready"], "document": data["document"], "cards": summary_cards(data)},
-                "quarterly": QUARTERLY,
+                "quarterly": quarterly,
                 "budget": budget_headline(session, MODULE),
                 "files": latest_public_files(session, 5, MODULE),
             }
@@ -95,6 +117,44 @@ def get_poverty_annual():
         return _excel("Kemiskinan Tahunan", header, rows, "kemiskinan-tahunan.xlsx",
                       "Sumber: BPS (Susenas) melalui Indikator Pembangunan.")
     return jsonify(data)
+
+
+@public_blueprint.get("/kemiskinan/quarterly")
+def get_poverty_quarterly():
+    """Satu triwulan (bawaan: terbaru) per kecamatan → kelurahan, plus tren total kota."""
+    year = _int_arg("year", "year", required=False)
+    quarter = _int_arg("quarter", "quarter", required=False)
+    with get_session() as session:
+        reports = quarterly_reports(session)
+        matches = [
+            item for item in reports
+            if (year is None or item.year == year) and (quarter is None or item.period == quarter)
+        ]
+        if not matches:
+            raise APIError(404, "Data triwulanan tidak tersedia.")
+        data = _quarter_data(session, matches[-1])
+        if request.args.get("format") != "excel":
+            data["periods"] = _periods(reports)
+            data["trend"] = [
+                {"label": period_label("quarter", item.period, item.year), "total": _quarter_data(session, item)["total"]}
+                for item in reports
+            ]
+            return jsonify(data)
+    columns = [("total", "Jumlah")] + [(group["code"], group["name"]) for group in data["groups"]]
+    units = (("households", "Keluarga"), ("persons", "Individu"))
+    header = ["Kecamatan", "Kelurahan"] + [f"{name} ({label})" for _, name in columns for _, label in units]
+
+    def line(district, village, values):
+        return [district, village] + [values.get(f"dtsen_{code}_{unit}", 0) for code, _ in columns for unit, _ in units]
+
+    rows = [
+        line(district["name"], village["name"], village["values"])
+        for district in data["districts"] for village in district["villages"]
+    ]
+    rows.append(line("Kota Tegal", "", data["total"]))
+    name = f"dtsen-{data['year']}-tw{data['quarter']}.xlsx"
+    return _excel(f"DTSEN TW{data['quarter']} {data['year']}", header, rows, name,
+                  f"Sumber: rekap DTSEN per kelurahan, {data['period_label']}.")
 
 
 @public_blueprint.get("/kemiskinan/budget")

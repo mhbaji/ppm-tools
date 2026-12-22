@@ -12,8 +12,10 @@ from io import BytesIO
 from typing import Any
 
 from openpyxl import load_workbook
+from sqlalchemy import select
 
 from .importing import ensure_xlsx_archive
+from .models import StuntingReport, StuntingValue
 from .stunting_catalog import POVERTY_GROUPS, POVERTY_METRICS, normalize_header, normalize_name
 from .stunting_importing import MAX_DATA_ROWS, ParsedTable, parse_number
 
@@ -216,3 +218,23 @@ def dtsen_summary(values_by_region: dict[int, dict[str, float]], villages, distr
         "districts": result,
         "total": add(item["values"] for item in result),
     }
+
+
+def report_values(session, report_id: int) -> dict[int, dict[str, float]]:
+    """Angka tersimpan satu laporan: {region_id: {kode_metrik: nilai}}."""
+    values: dict[int, dict[str, float]] = {}
+    for region_id, code, value in session.execute(
+        select(StuntingValue.region_id, StuntingValue.metric_code, StuntingValue.value)
+        .where(StuntingValue.report_id == report_id)
+    ):
+        values.setdefault(region_id, {})[code] = float(value)
+    return values
+
+
+def quarterly_reports(session) -> list[StuntingReport]:
+    """Rekap DTSEN yang berisi angka, dari triwulan terlama ke terbaru."""
+    return list(session.scalars(
+        select(StuntingReport)
+        .where(StuntingReport.source == "poverty_bnba", StuntingReport.row_count > 0)
+        .order_by(StuntingReport.year, StuntingReport.period)
+    ))

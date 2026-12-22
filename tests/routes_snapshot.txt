@@ -132,6 +132,7 @@
 /api/kemiskinan/files GET public_api.get_poverty_files
 /api/kemiskinan/files/<int:file_id>/download GET public_api.download_poverty_file
 /api/kemiskinan/options GET public_api.get_poverty_options
+/api/kemiskinan/quarterly GET public_api.get_poverty_quarterly
 /api/kemiskinan/summary GET public_api.get_poverty_summary
 /api/link-directory GET public_api.get_public_link_directory
 /api/perbandingan-anggaran GET public_api.get_budget_comparison

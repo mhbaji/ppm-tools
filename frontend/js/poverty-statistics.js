@@ -1,12 +1,12 @@
 "use strict";
 
 // Statistik kemiskinan publik (/kemiskinan/statistik): tab Tahunan (8 indikator BPS: tabel + grafik per
-// indikator) dan Triwulanan (rekap BNBA per kelurahan, menunggu format rekap). Tab disimpan di URL.
+// indikator) dan Triwulanan (rekap DTSEN per kelurahan). Tab disimpan di URL.
 (() => {
 const S = window.Stunting;
 const $ = (selector) => document.querySelector(selector);
 const TABS = ["tahunan", "triwulanan"];
-const state = { tab: "tahunan", annualLoaded: false };
+const state = { tab: "tahunan", annualLoaded: false, quarter: null };
 
 function showTab(tab, focus = false) {
   state.tab = TABS.includes(tab) ? tab : "tahunan";
@@ -107,17 +107,78 @@ async function loadAnnual() {
   }
 }
 
-async function loadQuarterly() {
+function quarterlyTable() {
+  const data = state.quarter;
+  const unit = $("#quarterly-unit").value;
+  const codes = ["total", ...data.groups.map((group) => group.code)];
+  const node = S.el("table", "stunting-table");
+  const head = S.el("tr");
+  head.append(S.el("th", "sticky-col", "Wilayah"), S.el("th", "num", "Jumlah"),
+    ...data.groups.map((group) => S.el("th", "num", group.name)));
+  const thead = S.el("thead");
+  thead.append(head);
+  const body = S.el("tbody");
+  const row = (name, values, heading) => {
+    const line = S.el("tr");
+    line.append(S.el(heading ? "th" : "td", "sticky-col", name),
+      ...codes.map((code) => S.el(heading ? "th" : "td", "num", S.num(values[`dtsen_${code}_${unit}`]))));
+    return line;
+  };
+  for (const district of data.districts) {
+    body.append(row(`Kec. ${district.name}`, district.values, true),
+      ...district.villages.map((village) => row(village.name, village.values, false)));
+  }
+  body.append(row("Kota Tegal", data.total, true));
+  node.append(thead, body);
+  return node;
+}
+
+function renderQuarterly() {
+  const data = state.quarter;
+  const unit = $("#quarterly-unit").value;
+  $("#quarterly-table").replaceChildren(quarterlyTable());
+  $("#quarterly-excel").href = `/api/kemiskinan/quarterly?year=${data.year}&quarter=${data.quarter}&format=excel`;
+  const trend = $("#quarterly-trend");
+  if (data.trend.length < 2) {
+    trend.replaceChildren(S.el("p", "helper-text", "Grafik tren tampil setelah ada data minimal dua triwulan."));
+    return;
+  }
+  const value = (total) => total[`dtsen_d1_${unit}`];
+  trend.replaceChildren(S.el("h3", "", `Tren ${unit === "households" ? "keluarga" : "individu"} Desil 1`),
+    S.lineChart(
+      data.trend.map((item) => ({ label: item.label.replace("Triwulan", "TW"), values: { value: value(item.total) } })),
+      [{ key: "value", label: "Desil 1", cls: "stunting" }],
+      { title: "Tren Desil 1 per triwulan", format: S.num, axisFormat: (n) => S.num(Math.round(n)), right: 70, left: 60, step: 90 },
+    ));
+}
+
+async function loadQuarterly(query = "") {
+  const status = $("#quarterly-status");
   try {
-    const options = await S.getJson("/api/kemiskinan/options");
-    $("#quarterly-status").textContent = options.quarterly.ready
-      ? "Data triwulanan tersedia."
-      : "Rekap triwulanan per kelurahan belum tersedia. Data akan tampil setelah rekap diunggah admin.";
+    if (!query) {
+      const options = await S.getJson("/api/kemiskinan/options");
+      if (!options.quarterly.ready) {
+        status.hidden = false;
+        status.textContent = "Rekap triwulanan per kelurahan belum tersedia. Data akan tampil setelah rekap diunggah admin.";
+        $("#quarterly-content").hidden = true;
+        return;
+      }
+    }
+    state.quarter = await S.getJson(`/api/kemiskinan/quarterly${query}`);
+    $("#quarterly-period").replaceChildren(...state.quarter.periods.map((item) => S.option(
+      `?year=${item.year}&quarter=${item.quarter}`, item.label,
+      item.year === state.quarter.year && item.quarter === state.quarter.quarter)));
+    renderQuarterly();
+    status.hidden = true;
+    $("#quarterly-content").hidden = false;
   } catch (error) {
-    $("#quarterly-status").textContent = `Data tidak dapat dimuat: ${error.message}`;
+    status.hidden = false;
+    status.textContent = `Data tidak dapat dimuat: ${error.message}`;
   }
 }
 
+$("#quarterly-period").addEventListener("change", (event) => void loadQuarterly(event.target.value));
+$("#quarterly-unit").addEventListener("change", renderQuarterly);
 for (const button of document.querySelectorAll(".stunting-tab")) {
   button.addEventListener("click", () => showTab(button.dataset.tab));
   button.addEventListener("keydown", (event) => {

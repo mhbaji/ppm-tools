@@ -88,6 +88,19 @@ def test_check_then_apply_and_view(client, admin_headers):
     assert "poverty_bnba" not in [item["code"] for item in stunting["sources"]]
 
 
+def test_public_quarterly(client, admin_headers):
+    assert client.get("/api/kemiskinan/quarterly").status_code == 404
+    assert client.get("/api/kemiskinan/summary").get_json()["quarterly"] == {"ready": False}
+    send(client, admin_headers, make_workbook(), dry_run="0")
+    send(client, admin_headers, make_workbook(), dry_run="0", period="3")
+    summary = client.get("/api/kemiskinan/summary").get_json()["quarterly"]
+    assert summary["ready"] and summary["quarter"] == 4 and summary["total"]["dtsen_d1_households"] == 27
+    data = client.get("/api/kemiskinan/quarterly?year=2026&quarter=3").get_json()
+    assert data["quarter"] == 3 and len(data["periods"]) == 2 and len(data["trend"]) == 2
+    excel = client.get("/api/kemiskinan/quarterly?format=excel")
+    assert excel.status_code == 200 and excel.data[:2] == b"PK"
+
+
 def test_rejects_bad_files(client, admin_headers):
     wrong_total = send(client, admin_headers, make_workbook(broken_total=True), dry_run="0")
     assert wrong_total.status_code == 400 and "TOTAL" in wrong_total.get_json()["errors"][0]

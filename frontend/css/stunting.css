@@ -264,3 +264,7 @@
 /* Daftar per perangkat daerah: tinggi 10 baris, selebihnya digulir. */
 .stunting-scroll-10 { max-height: 412px; overflow-y: auto; padding-right: 6px; }
 .stunting-scroll-10 .stunting-bar { min-height: 34px; }
+
+/* Tabel DTSEN: nama kelurahan tidak terpotong, judul kolom panjang boleh dua baris. */
+#quarterly-table .sticky-col { min-width: 170px; }
+#quarterly-table thead th { white-space: normal; }
