@@ -81,3 +81,4 @@
 - `DELETE /api/admin/realisasi/uploads/<id>` menghapus riwayat dan berkas sumber unggahan; data realisasi yang sudah masuk tetap (`performance_reports.upload_id` dikosongkan).
 - `POST /api/admin/realisasi/delete` `{year, period_id[, sub_unit_code][, dry_run]}` menghapus capaian kinerja, laporan e-Monev, dan capaian Tujuan/Sasaran pada tahun + periode itu, lalu target dan indikator yang tak lagi punya capaian. `dry_run: true` hanya menghitung. APBD dan master tidak disentuh.
 - `POST /api/admin/tagging-sub-kegiatan/delete-all` `{year[, tagging_code][, dry_run]}` menghapus semua penandaan sub kegiatan/paket (dan tautan sub taggingnya) pada tahun itu; jenis tagging dan sub tagging tetap.
+- `POST /api/admin/tagging-sub-kegiatan/import` menerima `dry_run=1` (periksa tanpa menyimpan; 200 dengan `rows`, `imported`, `ignored`, `warnings`, `warning_count`); tanpa itu menerapkan (201).

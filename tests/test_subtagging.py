@@ -187,6 +187,28 @@ def test_import_rejects_unknown_subtagging_and_changes_nothing(client, seeded):
     assert public(client, seeded["stage_id"], f"tagging_code={code}")["total"] == 0
 
 
+def test_import_dry_run_reports_without_saving(client, seeded):
+    admin = seeded["admin"]
+    code = make_type(admin)
+    content = tagging_workbook([
+        ["1.01.0.00.0.00.01.0001", "", "1.01.01.2.01.0002", "", ""],
+        ["9.99", "", "1.01.01.2.01.0002", "", ""],
+    ])
+
+    def send(**extra):
+        data = {"year": "2026", "tagging_code": str(code), "file": (BytesIO(content), "tag.xlsx"), **extra}
+        return admin.post("/api/admin/tagging-sub-kegiatan/import", data=data, content_type="multipart/form-data")
+
+    checked = send(dry_run="1")
+    assert checked.status_code == 200, checked.get_json()
+    body = checked.get_json()
+    assert body["rows"] == 2 and body["imported"] == 1 and body["warning_count"] == 1 and "file" not in body
+    assert public(client, seeded["stage_id"], f"tagging_code={code}")["total"] == 0
+    applied = send()
+    assert applied.status_code == 201 and applied.get_json()["imported"] == 1
+    assert public(client, seeded["stage_id"], f"tagging_code={code}")["total"] > 0
+
+
 def test_template_download_has_headers_instructions_and_reference(seeded):
     admin = seeded["admin"]
     code = make_type(admin)

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/css/tokens.css">
     <link rel="stylesheet" href="/css/apbd.css">
     <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/stunting.css">
     <script src="/js/export-dialog.js" defer></script>
     <script src="/js/excel-export.js" defer></script>
     <script src="/js/common.js" defer></script>
@@ -47,9 +48,13 @@
             <label class="field-label" for="tagging-import-file">File Excel (.xlsx, maks. 5 MB)</label>
             <input id="tagging-import-file" class="text-control" type="file" accept=".xlsx" required>
           </div>
-          <button id="tagging-import-submit" class="button button-primary" type="submit">Upload</button>
+          <div class="tagging-import-actions">
+            <button id="tagging-import-submit" class="button button-secondary" type="submit">Periksa</button>
+            <button id="tagging-import-apply" class="button button-primary" type="button" disabled>Terapkan</button>
+          </div>
         </form>
         <p id="tagging-import-status" class="form-status" role="status" aria-live="polite"></p>
+        <div id="tagging-import-report" class="stunting-report" role="status" aria-live="polite" hidden></div>
         <p class="helper-text tagging-template-links">
           Template Excel:
           <a id="tagging-template-empty" class="button button-secondary" href="#" aria-disabled="true">Unduh template kosong</a>

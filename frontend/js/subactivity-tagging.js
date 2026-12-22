@@ -16,6 +16,8 @@ const elements = {
   importFile: document.querySelector("#tagging-import-file"),
   importSubmit: document.querySelector("#tagging-import-submit"),
   importStatus: document.querySelector("#tagging-import-status"),
+  importApply: document.querySelector("#tagging-import-apply"),
+  importReport: document.querySelector("#tagging-import-report"),
   templateEmpty: document.querySelector("#tagging-template-empty"),
   templateFilled: document.querySelector("#tagging-template-filled"),
   searchForm: document.querySelector("#admin-search-form"),
@@ -243,24 +245,14 @@ async function loadTagging() {
       state.taggingTypeCode = "";
     }
     elements.taggingTypeFilter.replaceChildren(new Option("Semua jenis tagging", ""));
-    elements.importType.replaceChildren(new Option("Pilih jenis tagging", ""));
     for (const taggingType of result.tagging_types) {
       elements.taggingTypeFilter.add(
-        new Option(taggingType.name, String(taggingType.code)),
-      );
-      elements.importType.add(
         new Option(taggingType.name, String(taggingType.code)),
       );
     }
     elements.taggingTypeFilter.disabled = result.tagging_types.length === 0;
     elements.deleteAll.disabled = state.year === null;
-    elements.importType.disabled = result.tagging_types.length === 0;
     elements.taggingTypeFilter.value = state.taggingTypeCode;
-    if (state.taggingTypeCode && !elements.importType.value) {
-      elements.importType.value = state.taggingTypeCode;
-    }
-    elements.importYear.value = String(state.year);
-    updateTemplateLinks();
     const fragment = document.createDocumentFragment();
     for (const subactivity of result.items) {
       fragment.append(makeTaggingItem(subactivity));
@@ -485,6 +477,7 @@ async function initializeAdmin() {
       if (years.years.includes(currentYear)) {
         elements.year.value = String(currentYear);
         elements.importYear.value = String(currentYear);
+        void loadImportTypes();
         await loadDefaultTahapan(String(currentYear));
       } else {
         setStatus("Pilih tahun untuk mengelola tagging.");
@@ -497,45 +490,113 @@ async function initializeAdmin() {
   }
 }
 
-async function importTaggingWorkbook(event) {
-  event.preventDefault();
+// Jenis tagging di form unggah mengikuti tahun yang dipilih di form itu, bukan filter daftar.
+let importTypesRequest = 0;
+async function loadImportTypes() {
+  const year = elements.importYear.value;
+  const request = ++importTypesRequest;
+  resetImportCheck();
+  elements.importType.replaceChildren(new Option("Pilih jenis tagging", ""));
+  elements.importType.disabled = true;
+  updateTemplateLinks();
+  if (!year) return;
+  try {
+    const result = await fetchJson(`/api/admin/tagging-types?year=${encodeURIComponent(year)}`);
+    if (request !== importTypesRequest) return;
+    for (const item of result.tagging_types) elements.importType.add(new Option(item.name, String(item.code)));
+    elements.importType.disabled = result.tagging_types.length === 0;
+    if (!result.tagging_types.length) {
+      setImportStatus(`Belum ada jenis tagging tahun ${year}. Buat dulu di menu Tahapan dan Jenis Tagging.`, "error");
+    }
+  } catch (error) {
+    if (request === importTypesRequest) setImportStatus(error.message, "error");
+  }
+}
+
+function setImportStatus(message, kind = "") {
+  elements.importStatus.textContent = message;
+  elements.importStatus.classList.toggle("is-error", kind === "error");
+  elements.importStatus.classList.toggle("is-success", kind === "success");
+}
+
+// Pilihan atau file berubah: hasil pemeriksaan lama tidak berlaku lagi.
+let importCheck = 0;
+function resetImportCheck() {
+  importCheck += 1;
+  elements.importApply.disabled = true;
+  elements.importReport.hidden = true;
+  setImportStatus("");
+}
+
+function renderImportReport(result) {
+  const box = elements.importReport;
+  const line = (tag, text, className = "") => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = className;
+    return node;
+  };
+  const changes = result.imported + result.subtagging_links;
+  let title = "Penandaan tersimpan.";
+  if (result.dry_run) {
+    title = !changes
+      ? (result.ignored ? "Format sesuai, tetapi semua penandaan sudah ada. Tidak ada yang perlu diterapkan."
+        : "Format kolom terbaca, tetapi tidak ada baris yang cocok dengan data anggaran. Perbaiki file lalu periksa lagi.")
+      : result.warning_count
+        ? "Format sesuai, tetapi ada baris bermasalah yang akan dilewati. Belum ada data yang diubah."
+        : "Format sesuai. Belum ada data yang diubah; klik Terapkan untuk menyimpan.";
+  }
+  const summary = document.createElement("ul");
+  summary.append(
+    line("li", `${result.rows} baris dibaca dari file.`),
+    line("li", `${result.imported} penandaan ${result.dry_run ? "akan " : ""}ditambahkan/diperbarui, ${result.ignored} sudah ada (diabaikan).`),
+  );
+  if (result.subtagging_links) summary.append(line("li", `${result.subtagging_links} tautan sub tagging.`));
+  const nodes = [line("strong", title), summary];
+  if (result.warning_count) {
+    const list = document.createElement("ul");
+    for (const message of result.warnings) list.append(line("li", message, "is-warning"));
+    nodes.push(line("p", `${result.warning_count} peringatan${result.warning_count > result.warnings.length ? ` (ditampilkan ${result.warnings.length})` : ""}:`), list);
+  }
+  box.className = `stunting-report ${!changes && !result.ignored ? "is-error" : "is-success"}`;
+  box.replaceChildren(...nodes);
+  box.hidden = false;
+}
+
+async function importTaggingWorkbook(dryRun) {
   const file = elements.importFile.files[0];
-  if (!file) return;
-  if (file.size > MAX_UPLOAD_BYTES) {
-    elements.importStatus.textContent = MAX_UPLOAD_MESSAGE;
-    elements.importStatus.classList.remove("is-success");
-    elements.importStatus.classList.add("is-error");
+  if (!file || !elements.importYear.value || !elements.importType.value) {
+    setImportStatus("Pilih tahun, jenis tagging, dan file Excel terlebih dahulu.", "error");
     return;
   }
+  resetImportCheck();
+  if (file.size > MAX_UPLOAD_BYTES) {
+    setImportStatus(MAX_UPLOAD_MESSAGE, "error");
+    return;
+  }
+  const check = importCheck;
   const formData = new FormData();
   formData.append("file", file);
   formData.append("year", elements.importYear.value);
   formData.append("tagging_code", elements.importType.value);
   formData.append("scope", "both");
+  formData.append("dry_run", dryRun ? "1" : "0");
   elements.importSubmit.disabled = true;
-  elements.importStatus.textContent = "Mengunggah file...";
-  elements.importStatus.classList.remove("is-error", "is-success");
+  setImportStatus(dryRun ? "Memeriksa file..." : "Menyimpan penandaan...");
   try {
-    const result = await fetchJson("/api/admin/tagging-sub-kegiatan/import", {
-      method: "POST",
-      body: formData,
-    });
-    const warningSummary = result.warnings.length
-      ? ` ${result.warnings.length} peringatan: ${result.warnings.slice(0, 3).join(" ")}`
-      : "";
-    const linkSummary = result.subtagging_links
-      ? ` ${result.subtagging_links} tautan sub tagging ditambahkan.`
-      : "";
-    elements.importStatus.textContent =
-      `${result.imported} penandaan ditambahkan/diperbarui, ${result.ignored} duplikat diabaikan.${linkSummary}${warningSummary}`;
-    elements.importStatus.classList.toggle("is-error", result.warnings.length > 0);
-    elements.importStatus.classList.toggle("is-success", result.warnings.length === 0);
-    elements.importFile.value = "";
-    await Promise.all([loadTagging(), reloadUploadedFiles()]);
+    const result = await fetchJson("/api/admin/tagging-sub-kegiatan/import", { method: "POST", body: formData });
+    // Admin mengganti pilihan saat menunggu: hasil pemeriksaan sudah basi.
+    if (dryRun && check !== importCheck) return;
+    setImportStatus("");
+    renderImportReport(result);
+    if (dryRun) {
+      elements.importApply.disabled = result.imported + result.subtagging_links === 0;
+    } else {
+      elements.importFile.value = "";
+      await Promise.all([loadTagging(), reloadUploadedFiles()]);
+    }
   } catch (error) {
-    elements.importStatus.textContent = error.message;
-    elements.importStatus.classList.remove("is-success");
-    elements.importStatus.classList.add("is-error");
+    setImportStatus(error.message, "error");
   } finally {
     elements.importSubmit.disabled = false;
   }
@@ -543,6 +604,7 @@ async function importTaggingWorkbook(event) {
 
 elements.year.addEventListener("change", () => {
   elements.importYear.value = elements.year.value;
+  void loadImportTypes();
   void loadDefaultTahapan(elements.year.value);
 });
 
@@ -584,21 +646,22 @@ function updateTemplateLinks() {
     }
   }
 }
-for (const select of [elements.importYear, elements.importType]) {
-  select.addEventListener("change", updateTemplateLinks);
-}
+elements.importYear.addEventListener("change", () => void loadImportTypes());
+elements.importType.addEventListener("change", () => { resetImportCheck(); updateTemplateLinks(); });
+elements.importFile.addEventListener("change", resetImportCheck);
 for (const link of [elements.templateEmpty, elements.templateFilled]) {
   link.addEventListener("click", (event) => {
     if (link.getAttribute("aria-disabled") === "true") event.preventDefault();
   });
 }
-elements.year.addEventListener("change", () => window.setTimeout(updateTemplateLinks, 0));
 
 elements.deleteAll.addEventListener("click", () => void deleteAllTagging());
 
 elements.importForm.addEventListener("submit", (event) => {
-  void importTaggingWorkbook(event);
+  event.preventDefault();
+  void importTaggingWorkbook(true);
 });
+elements.importApply.addEventListener("click", () => void importTaggingWorkbook(false));
 
 const pager = window.PPM.attachPager({
   previous: elements.previous,

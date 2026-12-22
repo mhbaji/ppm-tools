@@ -75,14 +75,22 @@ def _link_subtypes(database_session, tagging_row, names, known_subtypes) -> int:
     return added
 
 
+class _DryRun(Exception):
+    """Membatalkan transaksi impor setelah pemeriksaan selesai."""
+
+
 @admin_blueprint.post("/admin/tagging-sub-kegiatan/import")
 @admin_required
 def import_admin_tagging():
-    """Validate and import tagging assignments from a workbook."""
+    """Validate and import tagging assignments from a workbook.
+
+    ``dry_run=1`` menjalankan pemeriksaan yang sama lalu membatalkannya: tidak ada yang disimpan.
+    """
     upload = request.files.get("file")
     year_value = request.form.get("year", "")
     tagging_code_value = request.form.get("tagging_code", "")
     scope = request.form.get("scope", "both")
+    dry_run = request.form.get("dry_run", "0") == "1"
     filename = secure_filename(upload.filename or "") if upload else ""
     if upload is None or not filename or Path(filename).suffix.lower() != ".xlsx":
         raise APIError(400, "Pilih file Excel berformat .xlsx.")
@@ -105,194 +113,198 @@ def import_admin_tagging():
     except ValueError as error:
         raise APIError(400, str(error)) from error
 
-    with get_session() as database_session:
-        with database_session.begin():
-            year_id = _year_id(database_session, year)
-            tagging_type = database_session.scalar(
-                select(TaggingType).where(
-                    TaggingType.code == tagging_code,
-                    TaggingType.year_id == year_id,
+    result = {"year": year, "tagging_code": tagging_code, "scope": scope, "rows": len(import_rows)}
+    try:
+        with get_session() as database_session:
+            with database_session.begin():
+                year_id = _year_id(database_session, year)
+                tagging_type = database_session.scalar(
+                    select(TaggingType).where(
+                        TaggingType.code == tagging_code,
+                        TaggingType.year_id == year_id,
+                    )
                 )
-            )
-            if tagging_type is None:
-                raise APIError(400, "Jenis tagging tidak tersedia untuk tahun tersebut.")
+                if tagging_type is None:
+                    raise APIError(400, "Jenis tagging tidak tersedia untuk tahun tersebut.")
 
-            tagged_items: dict[tuple[int, int, int | None], set[str]] = {}
-            warnings: list[str] = []
-            known_subtypes = subtypes_by_name(database_session, tagging_type.id)
-            unknown_subtypes = sorted(
-                {
-                    name
-                    for import_row in import_rows
-                    for name in import_row.get("subtagging_names", [])
-                    if name.casefold() not in known_subtypes
-                },
-                key=str.casefold,
-            )
-            if unknown_subtypes:
-                raise APIError(
-                    400,
-                    "Sub tagging belum terdaftar pada jenis tagging ini: "
-                    + ", ".join(unknown_subtypes[:10])
-                    + ("…" if len(unknown_subtypes) > 10 else "")
-                    + ". Tambahkan dulu di menu Tahapan dan Jenis Tagging atau perbaiki penulisannya.",
+                tagged_items: dict[tuple[int, int, int | None], set[str]] = {}
+                warnings: list[str] = []
+                known_subtypes = subtypes_by_name(database_session, tagging_type.id)
+                unknown_subtypes = sorted(
+                    {
+                        name
+                        for import_row in import_rows
+                        for name in import_row.get("subtagging_names", [])
+                        if name.casefold() not in known_subtypes
+                    },
+                    key=str.casefold,
                 )
-            for import_row in import_rows:
-                row_number = import_row["row_number"]
-                unit_statement = select(OrganizationalUnit).where(OrganizationalUnit.year_id == year_id)
-                if import_row["sub_unit_code"]:
-                    unit_statement = unit_statement.where(
-                        OrganizationalUnit.code == import_row["sub_unit_code"]
+                if unknown_subtypes:
+                    raise APIError(
+                        400,
+                        "Sub tagging belum terdaftar pada jenis tagging ini: "
+                        + ", ".join(unknown_subtypes[:10])
+                        + ("…" if len(unknown_subtypes) > 10 else "")
+                        + ". Tambahkan dulu di menu Tahapan dan Jenis Tagging atau perbaiki penulisannya.",
                     )
-                else:
-                    unit_statement = unit_statement.where(
-                        func.lower(OrganizationalUnit.name)
-                        == import_row["sub_unit_name"].casefold()
-                    )
-                units = database_session.scalars(unit_statement).all()
-                if len(units) != 1:
-                    warnings.append(
-                        f"Baris {row_number}: sub unit "
-                        f"{import_row['sub_unit_code'] or import_row['sub_unit_name']} "
-                        "tidak ditemukan atau ambigu."
-                    )
-                    continue
-                unit = units[0]
-                if (
-                    import_row["sub_unit_name"]
-                    and unit.name.strip().casefold()
-                    != import_row["sub_unit_name"].strip().casefold()
-                ):
-                    warnings.append(
-                        f"Baris {row_number}: nama sub unit berbeda; kode sub unit digunakan."
-                    )
-
-                activity_statement = select(Subactivity).where(
-                    Subactivity.year_id == year_id
-                )
-                if import_row["sub_kegiatan_code"]:
-                    activity_statement = activity_statement.where(
-                        Subactivity.code == import_row["sub_kegiatan_code"]
-                    )
-                else:
-                    activity_statement = activity_statement.where(
-                        func.lower(Subactivity.name)
-                        == import_row["sub_kegiatan_name"].casefold()
-                    )
-                activities = database_session.scalars(activity_statement).all()
-                if len(activities) != 1:
-                    warnings.append(
-                        f"Baris {row_number}: sub kegiatan "
-                        f"{import_row['sub_kegiatan_code'] or import_row['sub_kegiatan_name']} "
-                        "tidak ditemukan atau ambigu."
-                    )
-                    continue
-                activity = activities[0]
-                if (
-                    import_row["sub_kegiatan_name"]
-                    and activity.name.strip().casefold()
-                    != import_row["sub_kegiatan_name"].strip().casefold()
-                ):
-                    warnings.append(
-                        f"Baris {row_number}: nama sub kegiatan berbeda; "
-                        "kode sub kegiatan digunakan."
-                    )
-
-                package_name = import_row["paket_kelompok_name"]
-                include_package = scope in {"paket_kelompok", "both"} and bool(package_name)
-                statement = (
-                    select(BudgetDetail.package_group_id)
-                    .where(
-                        BudgetDetail.year_id == year_id,
-                        BudgetDetail.organizational_unit_id == unit.id,
-                        BudgetDetail.subactivity_id == activity.id,
-                    )
-                    .distinct()
-                )
-                if include_package:
-                    statement = (
-                        statement.join(
-                            PackageGroup,
-                            PackageGroup.id == BudgetDetail.package_group_id,
+                for import_row in import_rows:
+                    row_number = import_row["row_number"]
+                    unit_statement = select(OrganizationalUnit).where(OrganizationalUnit.year_id == year_id)
+                    if import_row["sub_unit_code"]:
+                        unit_statement = unit_statement.where(
+                            OrganizationalUnit.code == import_row["sub_unit_code"]
                         )
-                        .where(PackageGroup.name == package_name)
-                    )
-                package_ids = database_session.scalars(statement).all()
-                if not package_ids:
-                    warnings.append(
-                        f"Baris {row_number}: tidak ditemukan rincian anggaran untuk "
-                        f"{unit.code}/{activity.code}"
-                        + (f"/{package_name}" if include_package else "")
-                        + "."
-                    )
-                    continue
-                for package_id in package_ids:
-                    if not include_package:
-                        package_id = None
-                    tagged_items.setdefault((unit.id, activity.id, package_id), set()).update(
-                        import_row.get("subtagging_names", [])
-                    )
+                    else:
+                        unit_statement = unit_statement.where(
+                            func.lower(OrganizationalUnit.name)
+                            == import_row["sub_unit_name"].casefold()
+                        )
+                    units = database_session.scalars(unit_statement).all()
+                    if len(units) != 1:
+                        warnings.append(
+                            f"Baris {row_number}: sub unit "
+                            f"{import_row['sub_unit_code'] or import_row['sub_unit_name']} "
+                            "tidak ditemukan atau ambigu."
+                        )
+                        continue
+                    unit = units[0]
+                    if (
+                        import_row["sub_unit_name"]
+                        and unit.name.strip().casefold()
+                        != import_row["sub_unit_name"].strip().casefold()
+                    ):
+                        warnings.append(
+                            f"Baris {row_number}: nama sub unit berbeda; kode sub unit digunakan."
+                        )
 
-            imported = 0
-            ignored = 0
-            linked = 0
-            for (organizational_unit_id, subactivity_id, package_id), subtype_names in tagged_items.items():
-                exact_match = database_session.scalar(
-                    select(SubactivityTagging).where(
-                        SubactivityTagging.year_id == year_id,
-                        SubactivityTagging.organizational_unit_id == organizational_unit_id,
-                        SubactivityTagging.subactivity_id == subactivity_id,
-                        SubactivityTagging.tagging_type_id == tagging_type.id,
-                        SubactivityTagging.package_group_id == package_id,
+                    activity_statement = select(Subactivity).where(
+                        Subactivity.year_id == year_id
                     )
-                )
-                if exact_match is not None:
-                    ignored += 1
-                    linked += _link_subtypes(database_session, exact_match, subtype_names, known_subtypes)
-                    continue
-                base_match = database_session.scalar(
-                    select(SubactivityTagging).where(
-                        SubactivityTagging.year_id == year_id,
-                        SubactivityTagging.organizational_unit_id == organizational_unit_id,
-                        SubactivityTagging.subactivity_id == subactivity_id,
-                        SubactivityTagging.tagging_type_id == tagging_type.id,
-                        SubactivityTagging.package_group_id.is_(None),
-                    )
-                )
-                if package_id is not None and base_match is not None:
-                    base_match.package_group_id = package_id
-                    target = base_match
-                else:
-                    target = SubactivityTagging(
-                        year_id=year_id,
-                        organizational_unit_id=organizational_unit_id,
-                        subactivity_id=subactivity_id,
-                        tagging_type_id=tagging_type.id,
-                        package_group_id=package_id,
-                    )
-                    database_session.add(target)
-                    database_session.flush()
-                linked += _link_subtypes(database_session, target, subtype_names, known_subtypes)
-                imported += 1
-            metadata = _save_admin_upload(
-                database_session,
-                upload,
-                file_bytes,
-                "tagging_sub_kegiatan",
-            )
+                    if import_row["sub_kegiatan_code"]:
+                        activity_statement = activity_statement.where(
+                            Subactivity.code == import_row["sub_kegiatan_code"]
+                        )
+                    else:
+                        activity_statement = activity_statement.where(
+                            func.lower(Subactivity.name)
+                            == import_row["sub_kegiatan_name"].casefold()
+                        )
+                    activities = database_session.scalars(activity_statement).all()
+                    if len(activities) != 1:
+                        warnings.append(
+                            f"Baris {row_number}: sub kegiatan "
+                            f"{import_row['sub_kegiatan_code'] or import_row['sub_kegiatan_name']} "
+                            "tidak ditemukan atau ambigu."
+                        )
+                        continue
+                    activity = activities[0]
+                    if (
+                        import_row["sub_kegiatan_name"]
+                        and activity.name.strip().casefold()
+                        != import_row["sub_kegiatan_name"].strip().casefold()
+                    ):
+                        warnings.append(
+                            f"Baris {row_number}: nama sub kegiatan berbeda; "
+                            "kode sub kegiatan digunakan."
+                        )
 
-    return jsonify(
-        {
-            "imported": imported,
-            "ignored": ignored,
-            "subtagging_links": linked,
-            "year": year,
-            "tagging_code": tagging_code,
-            "scope": scope,
-            "warnings": warnings[:200],
-            "file": _admin_upload_json(metadata),
-        }
-    ), 201
+                    package_name = import_row["paket_kelompok_name"]
+                    include_package = scope in {"paket_kelompok", "both"} and bool(package_name)
+                    statement = (
+                        select(BudgetDetail.package_group_id)
+                        .where(
+                            BudgetDetail.year_id == year_id,
+                            BudgetDetail.organizational_unit_id == unit.id,
+                            BudgetDetail.subactivity_id == activity.id,
+                        )
+                        .distinct()
+                    )
+                    if include_package:
+                        statement = (
+                            statement.join(
+                                PackageGroup,
+                                PackageGroup.id == BudgetDetail.package_group_id,
+                            )
+                            .where(PackageGroup.name == package_name)
+                        )
+                    package_ids = database_session.scalars(statement).all()
+                    if not package_ids:
+                        warnings.append(
+                            f"Baris {row_number}: tidak ditemukan rincian anggaran untuk "
+                            f"{unit.code}/{activity.code}"
+                            + (f"/{package_name}" if include_package else "")
+                            + "."
+                        )
+                        continue
+                    for package_id in package_ids:
+                        if not include_package:
+                            package_id = None
+                        tagged_items.setdefault((unit.id, activity.id, package_id), set()).update(
+                            import_row.get("subtagging_names", [])
+                        )
+
+                imported = 0
+                ignored = 0
+                linked = 0
+                for (organizational_unit_id, subactivity_id, package_id), subtype_names in tagged_items.items():
+                    exact_match = database_session.scalar(
+                        select(SubactivityTagging).where(
+                            SubactivityTagging.year_id == year_id,
+                            SubactivityTagging.organizational_unit_id == organizational_unit_id,
+                            SubactivityTagging.subactivity_id == subactivity_id,
+                            SubactivityTagging.tagging_type_id == tagging_type.id,
+                            SubactivityTagging.package_group_id == package_id,
+                        )
+                    )
+                    if exact_match is not None:
+                        ignored += 1
+                        linked += _link_subtypes(database_session, exact_match, subtype_names, known_subtypes)
+                        continue
+                    base_match = database_session.scalar(
+                        select(SubactivityTagging).where(
+                            SubactivityTagging.year_id == year_id,
+                            SubactivityTagging.organizational_unit_id == organizational_unit_id,
+                            SubactivityTagging.subactivity_id == subactivity_id,
+                            SubactivityTagging.tagging_type_id == tagging_type.id,
+                            SubactivityTagging.package_group_id.is_(None),
+                        )
+                    )
+                    if package_id is not None and base_match is not None:
+                        base_match.package_group_id = package_id
+                        target = base_match
+                    else:
+                        target = SubactivityTagging(
+                            year_id=year_id,
+                            organizational_unit_id=organizational_unit_id,
+                            subactivity_id=subactivity_id,
+                            tagging_type_id=tagging_type.id,
+                            package_group_id=package_id,
+                        )
+                        database_session.add(target)
+                        database_session.flush()
+                    linked += _link_subtypes(database_session, target, subtype_names, known_subtypes)
+                    imported += 1
+                if dry_run:
+                    raise _DryRun
+                metadata = _save_admin_upload(
+                    database_session,
+                    upload,
+                    file_bytes,
+                    "tagging_sub_kegiatan",
+                )
+    except _DryRun:
+        metadata = None
+
+    result.update(
+        imported=imported,
+        ignored=ignored,
+        subtagging_links=linked,
+        warnings=warnings[:200],
+        warning_count=len(warnings),
+    )
+    if metadata is None:
+        return jsonify({"dry_run": True, **result})
+    return jsonify({"dry_run": False, "file": _admin_upload_json(metadata), **result}), 201
 
 
 @admin_blueprint.get("/admin/tagging")

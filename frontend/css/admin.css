@@ -205,6 +205,7 @@
 .tagging-import-form .field-label,
 .subactivity-import-form .field-label { margin-bottom: 6px; }
 .tagging-import-form { grid-template-columns: minmax(110px, 0.55fr) minmax(150px, 0.75fr) minmax(220px, 1.3fr) auto; }
+.tagging-import-actions { display: flex; flex-wrap: wrap; gap: 8px; align-self: end; }
 .tagging-import-file,
 .subactivity-file-field { min-width: 0; }
 .tagging-import-form input[type="file"],
