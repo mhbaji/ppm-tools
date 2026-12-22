@@ -85,6 +85,7 @@ Halaman baru: `/kemiskinan`, `/kemiskinan/statistik`, `/kemiskinan/anggaran`, `/
 3. Migrasi v9 (polaritas indikator `netral`) ikut berjalan pada start yang sama dan menyalin ulang tabel `development_indicators`; backup tetap wajib.
 4. Admin: **Tematik → Stunting** (`/admin/tematik/stunting`, URL lama `/admin/stunting` tetap jalan) dan **Tematik → Kemiskinan** (`/admin/tematik/kemiskinan`). Anggaran kemiskinan otomatis memakai jenis tagging yang namanya memuat "miskin", atau pilih di Pengaturan anggaran modul Kemiskinan.
 5. Modul Kemiskinan: buka **Admin → Data Tematik → Kemiskinan → Kelengkapan data**, klik **Siapkan indikator kemiskinan** (membuat 8 indikator KMS-01..08), lalu isi capaian tahunan BPS di **Indikator Pembangunan**.
+6. Rekap DTSEN triwulanan: **Admin → Tematik → Kemiskinan → Unggah data**, pilih Excel rekap per kelurahan (file Excel bernama `.xls` yang isinya format `.xlsx` juga diterima), pastikan tahun dan triwulan, **Periksa** lalu **Terapkan**. Jumlah desil 1–10 + belum pemeringkatan harus sama dengan jumlah keluarga/individu, dan baris TOTAL harus cocok. File berisi data perorangan (NIK/Nama/Alamat) ditolak. Tidak ada migrasi database.
 
 Catatan P-H: endpoint `POST /api/admin/stunting/regions/sync` sudah dihapus (wilayah kini hanya-baca di admin; ubah lewat nama/alias bila perlu). Tidak ada migrasi atau dependensi baru.
 

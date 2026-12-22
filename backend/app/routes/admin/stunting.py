@@ -6,8 +6,9 @@ Path tetap berprefiks `/api/admin/stunting` (kontrak lama); modul dipilih lewat 
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 
 from flask import jsonify, request
 from sqlalchemy import func, select
@@ -18,14 +19,17 @@ from ...models import (
     StuntingRegion,
     StuntingRegionAlias,
     StuntingReport,
+    StuntingValue,
     TaggingType,
     Year,
 )
+from ...poverty_importing import district_warnings, dtsen_summary, guess_period, parse_dtsen_workbook
 from ...poverty_indicators import overview_items as poverty_overview_items
 from ...poverty_indicators import setup_indicators as setup_poverty_indicators
 from ...stunting_catalog import (
     DEFAULT_MODULE,
     DOCUMENT_CATEGORIES,
+    MODULE_SOURCES,
     MODULES,
     QUARTER_NAMES,
     MONTH_NAMES,
@@ -94,11 +98,18 @@ def _period_params(values) -> tuple[str, int, int, str]:
             raise APIError(400, "Bulan harus 1–12.")
         if (year, period) > (today.year, today.month):
             raise APIError(400, "Bulan data tidak boleh di masa depan.")
+    elif source == "poverty_bnba":
+        if not 1 <= period <= 4:
+            raise APIError(400, "Triwulan harus 1–4.")
+        if (year, period) > (today.year, (today.month - 1) // 3 + 1):
+            raise APIError(400, "Triwulan data tidak boleh di masa depan.")
     elif period not in (1, 2):
         raise APIError(400, "Semester harus 1 atau 2.")
     district = str(values.get("district", "") or "").strip()
     if source == "nutrition_monthly" and district:
         raise APIError(400, "Data bulanan berlaku untuk seluruh kota; jangan pilih kecamatan.")
+    if source == "poverty_bnba" and district:
+        raise APIError(400, "Rekap DTSEN berlaku untuk seluruh kota; jangan pilih kecamatan.")
     return source, year, period, district
 
 
@@ -270,7 +281,9 @@ def get_stunting_overview():
             if report.source in SEMESTER_SOURCES
         }
         years = sorted(
-            set(session.scalars(select(StuntingReport.year).distinct())) | {date.today().year},
+            set(session.scalars(
+                select(StuntingReport.year).where(StuntingReport.source.in_(MODULE_SOURCES["stunting"])).distinct()
+            )) | {date.today().year},
             reverse=True,
         )
         return jsonify(
@@ -298,7 +311,7 @@ def get_stunting_overview():
                     }
                     for semester_number in (1, 2)
                 ],
-                "sources": [{"code": code, "name": name} for code, name in SOURCE_LABELS.items()],
+                "sources": [{"code": code, "name": SOURCE_LABELS[code]} for code in MODULE_SOURCES["stunting"]],
                 "districts": [region_json(item) for item in districts],
                 "budget": budget_notice(session, year),
                 "module": "stunting",
@@ -308,10 +321,7 @@ def get_stunting_overview():
 
 
 def _thematic_overview(module: str, year: int):
-    """Kelengkapan modul selain stunting: kisi triwulan, dokumen tematik, dan status anggaran.
-
-    Kemiskinan triwulanan (`poverty_bnba`) menunggu format rekap (P-E2); kisi tetap tampil kosong.
-    """
+    """Kelengkapan modul selain stunting: kisi triwulan, dokumen tematik, dan status anggaran."""
     with get_session() as session:
         reports = session.scalars(
             select(StuntingReport).where(
@@ -322,6 +332,8 @@ def _thematic_overview(module: str, year: int):
         ).all()
         finals = final_report_ids(session, [report.id for report in reports])
         by_quarter = {report.period: report for report in reports}
+        files = _files_by_report(session, [report.id for report in reports])
+        districts, villages, _ = load_regions(session)
         report_years = set(
             session.scalars(select(StuntingReport.year).where(StuntingReport.source == "poverty_bnba").distinct())
         )
@@ -336,6 +348,12 @@ def _thematic_overview(module: str, year: int):
             if report is not None:
                 data = report_json(report, report.id in finals)
                 data["has_data"] = report.row_count > 0
+                data["source_file"] = next(
+                    (file_json(item, True) for item in files.get(report.id, [])
+                     if item.is_current and item.role == "source_data"),
+                    None,
+                )
+                data["total"] = dtsen_summary(_dtsen_values(session, report.id), villages, districts)["total"]
             quarters.append({"quarter": number, "label": QUARTER_NAMES[number - 1], "report": data})
         return jsonify(
             {
@@ -344,10 +362,38 @@ def _thematic_overview(module: str, year: int):
                 "module": module,
                 "modules": _modules_json(),
                 "quarters": quarters,
-                "quarterly_ready": False,
+                "quarterly_ready": True,
+                "sources": [{"code": code, "name": SOURCE_LABELS[code]} for code in MODULE_SOURCES[module]],
                 "thematic": thematic_document(session, module),
                 "annual": poverty_overview_items(session, year),
                 "budget": budget_notice(session, year, module),
+            }
+        )
+
+
+def _dtsen_values(session, report_id: int) -> dict[int, dict[str, float]]:
+    values: dict[int, dict[str, float]] = defaultdict(dict)
+    for region_id, code, value in session.execute(
+        select(StuntingValue.region_id, StuntingValue.metric_code, StuntingValue.value)
+        .where(StuntingValue.report_id == report_id)
+    ):
+        values[region_id][code] = float(value)
+    return dict(values)
+
+
+@admin_blueprint.get("/admin/stunting/reports/<int:report_id>/dtsen")
+@admin_required
+def get_dtsen_report(report_id: int):
+    """Angka rekap DTSEN satu triwulan per kecamatan dan kelurahan."""
+    with get_session() as session:
+        report = session.get(StuntingReport, report_id)
+        if report is None or report.source != "poverty_bnba":
+            raise APIError(404, "Laporan tidak ditemukan.")
+        districts, villages, _ = load_regions(session)
+        return jsonify(
+            {
+                "period_label": period_label(report.period_type, report.period, report.year),
+                **dtsen_summary(_dtsen_values(session, report.id), villages, districts),
             }
         )
 
@@ -411,6 +457,15 @@ def detect_stunting_file():
     """
     filename, content = _upload()
     try:
+        if _module(request.form) == "poverty":
+            detect_file_kind(content, filename, {"xlsx"})
+            parse_dtsen_workbook(content)
+            return jsonify(
+                {
+                    "kind": "data", "source": "poverty_bnba", "source_label": SOURCE_LABELS["poverty_bnba"],
+                    **guess_period(filename),
+                }
+            )
         kind = detect_file_kind(content, filename, {"pdf", "xlsx", "mhtml", "html"})
         if kind == "pdf":
             return jsonify({"kind": "pdf"})
@@ -426,12 +481,18 @@ def import_stunting_file():
     """Periksa (``dry_run=1``, bawaan) atau terapkan impor satu file; satu galat membatalkan semuanya."""
     filename, content = _upload()
     source, year, period, district_code = _period_params(request.form)
+    module = _module(request.form)
+    if source not in MODULE_SOURCES[module]:
+        raise APIError(400, "Jenis data tidak sesuai dengan modul yang dipilih.")
+    period_type = {"nutrition_monthly": "month", "poverty_bnba": "quarter"}.get(source, "semester")
     dry_run = request.form.get("dry_run", "1") != "0"
-    allowed = {"xlsx"} if source == "nutrition_monthly" else {"xlsx", "mhtml", "html"}
+    allowed = {"xlsx"} if source in {"nutrition_monthly", "poverty_bnba"} else {"xlsx", "mhtml", "html"}
     try:
         kind = detect_file_kind(content, filename, allowed)
         if source == "nutrition_monthly":
             table = parse_nutrition_workbook(content)
+        elif source == "poverty_bnba":
+            table = parse_dtsen_workbook(content)
         else:
             table = parse_bangda_file(content, filename, source)
     except ValueError as error:
@@ -442,6 +503,8 @@ def import_stunting_file():
             district_id = _district_id(session, district_code)
             districts, villages, aliases = load_regions(session)
             matched = match_villages(table, villages, aliases, district_id)
+            if source == "poverty_bnba":
+                district_warnings(table, villages, districts, aliases)
             if source == "nutrition_monthly":
                 if table.month and (table.month, table.year) != (period, year):
                     table.warnings.insert(
@@ -458,12 +521,12 @@ def import_stunting_file():
                     "total": city[0] if city else None,
                     "districts": aggregate(matched, villages, district_map, "district"),
                 }
+            elif source == "poverty_bnba" and matched:
+                preview = dtsen_summary(matched, villages, districts)
             report = {
                 "dry_run": dry_run,
                 "source": source,
-                "period_label": period_label(
-                    "month" if source == "nutrition_monthly" else "semester", period, year
-                ),
+                "period_label": period_label(period_type, period, year),
                 "scope_label": district_map[district_id].name if district_id else CITY_NAME,
                 "summary": {
                     "rows": len(table.rows),
@@ -496,6 +559,11 @@ def import_stunting_file():
                 raise APIError(409, str(error)) from error
             target.source_title = table.title
             target.data_pulled_at = table.pulled_at
+            if source == "poverty_bnba":
+                data_date = guess_period(filename).get("data_date")
+                target.data_pulled_at = datetime.fromisoformat(data_date) if data_date else None
+                # Excel yang bernama .xls disimpan dengan ekstensi aslinya agar terbuka tanpa peringatan.
+                filename = re.sub(r"\.xls$", ".xlsx", filename, flags=re.IGNORECASE)
             replace_report_values(session, target, matched)
             retire_current_files(session, target.id, "source_data")
             stored = store_file(
@@ -504,11 +572,13 @@ def import_stunting_file():
                 filename,
                 kind,
                 role="source_data",
+                module=module,
                 title=f"{SOURCE_LABELS[source]} {report['period_label']} – {report['scope_label']}",
                 year=year,
                 report_id=target.id,
-                # Excel bulanan privat; file semesteran ikut tampil di Data Dukung.
-                is_public=source != "nutrition_monthly",
+                # Excel bulanan dan rekap DTSEN privat (bisa dibuka lewat daftar file);
+                # file semesteran ikut tampil di Data Dukung.
+                is_public=period_type == "semester",
                 uploaded_by=current_admin_id(),
             )
             report["report_id"] = target.id
@@ -540,6 +610,8 @@ def upload_stunting_file():
         try:
             if role == "official_pdf":
                 source, year, period, district_code = _period_params(request.form)
+                if source not in MODULE_SOURCES["stunting"]:
+                    raise APIError(400, "Jenis data tidak valid.")
                 try:
                     kind = detect_file_kind(content, filename, {"pdf"})
                 except ValueError as error:

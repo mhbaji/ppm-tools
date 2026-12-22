@@ -124,7 +124,7 @@ def get_or_create_report(session, source: str, year: int, period: int, scope_reg
             )
     report = StuntingReport(
         source=source,
-        period_type="month" if source == "nutrition_monthly" else "semester",
+        period_type={"nutrition_monthly": "month", "poverty_bnba": "quarter"}.get(source, "semester"),
         year=year,
         period=period,
         scope_region_id=scope_region_id,

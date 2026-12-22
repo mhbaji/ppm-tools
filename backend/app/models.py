@@ -922,7 +922,7 @@ STUNTING_SOURCES = (
     "bangda_targets",
     "bangda_support",
     "bangda_services",
-    "poverty_bnba",  # rekap BNBA kemiskinan per kelurahan (triwulanan; parser menyusul P-E2)
+    "poverty_bnba",  # rekap BNBA kemiskinan per kelurahan (triwulanan, file DTSEN)
 )
 STUNTING_PERIOD_TYPES = ("month", "quarter", "semester")
 STUNTING_FILE_ROLES = ("source_data", "official_pdf", "document")

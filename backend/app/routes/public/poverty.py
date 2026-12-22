@@ -2,7 +2,7 @@
 
 Capaian tahunan datang dari Indikator Pembangunan (dokumen tematik "Kemiskinan"); anggaran dari
 tagging sub kegiatan bernama "miskin"; file dari arsip tematik modul `poverty`. Rekap BNBA
-triwulanan menyusul (P-E2) dan tampil sebagai `quarterly.ready = false`.
+triwulanan (diunggah admin) belum ditampilkan publik: `quarterly.ready = false`.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from ..common import (
 from . import public_blueprint
 from .stunting import DOWNLOAD_LIMIT, _excel, _int_arg
 
-QUARTERLY = {"ready": False, "note": "Rekap BNBA triwulanan menunggu format file rekap per kelurahan."}
+QUARTERLY = {"ready": False, "note": "Rekap DTSEN triwulanan belum ditampilkan di halaman publik."}
 
 
 def _fmt(value):

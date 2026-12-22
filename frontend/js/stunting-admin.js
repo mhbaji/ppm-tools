@@ -28,7 +28,7 @@ function sectionAvailable(name) {
 
 const state = {
   csrfToken: "", overview: null, checkedFile: null, districts: [], sources: [], villages: [],
-  uploadMode: "data", preset: null, detectToken: 0,
+  uploadMode: "data", preset: null, detectToken: 0, dtsen: null,
 };
 
 function fetchJson(url, options = {}) {
@@ -91,6 +91,8 @@ async function postForm(url, body) {
 // ---------------------------------------------------------------------------
 // Form periode unggah
 // ---------------------------------------------------------------------------
+const QUARTERS = ["Triwulan I", "Triwulan II", "Triwulan III", "Triwulan IV"];
+
 function setupPeriodForm(prefix) {
   const source = $(`#${prefix}-source`);
   source.replaceChildren(...state.sources.map((item) => S.option(item.code, item.name)));
@@ -102,15 +104,15 @@ function setupPeriodForm(prefix) {
   );
   const sync = () => {
     const monthly = source.value === "nutrition_monthly";
+    const quarterly = source.value === "poverty_bnba";
     const period = $(`#${prefix}-period`);
     const previous = period.value;
-    $(`#${prefix}-period-label`).firstChild.textContent = monthly ? "Bulan" : "Semester";
-    period.replaceChildren(...(monthly
-      ? S.MONTHS.map((name, index) => S.option(index + 1, name))
-      : [S.option(1, "Semester 1"), S.option(2, "Semester 2")]));
+    $(`#${prefix}-period-label`).firstChild.textContent = monthly ? "Bulan" : quarterly ? "Triwulan" : "Semester";
+    const names = monthly ? S.MONTHS : quarterly ? QUARTERS : ["Semester 1", "Semester 2"];
+    period.replaceChildren(...names.map((name, index) => S.option(index + 1, name)));
     if ([...period.options].some((item) => item.value === previous)) period.value = previous;
-    $(`#${prefix}-district-label`).hidden = monthly;
-    if (monthly) $(`#${prefix}-district`).value = "";
+    $(`#${prefix}-district-label`).hidden = monthly || quarterly;
+    if (monthly || quarterly) $(`#${prefix}-district`).value = "";
   };
   source.addEventListener("change", sync);
   sync();
@@ -138,6 +140,7 @@ function openUpload(source, year, period, district, expect) {
 }
 
 function periodFields(prefix, body) {
+  body.append("module", MODULE);
   body.append("source", $(`#${prefix}-source`).value);
   body.append("year", $(`#${prefix}-year`).value);
   body.append("period", $(`#${prefix}-period`).value);
@@ -267,11 +270,70 @@ function renderPovertyOverview(data) {
     }
   }
   $("#overview-quarters").replaceChildren(...data.quarters.map((item) => {
-    const cell = S.el("div", `stunting-month${item.report?.has_data ? "" : " is-empty"}`);
-    cell.append(S.el("strong", "", item.label));
-    cell.append(S.el("span", "", item.report?.has_data ? "Data ada" : "Belum ada data"));
+    const report = item.report;
+    const cell = S.el("div", `stunting-month${report?.has_data ? "" : " is-empty"}`);
+    cell.append(S.el("strong", "", item.label), check("Data", report?.has_data));
+    if (report?.has_data) {
+      cell.append(S.el("span", "", `${S.num(report.total.dtsen_total_households)} keluarga`),
+        S.el("span", "", `${S.num(report.total.dtsen_total_persons)} individu`));
+    }
+    const actions = S.el("div", "stunting-cell-actions");
+    actions.append(linkButton(report?.has_data ? "Ganti data" : "Unggah data",
+      () => openUpload("poverty_bnba", data.year, item.quarter, "", "data")));
+    if (report?.has_data) actions.append(linkButton("Rincian", () => void loadDtsen(report.id)));
+    if (report?.source_file) {
+      const link = S.el("a", "stunting-link-button", "Excel");
+      link.href = report.source_file.download_url;
+      actions.append(link);
+    }
+    if (report) actions.append(linkButton("Hapus", () => void deleteReport(report), true));
+    cell.append(actions);
     return cell;
   }));
+  const latest = data.quarters.filter((item) => item.report?.has_data).pop();
+  if (latest) void loadDtsen(latest.report.id);
+  else $("#overview-dtsen").hidden = true;
+}
+
+// Tabel desil: baris kecamatan (tebal), kelurahan di bawahnya (bila diminta), lalu total kota.
+function dtsenTable(data, unit, withVillages) {
+  const codes = ["total", ...data.groups.map((group) => group.code)];
+  const table = S.el("table", "stunting-table");
+  const head = S.el("tr");
+  head.append(S.el("th", "col-name", "Wilayah"), S.el("th", "col-num", "Jumlah"),
+    ...data.groups.map((group) => S.el("th", "col-num", group.name)));
+  const thead = S.el("thead");
+  thead.append(head);
+  const body = S.el("tbody");
+  const row = (name, values, heading) => {
+    const node = S.el("tr");
+    node.append(S.el(heading ? "th" : "td", "col-name", name),
+      ...codes.map((code) => S.el(heading ? "th" : "td", "col-num", S.num(values[`dtsen_${code}_${unit}`]))));
+    return node;
+  };
+  for (const district of data.districts) {
+    body.append(row(`Kec. ${district.name}`, district.values, true));
+    if (withVillages) body.append(...district.villages.map((village) => row(village.name, village.values, false)));
+  }
+  body.append(row("Kota Tegal", data.total, true));
+  table.append(thead, body);
+  return table;
+}
+
+function renderDtsen() {
+  if (!state.dtsen) return;
+  $("#dtsen-title").textContent = `Rincian DTSEN ${state.dtsen.period_label}`;
+  $("#dtsen-table").replaceChildren(dtsenTable(state.dtsen, $("#dtsen-unit").value, true));
+  $("#overview-dtsen").hidden = false;
+}
+
+async function loadDtsen(reportId) {
+  try {
+    state.dtsen = await fetchJson(`/api/admin/stunting/reports/${reportId}/dtsen`);
+    renderDtsen();
+  } catch (error) {
+    setStatus(error.message, "error");
+  }
 }
 
 function renderOverview() {
@@ -357,7 +419,7 @@ function renderUploadReport(report, ok) {
     if (summary.title) list.append(S.el("li", "", `Judul file: ${summary.title}`));
     if (summary.pulled_at) list.append(S.el("li", "", `Tanggal tarikan: ${summary.pulled_at}`));
     if (summary.replaces_existing) list.append(S.el("li", "is-warning", "Periode ini sudah berisi data; angka lama akan diganti."));
-    if (report.preview?.total) {
+    if (report.preview?.total?.derived) {
       const derived = report.preview.total.derived;
       list.append(S.el("li", "", `Kota: stunting ${S.pct(derived.stunting.percent)} (${S.num(derived.stunting.count)}), `
         + `underweight ${S.pct(derived.underweight.percent)}, wasting ${S.pct(derived.wasting.percent)}, D/S ${S.pct(derived.coverage.percent)}.`));
@@ -366,6 +428,13 @@ function renderUploadReport(report, ok) {
       }
     }
     nodes.push(list);
+    if (report.source === "poverty_bnba" && report.preview) {
+      for (const [unit, label] of [["households", "Keluarga"], ["persons", "Individu"]]) {
+        const wrap = S.el("div", "stunting-table-scroll stunting-stack");
+        wrap.append(dtsenTable(report.preview, unit, false));
+        nodes.push(S.el("p", "stunting-stack", label), wrap);
+      }
+    }
   }
   if (report.unknown_names?.length && state.villages.length) {
     const box = S.el("div", "stunting-stack");
@@ -441,7 +510,7 @@ async function sendUpload(dryRun) {
       $("#upload-apply").disabled = false;
     } else {
       resetUploadFile();
-      setStatus("Data tersimpan. Unggah PDF resmi periode ini dengan form yang sama.", "success");
+      setStatus(MODULE === "poverty" ? "Rekap DTSEN tersimpan." : "Data tersimpan. Unggah PDF resmi periode ini dengan form yang sama.", "success");
       void fileLists.reports.load();
     }
   } catch (error) {
@@ -494,7 +563,7 @@ async function onFileChosen() {
     return;
   }
   const extension = file.name.includes(".") ? file.name.split(".").pop().toLowerCase() : "";
-  if (extension === "pdf") {
+  if (extension === "pdf" && MODULE === "stunting") {
     setUploadMode("pdf");
     showDetected(file.size > MAX_PDF_MB * 1024 * 1024
       ? `PDF lebih dari ${MAX_PDF_MB} MB dan akan ditolak. Kecilkan dulu (mis. simpan ulang dengan kompresi).`
@@ -503,8 +572,9 @@ async function onFileChosen() {
     return;
   }
   setUploadMode("data");
-  if (!DATA_EXTENSIONS.includes(extension)) {
-    showDetected(extension === "xls"
+  const extensions = MODULE === "poverty" ? ["xlsx", "xls"] : DATA_EXTENSIONS;
+  if (!extensions.includes(extension)) {
+    showDetected(MODULE === "poverty" ? "Jenis file tidak didukung. Gunakan rekap DTSEN berformat Excel." : extension === "xls"
       ? "File .xls lama tidak didukung. Buka di Excel/WPS lalu simpan ulang sebagai .xlsx."
       : "Jenis file tidak didukung. Gunakan .xlsx, .mhtml/.html, atau .pdf.", "error");
     return;
@@ -512,23 +582,27 @@ async function onFileChosen() {
   showDetected("Mengenali isi file...");
   const body = new FormData();
   body.append("file", file);
+  body.append("module", MODULE);
   try {
     const { response, data } = await postForm("/api/admin/stunting/detect", body);
     if (token !== state.detectToken) return;
     if (!response.ok) {
-      showDetected(`${data.error || "File tidak dikenali."} Pilih jenis data dan periode secara manual.`, "warning");
+      showDetected(MODULE === "poverty" ? data.error || "File tidak dikenali."
+        : `${data.error || "File tidak dikenali."} Pilih jenis data dan periode secara manual.`, "warning");
       return;
     }
     const guessed = {
       source: data.source,
       year: data.year ? String(data.year) : null,
-      period: data.month ? String(data.month) : null,
+      period: data.month || data.quarter ? String(data.month || data.quarter) : null,
     };
     const preset = state.preset;
     const differs = preset && (preset.source !== guessed.source
       || (guessed.year && preset.year !== guessed.year)
       || (guessed.period && preset.period !== guessed.period));
-    const label = `${data.source_label}${data.month ? `, ${S.MONTHS[data.month - 1]} ${data.year}` : ""}`;
+    const periodName = data.month ? `, ${S.MONTHS[data.month - 1]} ${data.year}`
+      : data.quarter ? `, ${QUARTERS[data.quarter - 1]} ${data.year}` : "";
+    const label = `${data.source_label}${periodName}`;
     if (preset && differs) {
       showDetected(`File tampaknya berisi ${label}, berbeda dengan periode yang dipilih (${periodText()}). Periksa lagi sebelum melanjutkan.`, "warning");
       return;
@@ -538,6 +612,12 @@ async function onFileChosen() {
       $("#upload-source").dispatchEvent(new Event("change"));
       if (guessed.year) $("#upload-year").value = guessed.year;
       if (guessed.period) $("#upload-period").value = guessed.period;
+    }
+    if (MODULE === "poverty") {
+      showDetected(data.quarter
+        ? `Terdeteksi: ${label} (diusulkan dari tanggal ${data.data_date} di nama file). Pastikan triwulannya benar, lalu klik Periksa.`
+        : `Terdeteksi: ${label}. Pilih tahun dan triwulan, lalu klik Periksa.`, "ok");
+      return;
     }
     const needsDistrict = guessed.source !== "nutrition_monthly";
     showDetected(`Terdeteksi: ${label}${data.month ? " (dari judul file)" : ""}.`
@@ -779,12 +859,10 @@ async function initialize() {
     $("#admin-identity").textContent = `Login sebagai ${auth.username}`;
     state.overview = await fetchJson(`/api/admin/stunting/overview?year=${new Date().getFullYear()}&module=${MODULE}`);
     $("#overview-year").replaceChildren(...state.overview.years.map((item) => S.option(item, item, item === state.overview.year)));
-    if (MODULE === "stunting") {
-      state.districts = state.overview.districts;
-      state.villages = (await fetchJson("/api/admin/stunting/regions")).villages;
-      state.sources = state.overview.sources;
-      setupPeriodForm("upload");
-    }
+    state.districts = state.overview.districts || [];
+    state.villages = (await fetchJson("/api/admin/stunting/regions")).villages;
+    state.sources = state.overview.sources;
+    setupPeriodForm("upload");
     setStatus("");
     showSection(window.location.hash.slice(1));
   } catch (error) {
@@ -799,10 +877,10 @@ function applyModule() {
   const publicLink = $("#public-link");
   publicLink.hidden = !INFO.publicPath;
   if (INFO.publicPath) publicLink.href = INFO.publicPath;
-  for (const tab of document.querySelectorAll("#stunting-tabs [data-section]")) {
-    const modules = tab.dataset.modules;
-    tab.hidden = Boolean(modules) && !modules.split(" ").includes(MODULE);
+  for (const node of document.querySelectorAll("[data-modules]")) {
+    node.hidden = !node.dataset.modules.split(" ").includes(MODULE);
   }
+  if (MODULE === "poverty") $("#upload-file").accept = ".xlsx,.xls";
   $("#overview-stunting").hidden = MODULE !== "stunting";
   $("#overview-poverty").hidden = MODULE === "stunting";
 }
@@ -826,6 +904,7 @@ for (const tab of document.querySelectorAll("#stunting-tabs [data-section]")) {
     tabs[next].focus();
   });
 }
+$("#dtsen-unit").addEventListener("change", renderDtsen);
 $("#overview-year").addEventListener("change", () => void loadOverview());
 $("#upload-form").addEventListener("submit", (event) => {
   event.preventDefault();

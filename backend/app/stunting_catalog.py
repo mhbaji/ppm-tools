@@ -30,12 +30,13 @@ SOURCE_LABELS = {
     "bangda_targets": "Data Sasaran (Bangda)",
     "bangda_support": "Data Pendukung (Bangda)",
     "bangda_services": "Data Capaian Layanan (Bangda)",
+    "poverty_bnba": "Rekap DTSEN per kelurahan (triwulanan)",
 }
 SEMESTER_SOURCES = ("bangda_targets", "bangda_support", "bangda_services")
-# Sumber per modul. Kemiskinan triwulanan (`poverty_bnba`) menyusul di P-E2 setelah contoh file rekap.
+# Sumber per modul.
 MODULE_SOURCES = {
     "stunting": ("nutrition_monthly", *SEMESTER_SOURCES),
-    "poverty": (),
+    "poverty": ("poverty_bnba",),
 }
 QUARTER_NAMES = ("Triwulan I", "Triwulan II", "Triwulan III", "Triwulan IV")
 MONTH_NAMES = (
@@ -290,7 +291,25 @@ BANGDA_SERVICE_METRICS = tuple(
     for index, (group, name) in enumerate(_SERVICE_NAMES, start=1)
 )
 
+# Rekap DTSEN: (kode, nama, teks header grup di file). Semua kecuali Nonaktif menjumlah ke total.
+POVERTY_GROUPS = (
+    ("d1", "Desil 1", "desil 1"),
+    ("d2", "Desil 2", "desil 2"),
+    ("d3", "Desil 3", "desil 3"),
+    ("d4", "Desil 4", "desil 4"),
+    ("d5", "Desil 5", "desil 5"),
+    ("d6_10", "Desil 6-10", "desil 6 10"),
+    ("unranked", "Belum pemeringkatan", "belum pemeringkatan"),
+    ("inactive", "Nonaktif", "nonaktif"),
+)
+POVERTY_METRICS = tuple(
+    Metric(f"dtsen_{code}_{unit}", f"{name} ({label})", name)
+    for code, name in (("total", "Jumlah"), *((code, name) for code, name, _ in POVERTY_GROUPS))
+    for unit, label in (("households", "keluarga"), ("persons", "individu"))
+)
+
 METRICS_BY_SOURCE = {
+    "poverty_bnba": POVERTY_METRICS,
     "nutrition_monthly": NUTRITION_METRICS,
     "bangda_targets": BANGDA_TARGET_METRICS,
     "bangda_support": BANGDA_SUPPORT_METRICS,
