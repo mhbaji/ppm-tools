@@ -177,3 +177,40 @@ def test_comparison_keeps_package_level_for_rows_without_package(client, prepare
             yield from walk(node["children"], (*parents, node["level"]))
 
     assert "(Tanpa paket/kelompok)" in set(walk(rows))
+
+
+def test_manual_tree_tags_any_level(client, prepared):
+    admin, stage = prepared["admin"], prepared["stage_id"]
+    base = f"/api/admin/tagging-tree?year=2026&tahapan_id={stage}"
+    unit = admin.get(base).get_json()["sub_units"][0]["id"]
+    query = f"{base}&sub_unit_id={unit}&tagging_code={prepared['code']}"
+    tree = admin.get(query).get_json()
+    item = tree["items"][0]
+    packages = {pack["name"]: pack for pack in item["packages"]}
+    assert set(packages) == {None, "Paket A", "Paket B"} and item["budget"] == 1500 and item["tags"] == []
+    paket_a, account = packages["Paket A"]["id"], packages["Paket B"]["accounts"][0]["id"]
+    body = {
+        "year": 2026, "tahapan_id": stage, "tagging_code": prepared["code"],
+        "sub_unit_id": unit, "sub_kegiatan_id": item["id"],
+        "selections": [
+            {"paket_kelompok_id": paket_a, "rekening_id": None, "subtagging_ids": [prepared["strategy"]]},
+            {"paket_kelompok_id": packages["Paket B"]["id"], "rekening_id": account},
+        ],
+    }
+    assert admin.put("/api/admin/tagging-tree", json=body).get_json() == {"saved": True, "count": 2}
+    assert listing(client, prepared)["summary"]["budget"] == 700
+    tags = admin.get(query).get_json()["items"][0]["tags"]
+    assert sorted(tag["subtagging_ids"] for tag in tags) == [[], [prepared["strategy"]]]
+
+    bad = {**body, "selections": [{"paket_kelompok_id": paket_a, "rekening_id": 9999}]}
+    assert admin.put("/api/admin/tagging-tree", json=bad).status_code == 400
+    wrong = {**body, "selections": [{"paket_kelompok_id": paket_a, "subtagging_ids": [9999]}]}
+    assert admin.put("/api/admin/tagging-tree", json=wrong).status_code == 400
+    assert listing(client, prepared)["summary"]["budget"] == 700
+
+    whole = {**body, "selections": [{}, {"paket_kelompok_id": paket_a}]}
+    assert admin.put("/api/admin/tagging-tree", json=whole).get_json()["count"] == 1
+    assert listing(client, prepared)["summary"]["budget"] == 1500
+    assert admin.put("/api/admin/tagging-tree", json={**body, "selections": []}).status_code == 200
+    assert listing(client, prepared)["total"] == 0
+    assert client.get(base).status_code == 401

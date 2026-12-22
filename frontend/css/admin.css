@@ -915,3 +915,32 @@
 .upload-results li.is-success { border-left-color: var(--fg-teal-24); }
 .upload-results li.is-warning { border-left-color: var(--accent); }
 .upload-results li.is-error { border-left-color: var(--fg-red-39); }
+
+/* Tagging manual: pohon sub kegiatan > paket/kelompok > rekening belanja. */
+.manual-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.manual-filters .select-control { width: 100%; }
+.manual-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.manual-toolbar .text-control { flex: 1 1 260px; }
+.manual-tree { max-height: 70vh; overflow-y: auto; }
+.manual-activity { margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.manual-activity.is-dirty { border-color: var(--accent-strong); }
+.manual-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; }
+.manual-row .tagging-hierarchy-toggle { flex: 0 0 25px; width: 25px; height: 25px; border: 1px solid var(--line-blue-83); border-radius: 6px; background: var(--bg-neutral-98); color: var(--accent-strong); font-weight: 800; cursor: pointer; }
+.manual-label { display: flex; flex: 1; align-items: flex-start; gap: 8px; min-width: 0; }
+.manual-label input { width: 18px; height: 18px; margin: 2px 0 0; }
+.manual-name { display: flex; flex-wrap: wrap; gap: 4px 10px; overflow-wrap: anywhere; }
+.manual-sub_kegiatan > .manual-row { font-weight: 700; }
+.manual-paket { padding-left: 34px; }
+.manual-rekening { padding-left: 34px; font-size: 13px; }
+.manual-code { color: var(--muted); font-variant-numeric: tabular-nums; }
+.manual-note { color: var(--muted); font-size: 12px; font-weight: 600; }
+.manual-budget { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.manual-subtypes { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 0 8px 62px; font-size: 13px; }
+.manual-subtype { display: flex; align-items: center; gap: 6px; }
+.manual-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 6px 0; }
+@media (max-width: 900px) { .manual-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .manual-filters { grid-template-columns: 1fr; }
+  .manual-row { flex-wrap: wrap; }
+  .manual-budget { width: 100%; padding-left: 62px; }
+}

@@ -86,6 +86,7 @@ async function deleteAllTagging() {
       body: JSON.stringify(body),
     });
     setStatus(`${result.deleted} penandaan ${scopeText} dihapus.`, "success");
+    document.dispatchEvent(new CustomEvent("tagging:changed", { detail: "list" }));
     await Promise.all([loadTagging(), reloadUploadedFiles()]);
   } catch (error) {
     setStatus(error.message, "error");
@@ -229,6 +230,7 @@ async function saveTagging(item, button) {
     });
     itemStatus.textContent = "Perubahan tersimpan.";
     itemStatus.classList.add("is-success");
+    document.dispatchEvent(new CustomEvent("tagging:changed", { detail: "list" }));
   } catch (error) {
     itemStatus.textContent = error.message;
     itemStatus.classList.add("is-error");
@@ -611,6 +613,7 @@ async function importTaggingWorkbook(dryRun) {
       elements.importApply.disabled = result.imported + result.subtagging_links === 0;
     } else {
       elements.importFile.value = "";
+      document.dispatchEvent(new CustomEvent("tagging:changed", { detail: "list" }));
       await Promise.all([loadTagging(), reloadUploadedFiles()]);
     }
   } catch (error) {
@@ -705,3 +708,8 @@ elements.exportPdf.addEventListener("click", () => void printTagging());
 
 
 void initializeAdmin();
+
+// Simpan dari panel tagging manual: segarkan daftar di bawahnya.
+document.addEventListener("tagging:changed", (event) => {
+  if (event.detail === "manual") void loadTagging();
+});

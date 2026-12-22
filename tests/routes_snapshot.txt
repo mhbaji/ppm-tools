@@ -99,6 +99,8 @@
 /api/admin/tagging-sub-kegiatan/template GET admin_api.download_tagging_template
 /api/admin/tagging-subtypes/<int:subtype_id> DELETE admin_api.delete_tagging_subtype
 /api/admin/tagging-subtypes/<int:subtype_id> PATCH admin_api.update_tagging_subtype
+/api/admin/tagging-tree GET admin_api.get_tagging_tree
+/api/admin/tagging-tree PUT admin_api.save_tagging_tree
 /api/admin/tagging-types GET admin_api.get_admin_tagging_types
 /api/admin/tagging-types POST admin_api.create_admin_tagging_type
 /api/admin/tagging-types/<int:code> DELETE admin_api.delete_admin_tagging_type

@@ -14,6 +14,7 @@
     <script src="/js/common.js" defer></script>
     <script src="/js/admin-uploads.js" defer></script>
     <script src="/js/subactivity-tagging.js" defer></script>
+    <script src="/js/tagging-manual.js" defer></script>
   </head>
   <body class="admin-page">
     <!-- partial:admin-sidebar -->
@@ -29,6 +30,42 @@
           <span><strong>Lihat dashboard publik</strong><small>Jelajahi data anggaran APBD dan ringkasannya</small></span>
         </a>
       </header>
+
+      <section class="panel tagging-panel manual-panel" aria-labelledby="manual-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="manual-title">Tagging manual</h2>
+            <p class="helper-text">Centang sub kegiatan, paket/kelompok, atau rekening belanja, lalu simpan. Mencentang tingkat atas sudah mencakup semua di bawahnya.</p>
+          </div>
+        </div>
+        <div class="manual-filters">
+          <div>
+            <label class="field-label" for="manual-year">Tahun</label>
+            <select id="manual-year" class="select-control" disabled></select>
+          </div>
+          <div>
+            <label class="field-label" for="manual-stage">Tahapan</label>
+            <select id="manual-stage" class="select-control" disabled></select>
+          </div>
+          <div>
+            <label class="field-label" for="manual-type">Jenis Tagging</label>
+            <select id="manual-type" class="select-control" disabled></select>
+          </div>
+          <div>
+            <label class="field-label" for="manual-unit">Sub Unit</label>
+            <select id="manual-unit" class="select-control" disabled></select>
+          </div>
+        </div>
+        <div class="manual-toolbar">
+          <label class="visually-hidden" for="manual-search">Cari pada sub unit</label>
+          <input id="manual-search" class="text-control" type="search"
+            placeholder="Cari sub kegiatan, paket, atau rekening..." autocomplete="off">
+          <button id="manual-toggle-all" class="button button-secondary" type="button" disabled>Buka/tutup semua</button>
+          <button id="manual-save-all" class="button button-primary" type="button" disabled>Simpan semua</button>
+        </div>
+        <p id="manual-status" class="form-status" role="status" aria-live="polite"></p>
+        <div id="manual-tree" class="manual-tree"></div>
+      </section>
 
       <section class="panel tagging-panel" aria-labelledby="tagging-title">
         <form id="tagging-import-form" class="tagging-import-form">
