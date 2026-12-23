@@ -1,4 +1,4 @@
-"""Tagging manual: pohon Sub Kegiatan > Paket/Kelompok > Rekening Belanja satu sub unit."""
+"""Tagging manual: pohon Sub Kegiatan > Paket/Kelompok > Rekening Belanja per sub unit."""
 
 from flask import jsonify, request
 from sqlalchemy import func, select
@@ -32,12 +32,13 @@ def _tagging_type(session, year_id: int, code) -> TaggingType:
     return tagging_type
 
 
-def _tags(session, tagging_type: TaggingType, unit_id: int, subactivity_id: int | None = None):
+def _tags(session, tagging_type: TaggingType, unit_id: int | None, subactivity_id: int | None = None):
     statement = select(SubactivityTagging).where(
         SubactivityTagging.year_id == tagging_type.year_id,
         SubactivityTagging.tagging_type_id == tagging_type.id,
-        SubactivityTagging.organizational_unit_id == unit_id,
     )
+    if unit_id is not None:
+        statement = statement.where(SubactivityTagging.organizational_unit_id == unit_id)
     if subactivity_id is not None:
         statement = statement.where(SubactivityTagging.subactivity_id == subactivity_id)
     return session.scalars(statement).all()
@@ -46,7 +47,9 @@ def _tags(session, tagging_type: TaggingType, unit_id: int, subactivity_id: int 
 @admin_blueprint.get("/admin/tagging-tree")
 @admin_required
 def get_tagging_tree():
-    """Daftar sub unit; bila ``sub_unit_id`` dan ``tagging_code`` diisi, juga pohon beserta tandanya."""
+    """Daftar sub unit; bila ``tagging_code`` diisi, juga pohon beserta tandanya.
+
+    Tanpa ``sub_unit_id`` pohon memuat semua sub unit."""
     unit_value = request.args.get("sub_unit_id", "")
     code = request.args.get("tagging_code", "")
     with get_session() as session:
@@ -61,14 +64,20 @@ def get_tagging_tree():
             .order_by(OrganizationalUnit.code)
         ).all()
         result = {"sub_units": [{"id": i, "code": c, "name": n} for i, c, n in units]}
-        if not unit_value or not code:
+        if not code:
             return jsonify(result)
-        if not unit_value.isdecimal():
+        if unit_value and not unit_value.isdecimal():
             raise APIError(400, "Sub unit tidak valid.")
-        unit_id = int(unit_value)
+        unit_id = int(unit_value) if unit_value else None
+        filters = [BudgetDetail.year_id == year_id, BudgetDetail.stage_id == stage_id]
+        if unit_id is not None:
+            filters.append(BudgetDetail.organizational_unit_id == unit_id)
         tagging_type = _tagging_type(session, year_id, code)
         rows = session.execute(
             select(
+                OrganizationalUnit.id,
+                OrganizationalUnit.code,
+                OrganizationalUnit.name,
                 Subactivity.id,
                 Subactivity.code,
                 Subactivity.name,
@@ -79,16 +88,13 @@ def get_tagging_tree():
                 Account.name,
                 func.sum(func.coalesce(BudgetDetail.budget, 0)),
             )
+            .join(OrganizationalUnit, OrganizationalUnit.id == BudgetDetail.organizational_unit_id)
             .join(Subactivity, Subactivity.id == BudgetDetail.subactivity_id)
             .outerjoin(PackageGroup, PackageGroup.id == BudgetDetail.package_group_id)
             .outerjoin(Account, Account.id == BudgetDetail.account_id)
-            .where(
-                BudgetDetail.year_id == year_id,
-                BudgetDetail.stage_id == stage_id,
-                BudgetDetail.organizational_unit_id == unit_id,
-            )
-            .group_by(Subactivity.id, PackageGroup.id, Account.id)
-            .order_by(Subactivity.code, PackageGroup.name, Account.code)
+            .where(*filters)
+            .group_by(OrganizationalUnit.id, Subactivity.id, PackageGroup.id, Account.id)
+            .order_by(OrganizationalUnit.code, Subactivity.code, PackageGroup.name, Account.code)
         ).all()
         tags = _tags(session, tagging_type, unit_id)
         links = links_for_taggings(session, [tag.id for tag in tags])
@@ -98,17 +104,22 @@ def get_tagging_tree():
             .order_by(TaggingSubtype.sort_order, TaggingSubtype.name)
         ).all()
 
-        activities: dict[int, dict] = {}
-        packages: dict[tuple[int, int | None], dict] = {}
-        for sub_id, sub_code, sub_name, package_id, package_name, account_id, account_code, account_name, budget in rows:
-            activity = activities.get(sub_id)
+        activities: dict[tuple[int, int], dict] = {}
+        packages: dict[tuple[int, int, int | None], dict] = {}
+        for (
+            row_unit, unit_code, unit_name, sub_id, sub_code, sub_name,
+            package_id, package_name, account_id, account_code, account_name, budget,
+        ) in rows:
+            activity = activities.get((row_unit, sub_id))
             if activity is None:
-                activity = activities[sub_id] = {
-                    "id": sub_id, "code": sub_code, "name": sub_name, "budget": 0, "packages": [], "tags": [],
+                activity = activities[(row_unit, sub_id)] = {
+                    "id": sub_id, "code": sub_code, "name": sub_name,
+                    "sub_unit_id": row_unit, "sub_unit_code": unit_code, "sub_unit_name": unit_name,
+                    "budget": 0, "packages": [], "tags": [],
                 }
-            package = packages.get((sub_id, package_id))
+            package = packages.get((row_unit, sub_id, package_id))
             if package is None:
-                package = packages[(sub_id, package_id)] = {
+                package = packages[(row_unit, sub_id, package_id)] = {
                     "id": package_id, "name": package_name, "budget": 0, "accounts": [],
                 }
                 activity["packages"].append(package)
@@ -120,8 +131,9 @@ def get_tagging_tree():
                     {"id": account_id, "code": account_code, "name": account_name, "budget": amount}
                 )
         for tag in tags:
-            if tag.subactivity_id in activities:
-                activities[tag.subactivity_id]["tags"].append(
+            activity = activities.get((tag.organizational_unit_id, tag.subactivity_id))
+            if activity is not None:
+                activity["tags"].append(
                     {
                         "paket_kelompok_id": tag.package_group_id,
                         "rekening_id": tag.account_id,

@@ -152,9 +152,87 @@ function renderRows() {
     row.append(nameCell);
     appendCell(row, formatNumber(record.pagu), "numeric-cell");
     appendCell(row, record.sumber_dana);
+    const actions = document.createElement("td");
+    if (record.level === "sub_kegiatan") {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-danger";
+      remove.textContent = "Hapus";
+      remove.setAttribute("aria-label", `Hapus sub kegiatan ${record.name}`);
+      // Jangan ikut membuka/menutup baris.
+      remove.addEventListener("keydown", (event) => event.stopPropagation());
+      remove.addEventListener("click", (event) => {
+        event.stopPropagation();
+        void deleteSubactivity(record, remove);
+      });
+      actions.append(remove);
+    }
+    row.append(actions);
     fragment.append(row);
   }
   elements.rows.replaceChildren(fragment);
+}
+
+async function fetchDetails(rootCode) {
+  const parameters = new URLSearchParams({
+    year: String(state.year),
+    tahapan_id: String(state.stageId),
+    skpd_code: rootCode,
+  });
+  const result = await fetchJson(`/api/anggaran?${parameters.toString()}`);
+  return result.rows.filter((row) => row.level !== "skpd");
+}
+
+async function deleteSubactivity(record, button) {
+  const unit = state.roots.find((root) => root.code === record.root_code);
+  const stageName = elements.stage.selectedOptions[0].textContent;
+  if (!window.confirm(
+    `Hapus sub kegiatan ${record.code} ${record.name}\n`
+    + `Sub unit: ${unit ? unit.name : record.root_code}\n`
+    + `Tahun ${state.year}, tahapan "${stageName}"?\n\n`
+    + "Data hanya bisa dikembalikan dengan mengunggah ulang file tahapan ini.",
+  )) return;
+  button.disabled = true;
+  const parameters = new URLSearchParams({
+    year: String(state.year),
+    tahapan_id: String(state.stageId),
+    sub_unit_code: record.root_code,
+    sub_kegiatan_code: record.code,
+  });
+  let result;
+  try {
+    result = await fetchJson(`/api/admin/sub-kegiatan?${parameters.toString()}`, { method: "DELETE" });
+  } catch (error) {
+    setStatus(elements.status, error.message, "error");
+    button.disabled = false;
+    return;
+  }
+  const done = `Sub kegiatan ${record.code} dihapus dari tahapan "${stageName}".`;
+  if (result.stage_empty) {
+    const year = String(state.year);
+    await Promise.all([loadYear(year), loadImportHistory(year)]);
+    setStatus(elements.status, `${done} Tahapan itu kini kosong.`, "success");
+    return;
+  }
+  // Muat ulang pagu dan ringkasan tanpa menutup rincian yang sedang dibuka.
+  const expanded = new Set(state.expanded);
+  const openRoots = [...state.details.keys()];
+  await loadData();
+  if (!state.roots.length && state.page > 0) {
+    state.page -= 1;
+    await loadData();
+  }
+  try {
+    for (const root of state.roots) {
+      if (openRoots.includes(root.code)) state.details.set(root.code, await fetchDetails(root.code));
+    }
+  } catch (error) {
+    setStatus(elements.status, error.message, "error");
+    return;
+  }
+  state.expanded = expanded;
+  renderRows();
+  setStatus(elements.status, done, "success");
 }
 
 async function toggleRow(record) {
@@ -163,17 +241,9 @@ async function toggleRow(record) {
       const requestId = state.requestId;
       setStatus(elements.status, `Memuat rincian ${record.name}...`);
       try {
-        const parameters = new URLSearchParams({
-          year: String(state.year),
-          tahapan_id: String(state.stageId),
-          skpd_code: record.root_code,
-        });
-        const result = await fetchJson(`/api/anggaran?${parameters.toString()}`);
+        const rows = await fetchDetails(record.root_code);
         if (requestId !== state.requestId) return;
-        state.details.set(
-          record.root_code,
-          result.rows.filter((row) => row.level !== "skpd"),
-        );
+        state.details.set(record.root_code, rows);
         setStatus(elements.status, `${formatNumber(state.total)} SKPD.`);
       } catch (error) {
         setStatus(elements.status, error.message, "error");

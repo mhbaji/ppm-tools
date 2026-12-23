@@ -29,7 +29,9 @@ from ...importing import (
 from ...models import (
     BudgetDetail,
     DatasetInfo,
+    OrganizationalUnit,
     Stage,
+    Subactivity,
     Year,
 )
 from ..common import (
@@ -72,6 +74,48 @@ def get_admin_subactivity_summary():
             "sub_kegiatan": summary[3],
         }
     )
+
+
+@admin_blueprint.delete("/admin/sub-kegiatan")
+@admin_required
+def delete_admin_subactivity():
+    """Hapus anggaran satu sub kegiatan milik satu sub unit pada tahun dan tahapan tertentu."""
+    unit_code = request.args.get("sub_unit_code", "")
+    subactivity_code = request.args.get("sub_kegiatan_code", "")
+    if not unit_code or not subactivity_code:
+        raise APIError(400, "Sub unit dan sub kegiatan wajib diisi.")
+    with get_session() as database_session:
+        with database_session.begin():
+            year = requested_year(database_session)
+            year_id = _year_id(database_session, year)
+            stage_id = requested_stage_id(database_session, year)
+            removed = database_session.execute(
+                delete(BudgetDetail).where(
+                    BudgetDetail.year_id == year_id,
+                    BudgetDetail.stage_id == stage_id,
+                    BudgetDetail.organizational_unit_id.in_(
+                        select(OrganizationalUnit.id).where(
+                            OrganizationalUnit.year_id == year_id,
+                            OrganizationalUnit.code == unit_code,
+                        )
+                    ),
+                    BudgetDetail.subactivity_id.in_(
+                        select(Subactivity.id).where(
+                            Subactivity.year_id == year_id,
+                            Subactivity.code == subactivity_code,
+                        )
+                    ),
+                )
+            ).rowcount
+            if not removed:
+                raise APIError(404, "Sub kegiatan tidak ada pada anggaran tahapan tersebut.")
+            # Tahapan yang jadi kosong tidak lagi punya data impor.
+            stage_empty = database_session.scalar(
+                select(BudgetDetail.id).where(BudgetDetail.stage_id == stage_id).limit(1)
+            ) is None
+            if stage_empty:
+                database_session.execute(delete(DatasetInfo).where(DatasetInfo.stage_id == stage_id))
+    return jsonify({"deleted": True, "rows": removed, "stage_empty": stage_empty})
 
 
 def _with_package_warning(summary: dict, rows: list[dict], replaced_packages: int) -> dict:
@@ -294,8 +338,9 @@ def create_admin_stage():
 
 @admin_blueprint.patch("/admin/tahapan/<int:tahapan_id>")
 @admin_required
-def update_admin_stage(stage_id: int):
+def update_admin_stage(tahapan_id: int):
     """Update a budget stage and its year association."""
+    stage_id = tahapan_id
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         raise APIError(400, "Data tahapan tidak valid.")
@@ -346,8 +391,9 @@ def update_admin_stage(stage_id: int):
 
 @admin_blueprint.delete("/admin/tahapan/<int:tahapan_id>")
 @admin_required
-def delete_admin_stage(stage_id: int):
+def delete_admin_stage(tahapan_id: int):
     """Delete a budget stage when it is safe to remove."""
+    stage_id = tahapan_id
     with get_session() as database_session:
         with database_session.begin():
             stage = database_session.get(Stage, stage_id)
@@ -419,8 +465,9 @@ def get_admin_imports():
 
 @admin_blueprint.delete("/admin/sub-kegiatan/imports/<int:tahapan_id>")
 @admin_required
-def delete_admin_import(stage_id: int):
+def delete_admin_import(tahapan_id: int):
     """Remove an imported subactivity dataset and its metadata."""
+    stage_id = tahapan_id
     year_value = request.args.get("year", "")
     if not year_value.isdecimal():
         raise APIError(400, "Parameter year harus berupa tahun yang valid.")

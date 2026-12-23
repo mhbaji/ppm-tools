@@ -2,6 +2,7 @@
 
 from io import BytesIO
 
+import inspect
 import pytest
 from openpyxl import Workbook, load_workbook
 from sqlalchemy import select
@@ -214,3 +215,39 @@ def test_manual_tree_tags_any_level(client, prepared):
     assert admin.put("/api/admin/tagging-tree", json={**body, "selections": []}).status_code == 200
     assert listing(client, prepared)["total"] == 0
     assert client.get(base).status_code == 401
+
+
+def test_manual_tree_without_unit_lists_every_unit(prepared):
+    admin, stage = prepared["admin"], prepared["stage_id"]
+    base = f"/api/admin/tagging-tree?year=2026&tahapan_id={stage}&tagging_code={prepared['code']}"
+    items = admin.get(base).get_json()["items"]
+    assert items and all(item["sub_unit_id"] and item["sub_unit_name"] for item in items)
+
+
+def test_delete_one_subactivity_from_stage(client, prepared):
+    admin, stage = prepared["admin"], prepared["stage_id"]
+    rows = client.get(f"/api/anggaran?year=2026&tahapan_id={stage}&format=all").get_json()["rows"]
+    target = next(row for row in rows if row["level"] == "sub_kegiatan")
+    url = (f"/api/admin/sub-kegiatan?year=2026&tahapan_id={stage}"
+           f"&sub_unit_code={target['root_code']}&sub_kegiatan_code={target['code']}")
+    assert client.delete(url).status_code == 401
+    assert admin.delete(url).status_code == 200
+    # Satu-satunya sub kegiatan: tahapan jadi kosong beserta riwayat impornya.
+    assert client.get("/api/tahapan?year=2026").get_json()["tahapan"] == []
+    assert admin.get("/api/admin/sub-kegiatan/imports?year=2026").get_json()["imports"] == []
+    assert admin.delete(url).status_code != 200
+
+    workbook = make_budget_workbook([account_row(ATK, "Belanja ATK", "Paket A", 100)])
+    assert import_budget(admin, 2026, stage, workbook).status_code == 201
+    assert admin.delete(f"/api/admin/sub-kegiatan/imports/{stage}?year=2026").status_code == 200
+    assert client.get("/api/tahapan?year=2026").get_json()["tahapan"] == []
+
+
+def test_route_arguments_match_view_signatures(client):
+    """Konverter rute yang namanya tidak ada di fungsi view membuat permintaan gagal 500."""
+    app = client.application
+    for rule in app.url_map.iter_rules():
+        if rule.endpoint == "static":
+            continue
+        parameters = inspect.signature(app.view_functions[rule.endpoint]).parameters
+        assert rule.arguments <= set(parameters), rule.rule

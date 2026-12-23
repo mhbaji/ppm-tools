@@ -258,8 +258,9 @@ def delete_admin_department_item(resource: str, item_id: int):
 
 @admin_blueprint.post("/admin/skpd/<int:skpd_id>/aliases")
 @admin_required
-def create_admin_department_alias(department_id: int):
+def create_admin_department_alias(skpd_id: int):
     """Add an alternate name for a department."""
+    department_id = skpd_id
     body = request.get_json(silent=True)
     name = body.get("name") if isinstance(body, dict) else None
     if not _valid_name(name):

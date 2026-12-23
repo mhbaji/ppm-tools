@@ -256,6 +256,7 @@
 .subactivity-name-column { width: auto; }
 .subactivity-budget-column { width: 150px; }
 .subactivity-source-column { width: 190px; }
+.subactivity-action-column { width: 90px; }
 .subactivity-table th,
 .subactivity-table td { padding: 9px 10px; }
 .subactivity-data-panel .form-status { min-height: 18px; }
@@ -924,6 +925,7 @@
 .manual-tree { max-height: 70vh; overflow-y: auto; }
 .manual-activity { margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .manual-activity.is-dirty { border-color: var(--accent-strong); }
+.manual-unit-name { padding-top: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .manual-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; }
 .manual-row .tagging-hierarchy-toggle { flex: 0 0 25px; width: 25px; height: 25px; border: 1px solid var(--line-blue-83); border-radius: 6px; background: var(--bg-neutral-98); color: var(--accent-strong); font-weight: 800; cursor: pointer; }
 .manual-label { display: flex; flex: 1; align-items: flex-start; gap: 8px; min-width: 0; }

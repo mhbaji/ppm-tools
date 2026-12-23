@@ -99,7 +99,7 @@
 
 ## Admin / Tagging Sub Kegiatan
 
-- [x] Panel **Tagging manual**: pilih tahun, tahapan, jenis tagging, dan sub unit; centang sub kegiatan, paket/kelompok, atau rekening belanja (tingkat atas mencakup di bawahnya), pilih sub tagging, simpan per sub kegiatan atau sekaligus (`js/tagging-manual.js`).
+- [x] Panel **Tagging manual**: pilih tahun, tahapan, jenis tagging, dan sub unit (kosong = semua sub unit, berhalaman); centang sub kegiatan, paket/kelompok, atau rekening belanja (tingkat atas mencakup di bawahnya), pilih sub tagging, simpan per sub kegiatan atau sekaligus (`js/tagging-manual.js`).
 - [x] Menyediakan unggah Excel, pilihan tahun, dan jenis tagging.
 - [x] Menampilkan pilihan semua jenis tagging dan menyaring daftar berdasarkan pilihan.
 - [x] Menyediakan pencarian kode/nama dan pagination 10, 25, 50, atau 100 baris (default 10).
