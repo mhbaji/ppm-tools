@@ -21,6 +21,8 @@ const elements = {
   next: document.querySelector("#subactivity-next"),
   pageIndicator: document.querySelector("#subactivity-page-indicator"),
   importHistory: document.querySelector("#import-history-rows"),
+  historyStatus: document.querySelector("#import-history-status"),
+  deleteAll: document.querySelector("#subactivity-delete-all"),
 };
 
 const state = {
@@ -278,6 +280,7 @@ async function loadData() {
   });
   setStatus(elements.status, "Memuat data sub kegiatan...");
   elements.rows.replaceChildren();
+  elements.deleteAll.disabled = true;
   try {
     const [data, summary] = await Promise.all([
       fetchJson(`/api/anggaran?${params.toString()}`),
@@ -289,6 +292,7 @@ async function loadData() {
     state.details.clear();
     state.expanded.clear();
     renderSummary(summary);
+    elements.deleteAll.disabled = state.total === 0;
     renderRows();
     setStatus(elements.status, `${formatNumber(state.total)} SKPD.`);
     updatePagination();
@@ -307,6 +311,7 @@ async function loadYear(year) {
   state.expanded.clear();
   elements.rows.replaceChildren();
   elements.summary.replaceChildren();
+  elements.deleteAll.disabled = true;
   elements.stage.replaceChildren(new Option("Memuat tahapan...", ""));
   elements.stage.disabled = true;
   if (state.year === null) {
@@ -386,7 +391,10 @@ async function loadImportHistory(year) {
     button.type = "button";
     button.className = "button button-danger";
     button.textContent = "Hapus";
-    button.addEventListener("click", () => void deleteImport(item, button));
+    button.addEventListener("click", () => void deleteStageData({
+      year: item.year, stageId: item.tahapan_id, stageName: item.name,
+      button, status: elements.historyStatus,
+    }));
     actionCell.append(button);
     row.append(actionCell);
     fragment.append(row);
@@ -394,26 +402,23 @@ async function loadImportHistory(year) {
   elements.importHistory.replaceChildren(fragment);
 }
 
-async function deleteImport(item, button) {
+// Hapus seluruh anggaran satu tahun + tahapan; dipakai rekapan dan tombol "Hapus semua".
+async function deleteStageData({ year, stageId, stageName, detail = "", button, status }) {
   if (!window.confirm(
-    `Hapus seluruh data anggaran tahun ${item.year}, tahapan "${item.name}"?`,
+    `Hapus SEMUA data anggaran tahun ${year}, tahapan "${stageName}"?${detail}\n\n`
+    + "Tagging dan file unggahan tetap ada. Data hanya bisa dikembalikan dengan mengunggah ulang file.",
   )) return;
   button.disabled = true;
+  setStatus(status, "Menghapus data...");
   try {
-    await fetchJson(
-      `/api/admin/sub-kegiatan/imports/${item.tahapan_id}?year=${item.year}`,
-      { method: "DELETE" },
-    );
-    await Promise.all([
-      loadImportHistory(String(item.year)),
-      loadYear(String(item.year)),
-    ]);
-    setStatus(elements.importStatus, "Data anggaran berhasil dihapus.", "success");
+    await fetchJson(`/api/admin/sub-kegiatan/imports/${stageId}?year=${year}`, { method: "DELETE" });
   } catch (error) {
-    setStatus(elements.importStatus, error.message, "error");
-  } finally {
+    setStatus(status, error.message, "error");
     button.disabled = false;
+    return;
   }
+  await Promise.all([loadImportHistory(String(year)), loadYear(String(year))]);
+  setStatus(status, `Data anggaran tahun ${year}, tahapan "${stageName}" dihapus.`, "success");
 }
 
 async function loadYears() {
@@ -532,6 +537,15 @@ elements.stage.addEventListener("change", () => {
   state.stageId = elements.stage.value ? Number(elements.stage.value) : null;
   state.page = 0;
   void loadData();
+});
+elements.deleteAll.addEventListener("click", () => {
+  const count = elements.summary.querySelector(".subactivity-summary-card:last-child strong");
+  void deleteStageData({
+    year: state.year, stageId: state.stageId,
+    stageName: elements.stage.selectedOptions[0].textContent,
+    detail: count ? `\n${count.textContent} sub kegiatan akan terhapus.` : "",
+    button: elements.deleteAll, status: elements.status,
+  });
 });
 elements.pageSize.addEventListener("change", () => {
   state.pageSize = Number(elements.pageSize.value);

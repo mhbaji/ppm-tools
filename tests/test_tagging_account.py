@@ -5,7 +5,7 @@ from io import BytesIO
 import inspect
 import pytest
 from openpyxl import Workbook, load_workbook
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.models import Indicator, JobLevel, Period, PerformanceResult, PerformanceTarget, Unit, Year
 from conftest import budget_row, create_year_and_stage, import_budget, make_budget_workbook
@@ -251,3 +251,13 @@ def test_route_arguments_match_view_signatures(client):
             continue
         parameters = inspect.signature(app.view_functions[rule.endpoint]).parameters
         assert rule.arguments <= set(parameters), rule.rule
+
+
+def test_delete_stage_data_without_import_history(client, prepared):
+    admin, stage = prepared["admin"], prepared["stage_id"]
+    with client.application.extensions["apbd_engine"].begin() as connection:
+        connection.execute(text("DELETE FROM dataset_info"))
+    url = f"/api/admin/sub-kegiatan/imports/{stage}?year=2026"
+    assert admin.delete(url).get_json()["rows"] == 4
+    assert client.get("/api/tahapan?year=2026").get_json()["tahapan"] == []
+    assert admin.delete(url).status_code == 404

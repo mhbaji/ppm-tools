@@ -99,6 +99,7 @@
         <div class="section-heading">
           <div><h2 id="imports-title">Rekapan data sub kegiatan</h2></div>
         </div>
+        <p id="import-history-status" class="form-status" role="status" aria-live="polite"></p>
         <div class="subactivity-table-wrap">
           <table class="subactivity-table import-history-table">
             <thead>
@@ -138,6 +139,10 @@
               <option value="100">100</option>
             </select>
           </div>
+        </div>
+        <div class="admin-delete-all">
+          <span class="field-label">Hapus data tahun dan tahapan terpilih</span>
+          <button id="subactivity-delete-all" class="button button-danger" type="button" disabled>Hapus semua</button>
         </div>
         <div id="subactivity-summary" class="subactivity-summary" aria-live="polite"></div>
         <p id="subactivity-status" class="form-status" role="status" aria-live="polite">Pilih tahun dan tahapan untuk menampilkan data.</p>

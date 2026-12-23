@@ -482,13 +482,17 @@ def delete_admin_import(tahapan_id: int):
                     DatasetInfo.stage_id == stage_id,
                 )
             )
-            if info is None:
-                raise APIError(404, "Riwayat impor tidak ditemukan.")
-            database_session.execute(
+            removed = database_session.execute(
                 delete(BudgetDetail).where(
                     BudgetDetail.year_id == year_id,
                     BudgetDetail.stage_id == stage_id,
                 )
-            )
-            database_session.delete(info)
-    return jsonify({"deleted": True, "year": int(year_value), "tahapan_id": stage_id})
+            ).rowcount
+            # Data tanpa riwayat impor (atau sebaliknya) tetap bisa dibersihkan.
+            if info is None and not removed:
+                raise APIError(404, "Tidak ada data anggaran pada tahapan tersebut.")
+            if info is not None:
+                database_session.delete(info)
+    return jsonify(
+        {"deleted": True, "year": int(year_value), "tahapan_id": stage_id, "rows": removed}
+    )
