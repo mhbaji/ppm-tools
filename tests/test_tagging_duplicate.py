@@ -1,4 +1,4 @@
-"""Duplikat jenis tagging beserta sub taggingnya ke tahun lain."""
+"""Duplikat jenis tagging beserta sub taggingnya (tahun sama atau lain)."""
 
 from test_tagging_account import listing, prepared  # noqa: F401
 
@@ -10,8 +10,12 @@ def test_duplicate_type_with_subtypes(client, prepared):
     source = len(admin.get(f"{base}/subtypes").get_json()["subtypes"])
     assert admin.post("/api/admin/years", json={"year": 2027}).status_code == 201
 
-    same_year = admin.post(f"{base}/duplicate", json={"name": "Salinan", "year": 2026})
-    assert same_year.status_code == 400
+    names = []
+    for _ in range(2):
+        copy = admin.post(f"{base}/duplicate", json={"name": "Versi", "year": 2026})
+        assert copy.status_code == 201 and copy.get_json()["subtypes_added"] == source
+        names.append(copy.get_json()["name"])
+    assert names == ["Versi", "Versi (versi 2)"]
 
     first = admin.post(f"{base}/duplicate", json={"name": "Salinan", "year": 2027}).get_json()
     assert first["merged"] is False and first["subtypes_added"] == source and first["code"] != code

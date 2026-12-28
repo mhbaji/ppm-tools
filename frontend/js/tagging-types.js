@@ -128,12 +128,12 @@ async function duplicateTaggingType(taggingType) {
   }
   state.duplicatingCode = taggingType.code;
   elements.name.value = taggingType.name;
-  elements.year.value = "";
+  elements.year.value = String(taggingType.year);
   elements.submit.textContent = "Simpan duplikat";
   elements.cancel.hidden = false;
-  setStatus(`Duplikat "${taggingType.name}" (${taggingType.year}): pilih tahun tujuan, lalu Simpan duplikat. `
-    + "Sub tagging ikut disalin; penandaan sub kegiatan tidak.");
-  elements.year.focus();
+  setStatus(`Duplikat "${taggingType.name}" (${taggingType.year}): sesuaikan nama atau tahun, lalu Simpan duplikat. `
+    + "Di tahun yang sama nama otomatis diberi nomor versi. Sub tagging ikut disalin; penandaan sub kegiatan tidak.");
+  elements.name.focus();
 }
 
 function editTaggingType(taggingType) {

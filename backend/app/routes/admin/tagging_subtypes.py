@@ -107,10 +107,10 @@ def create_tagging_subtype(code: int):
 @admin_blueprint.post("/admin/tagging-types/<int:code>/duplicate")
 @admin_required
 def duplicate_tagging_type(code: int):
-    """Salin jenis tagging beserta sub taggingnya ke tahun lain, tanpa penandaan.
+    """Salin jenis tagging beserta sub taggingnya, tanpa penandaan.
 
-    Bila tahun tujuan sudah punya jenis tagging bernama sama, hanya sub tagging
-    yang belum ada di sana yang ditambahkan.
+    Di tahun yang sama selalu dibuat versi baru (nama diberi nomor versi bila sudah
+    dipakai). Di tahun lain, nama yang sudah ada hanya dilengkapi sub taggingnya.
     """
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
@@ -127,13 +127,16 @@ def duplicate_tagging_type(code: int):
             year_id = _year_id(session, year)
             if year_id is None:
                 raise APIError(400, "Tahun belum tersedia.")
+            taken = {
+                item.name.lower(): item
+                for item in session.scalars(select(TaggingType).where(TaggingType.year_id == year_id))
+            }
             if year_id == source.year_id:
-                raise APIError(400, "Pilih tahun yang berbeda dari tahun asalnya.")
-            target = session.scalar(
-                select(TaggingType).where(
-                    TaggingType.year_id == year_id, func.lower(TaggingType.name) == name.lower()
-                )
-            )
+                base, version = name, 2
+                while name.lower() in taken:
+                    name = f"{base} (versi {version})"
+                    version += 1
+            target = taken.get(name.lower())
             merged = target is not None
             if target is None:
                 target = TaggingType(code=next_tagging_code(session), name=name, year_id=year_id)
