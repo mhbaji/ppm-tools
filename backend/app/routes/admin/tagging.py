@@ -563,6 +563,20 @@ def get_admin_tagging():
     )
 
 
+def next_tagging_code(database_session) -> int:
+    """Kode jenis tagging berikutnya; kode yang pernah dipakai tidak dipakai lagi."""
+    has_sequence_table = database_session.scalar(
+        text("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'")
+    )
+    last_id = (
+        database_session.scalar(text("SELECT seq FROM sqlite_sequence WHERE name='tagging_types'"))
+        if has_sequence_table
+        else 0
+    ) or 0
+    last_code = database_session.scalar(select(func.max(TaggingType.code))) or 0
+    return max(last_id, last_code) + 1
+
+
 @admin_blueprint.get("/admin/tagging-types")
 @admin_required
 def get_admin_tagging_types():
@@ -639,20 +653,7 @@ def create_admin_tagging_type():
                     409,
                     "Nama jenis tagging sudah digunakan pada tahun tersebut.",
                 )
-            has_sequence_table = database_session.scalar(
-                text("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'")
-            )
-            last_id = (
-                database_session.scalar(
-                    text("SELECT seq FROM sqlite_sequence WHERE name='tagging_types'")
-                )
-                if has_sequence_table
-                else 0
-            ) or 0
-            last_code = database_session.scalar(
-                select(func.max(TaggingType.code))
-            ) or 0
-            next_code = max(last_id, last_code) + 1
+            next_code = next_tagging_code(database_session)
             tagging_type = TaggingType(
                 code=next_code,
                 name=name,

@@ -23,6 +23,7 @@ const elements = {
 const state = {
   csrfToken: "",
   editingCode: null,
+  duplicatingCode: null,
   editingSubtypeId: null,
 };
 
@@ -85,7 +86,13 @@ function renderTaggingTypes(taggingTypes) {
     deleteButton.textContent = "Hapus";
     deleteButton.setAttribute("aria-label", `Hapus ${taggingType.name}`);
     deleteButton.addEventListener("click", () => void deleteTaggingType(taggingType, deleteButton));
-    actions.append(editButton, deleteButton);
+    const copyButton = document.createElement("button");
+    copyButton.type = "button";
+    copyButton.className = "button button-secondary";
+    copyButton.textContent = "Duplikat";
+    copyButton.setAttribute("aria-label", `Duplikat ${taggingType.name} ke tahun lain`);
+    copyButton.addEventListener("click", () => void duplicateTaggingType(taggingType));
+    actions.append(editButton, copyButton, deleteButton);
     actionCell.append(actions);
     row.append(actionCell);
     fragment.append(row);
@@ -110,7 +117,27 @@ async function loadTaggingTypes(preserveStatus = false) {
   }
 }
 
+// Isi formulir dengan nama asal; admin memilih tahun tujuan lalu menyimpan.
+async function duplicateTaggingType(taggingType) {
+  resetForm();
+  try {
+    await loadYears();
+  } catch (error) {
+    setStatus(error.message, "error");
+    return;
+  }
+  state.duplicatingCode = taggingType.code;
+  elements.name.value = taggingType.name;
+  elements.year.value = "";
+  elements.submit.textContent = "Simpan duplikat";
+  elements.cancel.hidden = false;
+  setStatus(`Duplikat "${taggingType.name}" (${taggingType.year}): pilih tahun tujuan, lalu Simpan duplikat. `
+    + "Sub tagging ikut disalin; penandaan sub kegiatan tidak.");
+  elements.year.focus();
+}
+
 function editTaggingType(taggingType) {
+  state.duplicatingCode = null;
   state.editingCode = taggingType.code;
   elements.name.value = taggingType.name;
   if (!Array.from(elements.year.options).some(
@@ -128,6 +155,7 @@ function editTaggingType(taggingType) {
 function resetForm() {
   const selectedYear = elements.year.value;
   state.editingCode = null;
+  state.duplicatingCode = null;
   elements.form.reset();
   if (selectedYear) elements.year.value = selectedYear;
   elements.submit.textContent = "Tambah jenis tagging";
@@ -141,6 +169,10 @@ async function saveTaggingType(event) {
     name: elements.name.value.trim(),
     year: Number(elements.year.value),
   };
+  if (state.duplicatingCode !== null) {
+    await saveDuplicate(body);
+    return;
+  }
   elements.submit.disabled = true;
   setStatus(isEditing ? "Menyimpan perubahan..." : "Menambahkan jenis tagging...");
   try {
@@ -158,6 +190,34 @@ async function saveTaggingType(event) {
         isEditing
           ? "Jenis tagging berhasil diperbarui."
           : `Jenis tagging berhasil ditambahkan dengan kode ${saved.code}.`,
+        "success",
+      );
+    }
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    elements.submit.disabled = false;
+  }
+}
+
+async function saveDuplicate(body) {
+  elements.submit.disabled = true;
+  setStatus("Menduplikat jenis tagging...");
+  try {
+    const saved = await fetchJson(
+      `/api/admin/tagging-types/${encodeURIComponent(state.duplicatingCode)}/duplicate`,
+      { method: "POST", body: JSON.stringify(body) },
+    );
+    resetForm();
+    if (await loadTaggingTypes(true)) {
+      // Sub tagging hasil salinan langsung tampil agar bisa disesuaikan.
+      elements.subtypeType.value = String(saved.code);
+      resetSubtypeForm();
+      await loadSubtypes();
+      setStatus(
+        saved.merged
+          ? `"${saved.name}" sudah ada di ${saved.year}; ${saved.subtypes_added} sub tagging ditambahkan.`
+          : `"${saved.name}" ${saved.year} dibuat (kode ${saved.code}) dengan ${saved.subtypes_added} sub tagging.`,
         "success",
       );
     }
@@ -332,6 +392,15 @@ elements.subtypeCancel.addEventListener("click", () => {
   setSubtypeStatus("");
 });
 
+// Tanpa cache: tahun yang baru ditambahkan di halaman ini harus langsung bisa dipilih.
+async function loadYears() {
+  const { years } = await fetchJson("/api/years", { cache: "no-store" });
+  elements.year.replaceChildren(new Option("Pilih tahun", ""));
+  for (const year of years) elements.year.add(new Option(String(year), String(year)));
+  elements.year.disabled = years.length === 0;
+  return years;
+}
+
 async function initialize() {
   try {
     const auth = await fetchJson("/api/auth/session");
@@ -342,14 +411,9 @@ async function initialize() {
     }
     elements.identity.textContent = `Login sebagai ${auth.username}`;
 
-    const years = await fetchJson("/api/years");
-    elements.year.replaceChildren(new Option("Pilih tahun", ""));
-    for (const year of years.years) {
-      elements.year.add(new Option(String(year), String(year)));
-    }
-    elements.year.disabled = years.years.length === 0;
-    if (years.years.length > 0) {
-      elements.year.value = String(years.years[0]);
+    const years = await loadYears();
+    if (years.length > 0) {
+      elements.year.value = String(years[0]);
     } else {
       setStatus("Belum ada data tahun yang tersedia.");
     }

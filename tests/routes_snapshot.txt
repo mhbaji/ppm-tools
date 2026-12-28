@@ -108,6 +108,7 @@
 /api/admin/tagging-types POST admin_api.create_admin_tagging_type
 /api/admin/tagging-types/<int:code> DELETE admin_api.delete_admin_tagging_type
 /api/admin/tagging-types/<int:code> PATCH admin_api.update_admin_tagging_type
+/api/admin/tagging-types/<int:code>/duplicate POST admin_api.duplicate_tagging_type
 /api/admin/tagging-types/<int:code>/subtypes GET admin_api.list_tagging_subtypes
 /api/admin/tagging-types/<int:code>/subtypes POST admin_api.create_tagging_subtype
 /api/admin/tahapan GET admin_api.get_admin_stage

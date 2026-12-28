@@ -15,6 +15,7 @@ from ...tagging_subtypes import MAX_SUBTYPE_NAME, build_tagging_template
 from ..admin_helpers import _year_id
 from ..common import APIError, admin_required, get_session
 from . import admin_blueprint
+from .tagging import next_tagging_code
 
 XLSX_MIMETYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -101,6 +102,63 @@ def create_tagging_subtype(code: int):
             session.flush()
             result = _subtype_json(item)
     return jsonify({"created": True, **result}), 201
+
+
+@admin_blueprint.post("/admin/tagging-types/<int:code>/duplicate")
+@admin_required
+def duplicate_tagging_type(code: int):
+    """Salin jenis tagging beserta sub taggingnya ke tahun lain, tanpa penandaan.
+
+    Bila tahun tujuan sudah punya jenis tagging bernama sama, hanya sub tagging
+    yang belum ada di sana yang ditambahkan.
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise APIError(400, "Data duplikat tidak valid.")
+    name, year = body.get("name"), body.get("year")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 200:
+        raise APIError(400, "Nama jenis tagging wajib diisi (maksimal 200 karakter).")
+    if not isinstance(year, int) or isinstance(year, bool):
+        raise APIError(400, "Tahun tujuan wajib dipilih.")
+    name = name.strip()
+    with get_session() as session:
+        with session.begin():
+            source = _tagging_type_by_code(session, code)
+            year_id = _year_id(session, year)
+            if year_id is None:
+                raise APIError(400, "Tahun belum tersedia.")
+            if year_id == source.year_id:
+                raise APIError(400, "Pilih tahun yang berbeda dari tahun asalnya.")
+            target = session.scalar(
+                select(TaggingType).where(
+                    TaggingType.year_id == year_id, func.lower(TaggingType.name) == name.lower()
+                )
+            )
+            merged = target is not None
+            if target is None:
+                target = TaggingType(code=next_tagging_code(session), name=name, year_id=year_id)
+                session.add(target)
+                session.flush()
+            existing = {
+                value.lower()
+                for value in session.scalars(
+                    select(TaggingSubtype.name).where(TaggingSubtype.tagging_type_id == target.id)
+                )
+            }
+            added = 0
+            for item in session.scalars(
+                select(TaggingSubtype).where(TaggingSubtype.tagging_type_id == source.id)
+            ):
+                if item.name.lower() in existing:
+                    continue
+                session.add(TaggingSubtype(
+                    tagging_type_id=target.id, year_id=year_id,
+                    name=item.name, sort_order=item.sort_order,
+                ))
+                added += 1
+            result = {"code": target.code, "name": target.name, "year": year,
+                      "merged": merged, "subtypes_added": added}
+    return jsonify(result), 200 if merged else 201
 
 
 @admin_blueprint.patch("/admin/tagging-subtypes/<int:subtype_id>")
