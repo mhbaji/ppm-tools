@@ -83,10 +83,17 @@
               placeholder="Cari kode, SKPD, program, kegiatan..." autocomplete="off">
             <button id="comparison-search-button" class="button button-primary" type="submit">Cari</button>
             <button id="comparison-clear-search" class="button button-secondary" type="button" hidden>Hapus</button>
+          </form>
+          <div class="comparison-export-group">
+            <div class="field-label export-subunit-picker">
+              <span id="comparison-export-subunits-label">Subunit/OPD yang diunduh (kosong = semua)</span>
+              <select id="comparison-export-subunits" class="select-control" multiple disabled
+                data-multi-picker="subunit" aria-labelledby="comparison-export-subunits-label"></select>
+            </div>
             <button id="comparison-export-excel" class="button button-export" type="button" disabled>Excel</button>
             <button id="comparison-export-pdf" class="button button-export" type="button" disabled
               title="Buka dialog cetak; pilih Simpan sebagai PDF">PDF</button>
-          </form>
+          </div>
         </div>
         <div id="comparison-table-status" class="table-status" role="status"></div>
         <div id="comparison-table-wrap" class="comparison-table-wrap" hidden>

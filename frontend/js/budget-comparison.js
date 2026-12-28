@@ -11,6 +11,7 @@ const elements = {
   clearSearch: document.querySelector("#comparison-clear-search"),
   exportExcel: document.querySelector("#comparison-export-excel"),
   exportPdf: document.querySelector("#comparison-export-pdf"),
+  exportSubunits: document.querySelector("#comparison-export-subunits"),
   count: document.querySelector("#comparison-count"),
   tableStatus: document.querySelector("#comparison-table-status"),
   tableWrap: document.querySelector("#comparison-table-wrap"),
@@ -178,7 +179,18 @@ const chooseComparisonExport = (format) => window.chooseExportOptions({
   format, level: exportDepth() === 5 ? "rekening" : "paket",
 });
 
-function exportItems(rows, level) {
+// Pilihan sub unit mengikuti hasil perbandingan; yang sudah dipilih dipertahankan.
+function fillExportSubunits(units) {
+  const chosen = new Set(Array.from(elements.exportSubunits.selectedOptions, (option) => option.value));
+  elements.exportSubunits.replaceChildren(...units.map((unit) => (
+    new Option(`${unit.name} (${unit.code})`, unit.code, false, chosen.has(unit.code))
+  )));
+  elements.exportSubunits.disabled = units.length === 0;
+}
+
+function exportItems(allRows, level) {
+  const chosen = new Set(Array.from(elements.exportSubunits.selectedOptions, (option) => option.value));
+  const rows = chosen.size ? allRows.filter((item) => chosen.has(item.sub_unit_code)) : allRows;
   if (level !== "perangkat_daerah") return rows.filter((item) => item.depth <= EXPORT_DEPTHS[level]);
   const grouped = new Map();
   for (const item of rows.filter((row) => row.depth === 0)) {
@@ -384,6 +396,7 @@ async function loadComparison() {
     if (requestId !== state.requestId) return;
     state.result = result;
     renderResult(result);
+    fillExportSubunits(result.units);
     setTableStatus("");
     elements.status.textContent = "Perbandingan anggaran siap ditampilkan.";
   } catch (error) {

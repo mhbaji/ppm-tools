@@ -20,3 +20,10 @@ def test_budget_export_levels(client, prepared):
     sheet = load_workbook(BytesIO(fetch("program", "excel").data)).worksheets[0]
     assert sheet.max_row == 1 + len(fetch("program").get_json()["rows"])
     assert fetch("desa").status_code == 400
+
+
+def test_comparison_lists_units_for_export(client, prepared):
+    stage = client.get("/api/tahapan?year=2026").get_json()["tahapan"][0]["id"]
+    result = client.get(f"/api/perbandingan-anggaran?selection=stage:2026:{stage}&format=all").get_json()
+    assert result["units"]
+    assert {row["sub_unit_code"] for row in result["rows"]} == {unit["code"] for unit in result["units"]}

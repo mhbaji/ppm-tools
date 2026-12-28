@@ -456,6 +456,7 @@ def flatten_budget_comparison_hierarchy(
                 "depth": node["depth"],
                 "level": node["level"],
                 "has_children": bool(node["children"]),
+                "sub_unit_code": node["sub_unit_code"],
                 "sub_unit_name": node["sub_unit_name"],
                 "department_code": node["department_code"],
                 "department_name": node["department_name"],

@@ -882,6 +882,8 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 }
 .budget-toolbar-controls > .field-label { flex: 0 1 220px; }
 .budget-export .export-subunit-picker { flex: 1 1 260px; width: auto; margin-top: 0; }
+.comparison-export-group { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 10px; width: 100%; }
+.comparison-export-group .export-subunit-picker { flex: 0 1 420px; margin-top: 0; }
 @media (max-width: 860px) {
   .budget-toolbar-row { grid-template-columns: minmax(0, 1fr); }
   .budget-search-level, .budget-search-keyword { flex-basis: 100%; }

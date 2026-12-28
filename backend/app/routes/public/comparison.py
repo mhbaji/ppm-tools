@@ -405,6 +405,7 @@ def get_budget_comparison():
                     )
                     row = {
                         "code": record[18] or record[13] or record[7],
+                        "sub_unit_code": record[4],
                         "sub_unit_name": record[5],
                         "department_code": record[1],
                         "department_name": record[2],
@@ -469,6 +470,7 @@ def get_budget_comparison():
                         "hierarchy": " / ".join(parts[: depth + 1]),
                         "level": level_names[depth],
                         "depth": depth,
+                        "sub_unit_code": item["sub_unit_code"],
                         "sub_unit_name": item["sub_unit_name"],
                         "department_code": item["department_code"],
                         "department_name": item["department_name"],
@@ -508,6 +510,16 @@ def get_budget_comparison():
         "columns": [selection["display"] for selection in selections],
         "summary": summaries,
         "total": hierarchy_total,
+        # Semua sub unit pada hasil (bukan hanya halaman ini), untuk pilihan unduhan.
+        "units": sorted(
+            (
+                {"code": code, "name": name}
+                for code, name in {
+                    item["sub_unit_code"]: item["sub_unit_name"] for item in comparison_rows
+                }.items()
+            ),
+            key=lambda unit: unit["name"].casefold(),
+        ),
         "limit": limit,
         "offset": offset,
         "rows": hierarchy_rows[offset : offset + limit]
