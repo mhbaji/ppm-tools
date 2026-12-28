@@ -103,6 +103,35 @@ def get_stage():
     )
 
 
+# Tingkat rincian unduhan, dari yang paling ringkas ke yang paling rinci.
+EXPORT_LEVELS = (
+    "perangkat_daerah", "sub_unit", "program", "kegiatan", "sub_kegiatan", "paket", "rekening",
+)
+
+
+def _department_rows(session, filters) -> list[dict]:
+    """Satu baris per perangkat daerah, untuk unduhan tingkat SKPD."""
+    totals = session.execute(
+        select(
+            Department.code,
+            Department.name,
+            func.sum(func.coalesce(BudgetDetail.budget, 0)),
+        )
+        .join(BudgetDetail, BudgetDetail.department_id == Department.id)
+        .where(*filters)
+        .group_by(Department.code, Department.name)
+        .order_by(Department.name.asc())
+    ).all()
+    return [
+        {
+            "nomor": None, "level": "skpd", "code": code, "skpd": name, "name": name,
+            "row_key": f"skpd:{quote(code, safe='')}", "parent_key": None, "root_code": code,
+            "has_children": False, "pagu": budget, "sumber_dana": None, "tagging": [],
+        }
+        for code, name, budget in totals
+    ]
+
+
 @public_blueprint.get("/anggaran")
 def get_budget():
     """Return hierarchical budget data or its Excel export."""
@@ -133,6 +162,9 @@ def get_budget():
         raise APIError(400, "Format data anggaran tidak valid.")
     if sheet_mode not in {"single", "sub_unit"}:
         raise APIError(400, "Pilihan format sheet Excel tidak valid.")
+    level = request.args.get("level", "")
+    if level and level not in EXPORT_LEVELS:
+        raise APIError(400, "Tingkat rincian unduhan tidak valid.")
 
     with get_session() as session:
         year = requested_year(session)
@@ -367,10 +399,18 @@ def get_budget():
         rows, total_groups = build_hierarchy_rows(
             result_rows, tagging_by_subactivity=tagging_by_subactivity
         )
+        if level == "perangkat_daerah":
+            rows = _department_rows(session, filters)
+        elif level:
+            depth = EXPORT_LEVELS.index(level)
+            rows = [
+                item for item in rows
+                if EXPORT_LEVELS.index("sub_unit" if item["level"] == "skpd" else item["level"]) <= depth
+            ]
 
     if export_format == "excel":
         # Baris rekening ikut diekspor hanya bila tabel sedang ditampilkan hingga Rekening Belanja.
-        with_accounts = request.args.get("detail") == "rekening"
+        with_accounts = level == "rekening" if level else request.args.get("detail") == "rekening"
         workbook = Workbook(write_only=True)
         headers = [
             "Kode",

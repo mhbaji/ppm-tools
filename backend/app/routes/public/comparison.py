@@ -406,6 +406,8 @@ def get_budget_comparison():
                     row = {
                         "code": record[18] or record[13] or record[7],
                         "sub_unit_name": record[5],
+                        "department_code": record[1],
+                        "department_name": record[2],
                         "hierarchy": " / ".join(hierarchy_parts),
                         "hierarchy_parts": list(hierarchy_parts),
                         "hierarchy_keys": list(hierarchy_keys),
@@ -468,6 +470,8 @@ def get_budget_comparison():
                         "level": level_names[depth],
                         "depth": depth,
                         "sub_unit_name": item["sub_unit_name"],
+                        "department_code": item["department_code"],
+                        "department_name": item["department_name"],
                         "amounts": [0 for _ in selections],
                         "children": [],
                         "_children_by_key": {},

@@ -556,34 +556,82 @@ function escapeHtml(value) {
   })[character]);
 }
 
-// Kolom rekening hanya ada bila sebagian item ditag sampai rekening belanja.
-const hasAccountItems = (items) => items.some((item) => item.rekening_id !== null && item.rekening_id !== undefined);
-const accountLabel = (item) => [item.rekening_kode, item.rekening_nama].filter(Boolean).join(" ");
+const rankOf = window.exportLevelRank;
+const NODE_LEVELS = { paket: "paket", rekening: "rekening" };
+const rupiahColumns = new Set(["Anggaran", "Realisasi Total"]);
 
-// Rincian rekening untuk unduhan (tanpa duplikat antar jenis tagging).
-function accountRows(items) {
-  const rows = new Map();
-  for (const item of items) {
-    const groups = [[item.paket_kelompok_name, item.paket_kelompok_id, item.accounts],
-      ...(item.children || []).map((child) => [child.paket_kelompok_name, child.paket_kelompok_id, child.accounts])];
-    for (const [packageName, packageId, accounts] of groups) {
-      for (const account of accounts || []) {
-        rows.set(`${item.sub_unit_id}:${item.sub_kegiatan_id}:${packageId}:${account.code}:${account.name}`, [
-          item.sub_unit_name, item.sub_kegiatan_code, item.sub_kegiatan_name,
-          packageName || "", account.code, account.name, account.budget,
-        ]);
-      }
+// Susun baris unduhan sampai tingkat yang dipilih. Anggaran yang tidak terurai ke
+// tingkat lebih dalam (mis. rincian tanpa paket) tetap muncul agar total tidak berubah.
+function exportTable(items, level) {
+  const target = rankOf(level);
+  const departments = new Map(items.map((item) => [String(item.sub_unit_id), item.perangkat_daerah_name]));
+  const rows = [];
+  const depthOf = (node) => rankOf(NODE_LEVELS[node.level] || node.level);
+  const visit = (node, path) => {
+    const here = { ...path, [node.level]: node };
+    const children = node.children.filter((child) => depthOf(child) <= target);
+    if (depthOf(node) >= target || children.length === 0) {
+      rows.push({ path: here, node });
+      return;
     }
+    for (const child of children) visit(child, here);
+    const rest = node.budget - children.reduce((total, child) => total + child.budget, 0);
+    if (rest > 0.5) rows.push({ path: here, node: { ...node, budget: rest, realization_total: null, realization_by_period: {} } });
+  };
+  for (const unit of buildTree(items)) {
+    visit(unit, { department: departments.get(String(unit.sub_unit_id)) || unit.name });
   }
-  return Array.from(rows.values());
+
+  if (level === "perangkat_daerah") {
+    const grouped = new Map();
+    for (const { path, node } of rows) {
+      const target = grouped.get(path.department) || {
+        path: { department: path.department },
+        node: { budget: 0, realization_total: 0, realization_by_period: {}, subtags: new Map() },
+      };
+      target.node.budget += node.budget;
+      target.node.realization_total += Number(node.realization_total || 0);
+      addPeriods(target.node.realization_by_period, node.realization_by_period);
+      grouped.set(path.department, target);
+    }
+    rows.length = 0;
+    rows.push(...grouped.values());
+  }
+
+  const named = (node) => [node?.code, node?.name].filter(Boolean).join(" ");
+  const columns = [
+    ["Perangkat Daerah", (row) => row.path.department],
+    ["Sub Unit", (row) => row.path.sub_unit?.name, "sub_unit"],
+    ["Program", (row) => named(row.path.program), "program"],
+    ["Kegiatan", (row) => named(row.path.kegiatan), "kegiatan"],
+    ["Kode Sub Kegiatan", (row) => row.path.sub_kegiatan?.code, "sub_kegiatan"],
+    ["Sub Kegiatan", (row) => row.path.sub_kegiatan?.name, "sub_kegiatan"],
+    ["Paket/Kelompok", (row) => row.path.paket?.name, "paket"],
+    ["Rekening Belanja", (row) => named(row.path.rekening), "rekening"],
+    ["Sub Tagging", (row) => Array.from(row.node.subtags.values()).join("; "), "sub_kegiatan"],
+    ["Anggaran", (row) => row.node.budget],
+    // Realisasi hanya tercatat sampai tingkat sub kegiatan.
+    ...(target <= rankOf("sub_kegiatan") ? [
+      ["Realisasi Total", (row) => row.node.realization_total ?? ""],
+      ...state.periods.map((period) => [period.label, (row) => (
+        row.node.realization_total === null ? "" : row.node.realization_by_period[period.name] ?? 0
+      )]),
+    ] : []),
+  ].filter(([, , from]) => !from || rankOf(from) <= target);
+
+  return {
+    headers: ["No", ...columns.map(([label]) => label)],
+    rows: rows.map((row, index) => [index + 1, ...columns.map(([, value]) => value(row) ?? "")]),
+    unitNames: rows.map((row) => row.path.sub_unit?.name || row.path.department),
+  };
 }
 
-const ACCOUNT_HEADERS = ["Sub Unit", "Kode Sub Kegiatan", "Sub Kegiatan", "Paket/Kelompok",
-  "Kode Rekening", "Rekening Belanja", "Anggaran"];
+const defaultExportLevel = () => (elements.levelFilter.value === "rekening" ? "rekening" : "paket");
 
 async function exportExcel() {
-  const sheetMode = await window.chooseExportSheetMode();
-  if (!sheetMode) return;
+  const choice = await window.chooseExportOptions({ format: "excel", level: defaultExportLevel() });
+  if (!choice) return;
+  const { sheetMode, level } = choice;
   elements.excel.disabled = true;
   try {
     const exportFilters = filters(true);
@@ -600,36 +648,7 @@ async function exportExcel() {
       const result = await fetchJson(`/api/tagging?${parameters}`);
       items.push(...result.items);
     }
-    const headers = [
-      "No",
-      "Perangkat Daerah",
-      "Program",
-      "Kegiatan",
-      "Kode Sub Kegiatan",
-      "Sub Kegiatan",
-      "Paket/Kelompok",
-      ...(hasAccountItems(items) ? ["Rekening Belanja"] : []),
-      "Sub Tagging",
-      "Anggaran",
-      "Realisasi Total",
-      ...state.periods.map((period) => period.label),
-    ];
-    const detailRows = items.map((item, index) => [
-      index + 1,
-      item.perangkat_daerah_name,
-      [item.program_code, item.program_name].filter(Boolean).join(" "),
-      [item.kegiatan_code, item.kegiatan_name].filter(Boolean).join(" "),
-      item.sub_kegiatan_code,
-      item.sub_kegiatan_name,
-      item.paket_kelompok_name,
-      ...(hasAccountItems(items) ? [accountLabel(item)] : []),
-      (item.subtaggings || []).map((entry) => entry.name).join("; "),
-      item.budget,
-      item.realization_total,
-      ...state.periods.map(
-        (period) => item.realization_by_period[period.name] ?? 0,
-      ),
-    ]);
+    const { headers, rows: detailRows, unitNames } = exportTable(items, level);
     const summaryRows = [
       ["Ringkasan Tagging", state.year],
       ["Jumlah Perangkat Daerah", summaryResult.summary.department_count],
@@ -658,17 +677,14 @@ async function exportExcel() {
     } else {
       sheets.push({ name: "Ringkasan", rows: summaryRows });
       const groupedRows = new Map();
-      items.forEach((item, index) => {
-        const unitName = item.sub_unit_name || item.perangkat_daerah_name || "Tanpa Sub Unit";
+      unitNames.forEach((name, index) => {
+        const unitName = name || "Tanpa Sub Unit";
         if (!groupedRows.has(unitName)) groupedRows.set(unitName, []);
         groupedRows.get(unitName).push(detailRows[index]);
       });
       for (const [unitName, unitRows] of groupedRows) {
         sheets.push({ name: unitName, rows: [headers, ...unitRows] });
       }
-    }
-    if (elements.levelFilter.value === "rekening") {
-      sheets.push({ name: "Rekening Belanja", rows: [ACCOUNT_HEADERS, ...accountRows(items)] });
     }
     window.downloadXlsx(`${exportName}-${state.year}.xlsx`, sheets);
   } catch (error) {
@@ -679,6 +695,8 @@ async function exportExcel() {
 }
 
 async function exportPdf() {
+  const choice = await window.chooseExportOptions({ format: "pdf", level: defaultExportLevel() });
+  if (!choice) return;
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
     setStatus("Izinkan pop-up untuk mencetak daftar tagging.", true);
@@ -700,16 +718,14 @@ async function exportPdf() {
       const result = await fetchJson(`/api/tagging?${parameters}`);
       items.push(...result.items);
     }
-    const rows = items.map((item, index) => {
-      const quarters = [1, 2, 3, 4].map((quarter) => {
-        const period = periodForQuarter(quarter);
-        const value = period
-          ? formatCurrency(item.realization_by_period[period.name])
-          : "—";
-        return `<td>${escapeHtml(value)}</td>`;
-      }).join("");
-      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.perangkat_daerah_name || item.sub_unit_name)}</td><td>${escapeHtml(item.program_code || "")} ${escapeHtml(item.program_name || "")}</td><td>${escapeHtml(item.kegiatan_code || "")} ${escapeHtml(item.kegiatan_name || "")}</td><td>${escapeHtml(item.sub_kegiatan_code)} — ${escapeHtml(item.sub_kegiatan_name)}</td><td>${escapeHtml(item.paket_kelompok_name || "—")}</td>${hasAccountItems(items) ? `<td>${escapeHtml(accountLabel(item) || "—")}</td>` : ""}<td>${escapeHtml((item.subtaggings || []).map((entry) => entry.name).join("; ") || "—")}</td><td>${escapeHtml(formatCurrency(item.budget))}</td><td>${escapeHtml(formatCurrency(item.realization_total))}</td>${quarters}</tr>`;
-    }).join("");
+    const table = exportTable(items, choice.level);
+    const money = new Set(table.headers.flatMap((label, index) => (
+      rupiahColumns.has(label) || state.periods.some((period) => period.label === label) ? [index] : []
+    )));
+    const headings = table.headers.map((label) => `<th>${escapeHtml(label)}</th>`).join("");
+    const rows = table.rows.map((row) => `<tr>${row.map((value, index) => (
+      `<td>${escapeHtml(value === "" ? "—" : money.has(index) ? formatCurrency(value) : value)}</td>`
+    )).join("")}</tr>`).join("");
     const summaryRows = [
       ["Jumlah Perangkat Daerah", filteredSummary.summary.department_count],
       ["Jumlah Program", filteredSummary.summary.program_count],
@@ -731,10 +747,6 @@ async function exportPdf() {
         )}%)`,
       ]),
     );
-    const accountTable = elements.levelFilter.value === "rekening"
-      ? `<h2>Rincian Rekening Belanja</h2><table><thead><tr>${ACCOUNT_HEADERS.map((label) => `<th>${label}</th>`).join("")}</tr></thead><tbody>${accountRows(items).map((row) =>
-        `<tr>${row.map((value, index) => `<td>${escapeHtml(index === row.length - 1 ? formatCurrency(value) : value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
-      : "";
     const summaryTableRows = summaryRows.map(([label, value]) =>
       `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`,
     ).join("");
@@ -743,7 +755,7 @@ async function exportPdf() {
     const title = `${exportTitle} '${selectedType}' - '${state.year}'`;
     printWindow.document.open();
     printWindow.document.write(
-      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${items.length} data</p><table><thead><tr><th>No</th><th>Perangkat Daerah</th><th>Program</th><th>Kegiatan</th><th>Sub Kegiatan</th><th>Paket/Kelompok</th>${hasAccountItems(items) ? "<th>Rekening Belanja</th>" : ""}<th>Sub Tagging</th><th>Anggaran</th><th>Realisasi Total</th><th>Triwulan I</th><th>Triwulan II</th><th>Triwulan III</th><th>Triwulan IV</th></tr></thead><tbody>${rows}</tbody></table>${accountTable}</body></html>`,
+      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:12px Arial,sans-serif;color:#172b4d}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#edf6ff}.summary{width:auto;min-width:320px}.summary th{text-align:left}@media print{body{margin:12mm}}</style></head><body><h1>${escapeHtml(title)}</h1><h2>Ringkasan Tagging</h2><table class="summary"><tbody>${summaryTableRows}</tbody></table><p>${table.rows.length} data</p><table><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table></body></html>`,
     );
     printWindow.document.close();
     printWindow.focus();

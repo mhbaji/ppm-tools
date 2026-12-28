@@ -171,6 +171,27 @@ function exportDepth() {
   return elements.levelFilter.value === "rekening" ? 5 : 4;
 }
 
+// Tingkat pada dialog unduhan → kedalaman baris; SKPD digabung dari baris Sub Unit.
+const EXPORT_DEPTHS = { sub_unit: 0, program: 1, kegiatan: 2, sub_kegiatan: 3, paket: 4, rekening: 5 };
+
+const chooseComparisonExport = (format) => window.chooseExportOptions({
+  format, level: exportDepth() === 5 ? "rekening" : "paket",
+});
+
+function exportItems(rows, level) {
+  if (level !== "perangkat_daerah") return rows.filter((item) => item.depth <= EXPORT_DEPTHS[level]);
+  const grouped = new Map();
+  for (const item of rows.filter((row) => row.depth === 0)) {
+    const entry = grouped.get(item.department_code) || {
+      code: item.department_code, name: item.department_name, depth: 0,
+      has_children: false, sub_unit_name: "", amounts: item.amounts.map(() => 0),
+    };
+    entry.amounts = entry.amounts.map((total, index) => total + item.amounts[index]);
+    grouped.set(item.department_code, entry);
+  }
+  return Array.from(grouped.values());
+}
+
 const SUMMARY_COUNTS = [
   ["sub_unit_count", "Sub Unit"],
   ["program_count", "Program"],
@@ -510,8 +531,9 @@ elements.next.addEventListener("click", () => {
   void loadComparison();
 });
 elements.exportExcel.addEventListener("click", async () => {
-  const sheetMode = await window.chooseExportSheetMode();
-  if (!sheetMode) return;
+  const choice = await chooseComparisonExport("excel");
+  if (!choice) return;
+  const { sheetMode, level } = choice;
   elements.exportExcel.disabled = true;
   const parameters = requestParameters();
   parameters.set("format", "all");
@@ -522,7 +544,7 @@ elements.exportExcel.addEventListener("click", async () => {
       "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok / Rekening Belanja",
       ...result.columns,
     ];
-    const visibleRows = result.rows.filter((item) => item.depth <= exportDepth());
+    const visibleRows = exportItems(result.rows, level);
     const rows = visibleRows.map((item) => [
       item.code,
       `${" ".repeat(item.depth * 2)}${item.name}`,
@@ -554,6 +576,8 @@ elements.exportExcel.addEventListener("click", async () => {
 });
 elements.exportPdf.addEventListener("click", async () => {
   if (!state.result) return;
+  const choice = await chooseComparisonExport("pdf");
+  if (!choice) return;
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
     setTableStatus("Izinkan pop-up untuk mencetak perbandingan anggaran.", true);
@@ -571,7 +595,7 @@ elements.exportPdf.addEventListener("click", async () => {
     const parameters = requestParameters();
     parameters.set("format", "all");
     const fullResult = await fetchJson(`/api/perbandingan-anggaran?${parameters}`);
-    const items = fullResult.rows.filter((item) => item.depth <= exportDepth());
+    const items = exportItems(fullResult.rows, choice.level);
     const body = items.map((item) =>
       `<tr class="${item.has_children ? "comparison-export-parent" : ""}"><td>${escapeHtml(item.code)}</td><td style="padding-left:${8 + item.depth * 14}px">${escapeHtml(item.name)}</td>${item.amounts.map((amount) =>
         `<td>${escapeHtml(formatCurrency(amount))}</td>`).join("")}</tr>`,

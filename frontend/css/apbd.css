@@ -798,6 +798,10 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .export-choice-dialog h2 { margin: 0 0 8px; }
 .export-choice-dialog p { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
 .export-choice-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.export-choice-level { display: grid; gap: 6px; margin: 0 0 18px; font-size: 14px; }
+.export-choice-actions .button[hidden] { display: none; }
+.export-choice-actions .button:only-child,
+.export-choice-actions:has(.button[hidden]) .button { grid-column: 1 / -1; }
 .export-choice-actions .button { min-height: 44px; }
 .export-choice-cancel {
   display: block;

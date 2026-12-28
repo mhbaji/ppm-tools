@@ -1,0 +1,22 @@
+"""Unduhan bisa dibatasi sampai tingkat SKPD, Sub Unit, ... atau Rekening Belanja."""
+
+from io import BytesIO
+
+from openpyxl import load_workbook
+
+from test_tagging_account import prepared  # noqa: F401
+
+
+def test_budget_export_levels(client, prepared):
+    def fetch(level, fmt="all"):
+        return client.get(f"/api/anggaran?year=2026&tahapan_id={stage}&format={fmt}&level={level}")
+
+    stage = client.get("/api/tahapan?year=2026").get_json()["tahapan"][0]["id"]
+    units = fetch("sub_unit").get_json()["rows"]
+    departments = fetch("perangkat_daerah").get_json()["rows"]
+    assert {row["level"] for row in units} == {"skpd"}
+    assert sum(row["pagu"] for row in departments) == sum(row["pagu"] for row in units)
+    assert "rekening" in {row["level"] for row in fetch("rekening").get_json()["rows"]}
+    sheet = load_workbook(BytesIO(fetch("program", "excel").data)).worksheets[0]
+    assert sheet.max_row == 1 + len(fetch("program").get_json()["rows"])
+    assert fetch("desa").status_code == 400

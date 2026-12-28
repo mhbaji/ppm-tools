@@ -319,19 +319,26 @@ async function toggleAllDetails() {
   }
 }
 
+// Unduhan mengikuti tingkat tabel; tingkat SKPD di tabel ini adalah Sub Unit.
+function defaultExportLevel() {
+  if (state.displayLevel === "skpd") return "sub_unit";
+  return state.displayLevel === "kelompok" ? "paket" : state.displayLevel;
+}
+
 async function exportExcel() {
-  const sheetMode = await window.chooseExportSheetMode();
-  if (!sheetMode) return;
+  const choice = await window.chooseExportOptions({ format: "excel", level: defaultExportLevel() });
+  if (!choice) return;
+  const { sheetMode, level } = choice;
   const parameters = new URLSearchParams({
     year: String(state.year),
     tahapan_id: String(state.tahapanId),
     format: "excel",
     sheet_mode: sheetMode,
+    level,
   });
   if (state.search) parameters.set("q", state.search);
   if (state.levelSearch) parameters.set("level_q", state.levelSearch);
   parameters.set("search_level", state.searchLevel);
-  if (state.displayLevel === "rekening") parameters.set("detail", "rekening");
   for (const option of elements.exportSubunits.selectedOptions) {
     parameters.append("skpd_code", option.value);
   }
@@ -376,9 +383,12 @@ async function exportExcel() {
 
 async function exportPdf() {
   if (state.year === null || state.tahapanId === null) return;
+  const choice = await window.chooseExportOptions({ format: "pdf", level: defaultExportLevel() });
+  if (!choice) return;
   const parameters = new URLSearchParams({
     year: String(state.year),
     tahapan_id: String(state.tahapanId),
+    level: choice.level,
     format: "all",
     search_level: state.searchLevel,
   });
@@ -395,7 +405,8 @@ async function exportPdf() {
     state.rootRows = result.rows;
     state.detailRows.clear();
     state.expandedRows.clear();
-    state.displayLevel = previousDisplayLevel === "rekening" ? "rekening" : "kelompok";
+    state.displayLevel = { perangkat_daerah: "skpd", sub_unit: "skpd", paket: "kelompok" }[choice.level]
+      || choice.level;
     elements.levelFilter.value = state.displayLevel;
     renderRows();
     window.print();
