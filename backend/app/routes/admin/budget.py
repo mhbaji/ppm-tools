@@ -32,6 +32,7 @@ from ...models import (
     OrganizationalUnit,
     Stage,
     Subactivity,
+    SubactivityTagging,
     Year,
 )
 from ..common import (
@@ -169,6 +170,14 @@ def import_admin_subactivities():
                     int(year_value),
                     int(stage_value),
                 )
+                has_account_tags = database_session.scalar(
+                    select(SubactivityTagging.id)
+                    .where(
+                        SubactivityTagging.year_id == stage.year_id,
+                        SubactivityTagging.account_id.is_not(None),
+                    )
+                    .limit(1)
+                ) is not None
                 metadata = _save_admin_upload(
                     database_session,
                     upload,
@@ -180,13 +189,19 @@ def import_admin_subactivities():
     except OSError as error:
         raise APIError(500, "File impor tidak dapat disimpan ke storage.") from error
 
+    summary = _with_package_warning(import_summary(rows), rows, replaced_packages)
+    if has_account_tags:
+        summary["warnings"].append(
+            "Tahun ini punya tagging sampai rekening; terapkan lagi file aturan tagging "
+            "agar paket/kelompok tahapan ini ikut tertandai."
+        )
     return jsonify(
         {
             "imported": imported,
             "year": int(year_value),
             "tahapan_id": int(stage_value),
             "tahapan_name": stage_name,
-            "summary": _with_package_warning(import_summary(rows), rows, replaced_packages),
+            "summary": summary,
             "file": _admin_upload_json(metadata),
         }
     ), 201

@@ -711,5 +711,5 @@ void initializeAdmin();
 
 // Simpan dari panel tagging manual: segarkan daftar di bawahnya.
 document.addEventListener("tagging:changed", (event) => {
-  if (event.detail === "manual") void loadTagging();
+  if (event.detail === "manual" || event.detail === "rules") void loadTagging();
 });

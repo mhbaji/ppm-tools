@@ -15,6 +15,7 @@
     <script src="/js/admin-uploads.js" defer></script>
     <script src="/js/subactivity-tagging.js" defer></script>
     <script src="/js/tagging-manual.js" defer></script>
+    <script src="/js/tagging-rules.js" defer></script>
   </head>
   <body class="admin-page">
     <!-- partial:admin-sidebar -->
@@ -30,6 +31,39 @@
           <span><strong>Lihat dashboard publik</strong><small>Jelajahi data anggaran APBD dan ringkasannya</small></span>
         </a>
       </header>
+
+      <section class="panel tagging-panel" aria-labelledby="rules-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="rules-title">Tagging dari daftar aturan</h2>
+            <p class="helper-text">Untuk daftar tanpa sub unit dan paket (mis. lampiran OPPKPKE): sub kegiatan ditandai di semua sub unit, lalu disaring menurut daftar rekening. Terapkan mengganti seluruh penandaan jenis tagging yang dipilih.</p>
+          </div>
+        </div>
+        <form id="rules-form" class="tagging-import-form">
+          <div>
+            <label class="field-label" for="rules-year">Tahun</label>
+            <select id="rules-year" class="select-control" disabled></select>
+          </div>
+          <div>
+            <label class="field-label" for="rules-type">Jenis Tagging</label>
+            <select id="rules-type" class="select-control" disabled></select>
+          </div>
+          <div class="tagging-import-file">
+            <label class="field-label" for="rules-file">File Excel aturan (.xlsx, maks. 5 MB)</label>
+            <input id="rules-file" class="text-control" type="file" accept=".xlsx" required>
+          </div>
+          <div class="tagging-import-actions">
+            <button id="rules-check" class="button button-secondary" type="submit">Periksa</button>
+            <button id="rules-apply" class="button button-primary" type="button" disabled>Terapkan</button>
+          </div>
+        </form>
+        <p class="helper-text tagging-template-links">
+          <a class="button button-secondary" href="/api/admin/tagging-rules/template">Unduh template aturan</a>
+          (lembar Sub Kegiatan, Rekening, dan Petunjuk).
+        </p>
+        <p id="rules-status" class="form-status" role="status" aria-live="polite"></p>
+        <div id="rules-report" class="stunting-report" role="status" aria-live="polite" hidden></div>
+      </section>
 
       <section class="panel tagging-panel manual-panel" aria-labelledby="manual-title">
         <div class="section-heading">

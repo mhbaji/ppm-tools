@@ -93,6 +93,8 @@
 /api/admin/sub-kegiatan/summary GET admin_api.get_admin_subactivity_summary
 /api/admin/tagging GET admin_api.get_admin_tagging
 /api/admin/tagging PUT admin_api.update_admin_tagging
+/api/admin/tagging-rules/import POST admin_api.import_tagging_rules
+/api/admin/tagging-rules/template GET admin_api.download_tagging_rules_template
 /api/admin/tagging-sub-kegiatan GET admin_api.get_admin_tagging
 /api/admin/tagging-sub-kegiatan PUT admin_api.update_admin_tagging
 /api/admin/tagging-sub-kegiatan/delete-all POST admin_api.delete_all_admin_tagging

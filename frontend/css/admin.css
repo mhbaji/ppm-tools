@@ -946,3 +946,8 @@
   .manual-row { flex-wrap: wrap; }
   .manual-budget { width: 100%; padding-left: 62px; }
 }
+
+/* Tagging dari daftar aturan: baris yang harus dipilih admin. */
+.rules-confirmations { display: grid; gap: 8px; }
+.rules-confirmation { display: flex; align-items: flex-start; gap: 8px; }
+.rules-confirmation input { width: 18px; height: 18px; margin: 2px 0 0; flex: 0 0 18px; }

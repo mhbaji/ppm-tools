@@ -99,6 +99,8 @@
 
 ## Admin / Tagging Sub Kegiatan
 
+- [x] Panel **Tagging dari daftar aturan**: unduh template, Periksa (termasuk pilihan baris yang kode/namanya tidak cocok penuh), Terapkan (`js/tagging-rules.js`).
+
 - [x] Panel **Tagging manual**: pilih tahun, tahapan, jenis tagging, dan sub unit (kosong = semua sub unit, berhalaman); centang sub kegiatan, paket/kelompok, atau rekening belanja (tingkat atas mencakup di bawahnya), pilih sub tagging, simpan per sub kegiatan atau sekaligus (`js/tagging-manual.js`).
 - [x] Menyediakan unggah Excel, pilihan tahun, dan jenis tagging.
 - [x] Menampilkan pilihan semua jenis tagging dan menyaring daftar berdasarkan pilihan.

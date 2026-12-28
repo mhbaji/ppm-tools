@@ -319,7 +319,7 @@ async function loadYear(year) {
     return;
   }
   try {
-    const result = await fetchJson(`/api/tahapan?year=${state.year}`);
+    const result = await fetchJson(`/api/tahapan?year=${state.year}`, { cache: "no-store" });
     elements.stage.replaceChildren(new Option("Pilih Tahapan", ""));
     for (const stage of result.tahapan) {
       elements.stage.add(new Option(stage.name, String(stage.id)));
