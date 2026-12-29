@@ -60,7 +60,7 @@ def import_tagging_rules():
                 if not dry_run:
                     if not plan["keys"]:
                         raise APIError(400, "Tidak ada baris anggaran yang cocok; tagging lama tidak diubah.")
-                    apply_rules(session, year_id, tagging_type, plan["keys"])
+                    apply_rules(session, year_id, tagging_type, plan["keys"], plan["impacts"])
                     file_info = _admin_upload_json(
                         _save_admin_upload(session, upload, file_bytes, "tagging_sub_kegiatan")
                     )

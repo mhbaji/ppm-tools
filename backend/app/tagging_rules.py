@@ -161,8 +161,9 @@ def plan_rules(session, year_id: int, tagging_type: TaggingType, file_bytes: byt
         codes, asked = resolve("sub_kegiatan", sub_master, row, "KODE SUB KEGIATAN", "NAMA SUB KEGIATAN")
         missing_subactivities += not codes and not asked
         for code in codes:
-            entry = chosen.setdefault(code, {"strategy": "", "capacity": False})
+            entry = chosen.setdefault(code, {"strategy": "", "impact": "", "capacity": False})
             entry["strategy"] = entry["strategy"] or row.get("STRATEGI", "")
+            entry["impact"] = entry["impact"] or row.get("DAMPAK", "")
             entry["capacity"] |= normalize(row.get("PENINGKATAN KAPASITAS")) == "ya"
 
     rules: dict[str, dict[str, bool]] = {group: {} for group in GROUP_LABELS}
@@ -197,11 +198,13 @@ def plan_rules(session, year_id: int, tagging_type: TaggingType, file_bytes: byt
     keys: dict[tuple, str] = {}  # (sub unit, sub kegiatan, paket, rekening) -> strategi
     totals: dict[int, int] = defaultdict(int)
     pairs, listed_pairs, basic_units = set(), set(), set()
+    impacts: dict[int, str] = {}  # sub kegiatan -> dampak
     for stage_id, unit_id, unit_code, unit_name, sub_id, sub_code, package_id, account_code, account_id, amount in details:
         entry = chosen.get(sub_code)
         if entry is None:
             continue
         listed_pairs.add((unit_id, sub_id))
+        impacts[sub_id] = entry["impact"]
         if account_rows:
             basic = bool(_areas(unit_code) & BASIC_AREAS)
             secretariat = ".".join(unit_code.split(".")[:7]) in secretariats
@@ -234,6 +237,7 @@ def plan_rules(session, year_id: int, tagging_type: TaggingType, file_bytes: byt
     strategies = sorted({_strategy_name(value) for value in keys.values() if value})
     return {
         "keys": keys,
+        "impacts": impacts,
         "report": {
             "subactivity_rows": len(subactivity_rows),
             "account_rows": len(account_rows),
@@ -261,7 +265,7 @@ def _strategy_name(value: str) -> str:
     return re.sub(r"^\s*\d+\s*[.)]\s*", "", value).strip()
 
 
-def apply_rules(session, year_id: int, tagging_type: TaggingType, keys: dict) -> None:
+def apply_rules(session, year_id: int, tagging_type: TaggingType, keys: dict, impacts: dict) -> None:
     """Ganti seluruh penandaan jenis tagging ini dengan hasil aturan (sub tagging = strategi)."""
     conditions = (
         SubactivityTagging.year_id == year_id,
@@ -292,6 +296,7 @@ def apply_rules(session, year_id: int, tagging_type: TaggingType, keys: dict) ->
         row = SubactivityTagging(
             year_id=year_id, organizational_unit_id=unit_id, subactivity_id=sub_id,
             tagging_type_id=tagging_type.id, package_group_id=package_id, account_id=account_id,
+            impact=impacts.get(sub_id) or None,
         )
         rows.append((row, _strategy_name(value).casefold()))
         session.add(row)
@@ -337,7 +342,7 @@ def build_rules_workbook(subactivities=(), accounts=()) -> bytes:
     for line in (
         "Template aturan tagging: daftar sub kegiatan dan daftar rekening, tanpa sub unit dan paket.",
         f'Lembar "{SUBACTIVITY_SHEET}": isi kode (mis. 1.01.02.2.01.0004) dan nama. Sub kegiatan ditandai di semua sub unit yang memilikinya.',
-        "STRATEGI (opsional) menjadi sub tagging; dibuat otomatis bila belum ada. DAMPAK hanya keterangan.",
+        "STRATEGI (opsional) menjadi sub tagging; dibuat otomatis bila belum ada. DAMPAK (Langsung, Tidak langsung, Penunjang) dipakai pada unduhan Format OPPKPKE.",
         'PENINGKATAN KAPASITAS diisi "Ya" agar rekening berkelompok Peningkatan Kapasitas ikut berlaku.',
         f'Lembar "{ACCOUNT_SHEET}": hanya rekening di daftar ini yang tertandai. Bila lembar dikosongkan, sub kegiatan ditandai utuh.',
         "BERLAKU UNTUK: Umum (semua sub kegiatan), Peningkatan Kapasitas, atau Layanan Dasar "

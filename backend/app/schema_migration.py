@@ -1137,6 +1137,14 @@ def migrate_v12(connection: sqlite3.Connection) -> None:
         )
 
 
+def migrate_v13(connection: sqlite3.Connection) -> None:
+    """Dampak tagging (Langsung/Tidak langsung/Penunjang): kolom `subactivity_taggings.impact`."""
+    if _has_table(connection, "subactivity_taggings") and "impact" not in _table_columns(
+        connection, "subactivity_taggings"
+    ):
+        connection.execute("ALTER TABLE subactivity_taggings ADD COLUMN impact TEXT")
+
+
 MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (5, migrate_v5),
     (6, migrate_v6),
@@ -1146,6 +1154,7 @@ MIGRATIONS: tuple[tuple[int, Any], ...] = (
     (10, migrate_v10),
     (11, migrate_v11),
     (12, migrate_v12),
+    (13, migrate_v13),
 )
 LATEST_SCHEMA_VERSION = max(
     [LEGACY_SCHEMA_VERSION, *(version for version, _ in MIGRATIONS)]

@@ -13,7 +13,7 @@ const LEVELS = [
 ];
 
 // Selesai dengan {sheetMode, level}, atau null bila dibatalkan.
-function openDialog({ format, level }) {
+function openDialog({ format, level, extra }) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "export-choice-dialog";
@@ -60,6 +60,8 @@ function openDialog({ format, level }) {
       };
       select?.addEventListener("change", update);
       update();
+      // Laporan dengan susunan tetap (tidak terpengaruh pilihan tingkat).
+      if (extra) addAction(extra, "extra", "button button-secondary export-choice-extra");
     }
 
     const cancel = document.createElement("button");

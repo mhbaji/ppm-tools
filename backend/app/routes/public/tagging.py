@@ -3,11 +3,13 @@
 from ..public_helpers import _latest_realization, _period_label, _public_tagging_data
 
 from collections import defaultdict
+from io import BytesIO
 from typing import Any
 
-from flask import jsonify, request
+from flask import jsonify, request, send_file
 from sqlalchemy import func, select, tuple_
 
+from ...oppkpke_export import build_oppkpke_workbook
 from ...tag_scope import covers
 from ...tagging_subtypes import subtagging_summary
 from ...models import (
@@ -283,6 +285,29 @@ def get_public_tagging_types():
     )
 
 
+def _oppkpke_file(session, year, year_id, tagging_code, items, periods, subtagging_filter):
+    """Berkas Excel Format OPPKPKE untuk item tagging yang sudah disaring."""
+    type_id = session.scalar(
+        select(TaggingType.id).where(TaggingType.code == tagging_code, TaggingType.year_id == year_id)
+    )
+    strategies = [] if subtagging_filter is not None else list(session.scalars(
+        select(TaggingSubtype.name)
+        .where(TaggingSubtype.tagging_type_id == type_id)
+        .order_by(TaggingSubtype.sort_order, TaggingSubtype.name)
+    ))
+    impacts = dict(session.execute(
+        select(SubactivityTagging.id, SubactivityTagging.impact).where(
+            SubactivityTagging.year_id == year_id, SubactivityTagging.tagging_type_id == type_id
+        )
+    ).all())
+    return send_file(
+        BytesIO(build_oppkpke_workbook(items, periods, strategies, impacts)),
+        as_attachment=True,
+        download_name=f"oppkpke-{year}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
 @public_blueprint.get("/tagging")
 def get_public_tagging():
     """Return filtered tagging details and summary metrics."""
@@ -307,6 +332,10 @@ def get_public_tagging():
     if any(not code or len(code) > 100 for code in sub_unit_codes):
         raise APIError(400, "Parameter sub unit tidak valid.")
 
+    export_format = request.args.get("format", "")
+    if export_format not in {"", "oppkpke"} or (export_format and tagging_code is None):
+        raise APIError(400, "Format unduhan tagging tidak valid.")
+
     with get_session() as session:
         year = requested_year(session)
         year_id = session.scalar(select(Year.id).where(Year.name == year))
@@ -322,6 +351,12 @@ def get_public_tagging():
             )
             if valid_codes != set(sub_unit_codes):
                 raise APIError(400, "Sub unit tidak tersedia untuk tahun tersebut.")
+        if export_format == "oppkpke":
+            items, _, periods, _ = _public_tagging_data(
+                session, year_id, stage_id, tagging_code, request.args.get("q", "").strip(),
+                0, None, list(dict.fromkeys(sub_unit_codes)) or None, subtagging_filter,
+            )
+            return _oppkpke_file(session, year, year_id, tagging_code, items, periods, subtagging_filter)
         items, summary, periods, total = _public_tagging_data(
             session,
             year_id,

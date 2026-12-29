@@ -267,6 +267,8 @@ class SubactivityTagging(YearMixin, Base):
     )
     # Terisi bila tagging sampai rekening belanja (lihat tag_scope.py).
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
+    # Dampak dari file aturan; dipakai unduhan Format OPPKPKE.
+    impact: Mapped[str | None] = mapped_column(Text)
 
     organizational_unit: Mapped[OrganizationalUnit] = relationship()
     subactivity: Mapped[Subactivity] = relationship(back_populates="taggings")

@@ -803,6 +803,7 @@ td.numeric-cell { font-variant-numeric: tabular-nums; font-weight: 700; }
 .export-choice-actions .button:only-child,
 .export-choice-actions:has(.button[hidden]) .button { grid-column: 1 / -1; }
 .export-choice-actions .button { min-height: 44px; }
+.export-choice-actions .export-choice-extra { grid-column: 1 / -1; }
 .export-choice-cancel {
   display: block;
   margin: 14px auto 0;

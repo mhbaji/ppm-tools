@@ -52,3 +52,23 @@ def test_rules_template_download(client, prepared):
     response = prepared["admin"].get("/api/admin/tagging-rules/template")
     book = load_workbook(BytesIO(response.data), read_only=True)
     assert book.sheetnames == ["Sub Kegiatan", "Rekening", "Petunjuk"]
+
+
+def test_oppkpke_download(client, prepared):
+    subactivities = [[ACTIVITY, "", "1. Mengurangi beban", "Langsung"]]
+    assert send(prepared, subactivities, [], dry_run=False).status_code == 201
+    query = f"/api/tagging?format=oppkpke&year=2026&tahapan_id={prepared['stage_id']}&tagging_code={prepared['code']}"
+    response = client.get(query)
+    assert response.status_code == 200, response.get_json(silent=True)
+    book = load_workbook(BytesIO(response.data))
+    assert book.sheetnames == ["Rangkuman", "Rincian"]
+    total = listing(client, prepared)["summary"]["budget"]
+    summary = list(book["Rangkuman"].values)
+    assert ("Mengurangi beban", 1, total) in [row[1:4] for row in summary]
+    rows = list(book["Rincian"].values)
+    assert rows[3][:2] == ("No", "Strategi OPPKPKE")
+    data = rows[6]
+    assert data[:2] == (1, "Mengurangi beban") and data[10] == total
+    assert data[7] and not data[9]  # dampak Langsung
+    assert rows[7][1] == "Jumlah Mengurangi beban" and rows[-1][1] == "Total" and rows[-1][10] == total
+    assert client.get("/api/tagging?format=oppkpke").status_code == 400

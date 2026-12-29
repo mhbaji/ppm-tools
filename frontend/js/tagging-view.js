@@ -629,10 +629,42 @@ function exportTable(items, level) {
 
 const defaultExportLevel = () => (elements.levelFilter.value === "rekening" ? "rekening" : "paket");
 
+// Jenis tagging kemiskinan juga bisa diunduh dalam format laporan OPPKPKE.
+const offersOppkpke = () => Boolean(state.typeCode)
+  && /kemiskinan/i.test(options.typeLabel ? options.typeLabel() : "");
+
+async function downloadOppkpke() {
+  const parameters = filters(true);
+  parameters.set("format", "oppkpke");
+  elements.excel.disabled = true;
+  try {
+    const response = await fetch(`/api/tagging?${parameters}`);
+    if (!response.ok) throw new Error(`Unduhan gagal (${response.status}).`);
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `oppkpke-${state.year}.xlsx`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    setStatus(error.message, true);
+  } finally {
+    elements.excel.disabled = state.total === 0;
+  }
+}
+
 async function exportExcel() {
-  const choice = await window.chooseExportOptions({ format: "excel", level: defaultExportLevel() });
+  const choice = await window.chooseExportOptions({
+    format: "excel", level: defaultExportLevel(), extra: offersOppkpke() ? "Format OPPKPKE" : "",
+  });
   if (!choice) return;
   const { sheetMode, level } = choice;
+  if (sheetMode === "extra") {
+    await downloadOppkpke();
+    return;
+  }
   elements.excel.disabled = true;
   try {
     const exportFilters = filters(true);
