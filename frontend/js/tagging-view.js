@@ -269,7 +269,7 @@ function addAccounts(parent, accounts) {
   for (const account of accounts || []) {
     last = childNode(parent, `rekening:${account.code}:${account.name}`, () => treeNode(
       "rekening", `${parent.id}:rekening:${account.code}:${account.name}`, account.code, account.name,
-      { budget: Number(account.budget || 0), realization_total: null },
+      { budget: Number(account.budget || 0), realization_total: null, sumber_dana: account.sumber_dana || "" },
     ));
   }
   return last;
@@ -608,6 +608,7 @@ function exportTable(items, level) {
     ["Sub Kegiatan", (row) => row.path.sub_kegiatan?.name, "sub_kegiatan"],
     ["Paket/Kelompok", (row) => row.path.paket?.name, "paket"],
     ["Rekening Belanja", (row) => named(row.path.rekening), "rekening"],
+    ["Sumber Dana", (row) => row.path.rekening?.sumber_dana, "rekening"],
     ["Sub Tagging", (row) => Array.from(row.node.subtags.values()).join("; "), "sub_kegiatan"],
     ["Anggaran", (row) => row.node.budget],
     // Realisasi hanya tercatat sampai tingkat sub kegiatan.

@@ -11,6 +11,7 @@ from ..models import (
     SubactivityTaggingSubtype,
     TaggingSubtype,
     Account,
+    FundingSource,
     Activity,
     Program,
     BudgetDetail,
@@ -300,8 +301,10 @@ def _public_tagging_data(
                 Account.code,
                 Account.name,
                 func.sum(func.coalesce(BudgetDetail.budget, 0)),
+                FundingSource.name,
             )
             .join(Account, Account.id == BudgetDetail.account_id)
+            .outerjoin(FundingSource, FundingSource.id == BudgetDetail.funding_source_id)
             .where(
                 BudgetDetail.year_id == year_id,
                 BudgetDetail.stage_id == stage_id,
@@ -316,13 +319,18 @@ def _public_tagging_data(
                 BudgetDetail.package_group_id,
                 Account.code,
                 Account.name,
+                FundingSource.name,
             )
-            .order_by(Account.code, Account.name)
+            .order_by(Account.code, Account.name, FundingSource.name)
         ).all()
-        for unit_id, activity_id, package_id, code, name, amount in account_rows:
-            accounts[(unit_id, activity_id, package_id)].append(
-                {"code": code, "name": name, "budget": int(amount or 0)}
-            )
+        for unit_id, activity_id, package_id, code, name, amount, funding in account_rows:
+            entries = accounts[(unit_id, activity_id, package_id)]
+            # Satu rekening dengan beberapa sumber dana tetap satu entri.
+            if not entries or (entries[-1]["code"], entries[-1]["name"]) != (code, name):
+                entries.append({"code": code, "name": name, "budget": 0, "sumber_dana": ""})
+            entries[-1]["budget"] += int(amount or 0)
+            if funding:
+                entries[-1]["sumber_dana"] = "; ".join(filter(None, [entries[-1]["sumber_dana"], funding]))
         for (unit_id, activity_id), children in children_by_parent.items():
             for child in children:
                 child["accounts"] = accounts.get((unit_id, activity_id, child["paket_kelompok_id"]), [])
@@ -423,7 +431,13 @@ def _public_tagging_data(
                 "accounts": (
                     accounts.get((unit_id, activity_id, row[8]), [])
                     if row[18] is None
-                    else [{"code": row[19], "name": row[20], "budget": int(row[12] or 0)}]
+                    else [{
+                        "code": row[19], "name": row[20], "budget": int(row[12] or 0),
+                        "sumber_dana": next((
+                            entry["sumber_dana"] for entry in accounts.get((unit_id, activity_id, row[8]), [])
+                            if (entry["code"], entry["name"]) == (row[19], row[20])
+                        ), ""),
+                    }]
                 ),
             }
         )
@@ -438,6 +452,8 @@ def finish_budget_comparison_hierarchy(
         node["children"] = finish_budget_comparison_hierarchy(
             node.pop("_children_by_key")
         )
+        if isinstance(node["sumber_dana"], set):
+            node["sumber_dana"] = "; ".join(sorted(node["sumber_dana"])) if node["level"] == "rekening" else ""
         finished.append(node)
     return finished
 
@@ -460,6 +476,7 @@ def flatten_budget_comparison_hierarchy(
                 "sub_unit_name": node["sub_unit_name"],
                 "department_code": node["department_code"],
                 "department_name": node["department_name"],
+                "sumber_dana": node["sumber_dana"],
                 "amounts": node["amounts"],
             }
         )

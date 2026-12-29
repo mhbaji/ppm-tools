@@ -27,3 +27,13 @@ def test_comparison_lists_units_for_export(client, prepared):
     result = client.get(f"/api/perbandingan-anggaran?selection=stage:2026:{stage}&format=all").get_json()
     assert result["units"]
     assert {row["sub_unit_code"] for row in result["rows"]} == {unit["code"] for unit in result["units"]}
+
+
+def test_account_rows_carry_funding_source(client, prepared):
+    stage = client.get("/api/tahapan?year=2026").get_json()["tahapan"][0]["id"]
+    rows = client.get(
+        f"/api/perbandingan-anggaran?selection=stage:2026:{stage}&format=all"
+    ).get_json()["rows"]
+    assert all("sumber_dana" in row for row in rows)
+    items = client.get(f"/api/tagging?year=2026&tahapan_id={stage}").get_json()["items"]
+    assert all("sumber_dana" in account for item in items for account in item["accounts"])

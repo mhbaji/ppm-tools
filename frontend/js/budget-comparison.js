@@ -552,16 +552,19 @@ elements.exportExcel.addEventListener("click", async () => {
   parameters.set("format", "all");
   try {
     const result = await fetchJson(`/api/perbandingan-anggaran?${parameters}`);
+    const funding = level === "rekening";
     const headers = [
       "Kode",
       "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok / Rekening Belanja",
       ...result.columns,
+      ...(funding ? ["Sumber Dana"] : []),
     ];
     const visibleRows = exportItems(result.rows, level);
     const rows = visibleRows.map((item) => [
       item.code,
       `${" ".repeat(item.depth * 2)}${item.name}`,
       ...item.amounts,
+      ...(funding ? [item.sumber_dana || ""] : []),
     ]);
     const sheets = [];
     if (sheetMode === "single") {
@@ -602,6 +605,7 @@ elements.exportPdf.addEventListener("click", async () => {
     "Kode",
     "SKPD / Program / Kegiatan / Subkegiatan / Paket/Kelompok / Rekening Belanja",
     ...result.columns,
+    ...(choice.level === "rekening" ? ["Sumber Dana"] : []),
   ];
   const headings = columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("");
   try {
@@ -611,11 +615,12 @@ elements.exportPdf.addEventListener("click", async () => {
     const items = exportItems(fullResult.rows, choice.level);
     const body = items.map((item) =>
       `<tr class="${item.has_children ? "comparison-export-parent" : ""}"><td>${escapeHtml(item.code)}</td><td style="padding-left:${8 + item.depth * 14}px">${escapeHtml(item.name)}</td>${item.amounts.map((amount) =>
-        `<td>${escapeHtml(formatCurrency(amount))}</td>`).join("")}</tr>`,
+        `<td>${escapeHtml(formatCurrency(amount))}</td>`).join("")}${choice.level === "rekening"
+        ? `<td class="comparison-export-funding">${escapeHtml(item.sumber_dana || "—")}</td>` : ""}</tr>`,
     ).join("");
     printWindow.document.open();
     printWindow.document.write(
-      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:10px Arial,sans-serif;color:#172b4d}h1{font-size:18px;margin:0 0 6px}.report-meta{margin:0 0 16px;color:#52627a;font-size:11px}table{width:100%;border-collapse:collapse;table-layout:auto}thead{display:table-header-group}th,td{border:1px solid #d5deea;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eaf2fa;color:#233b5d;font-size:9px;text-transform:uppercase}td:nth-child(n+3){text-align:right;white-space:nowrap}tbody tr:nth-child(even){background:#f8fafc}.comparison-export-parent{background:#f0f6fc;font-weight:700}@media print{@page{size:landscape;margin:10mm}tr{break-inside:avoid}body{margin:0}}</style></head><body><h1>${escapeHtml(title)}</h1><p class="report-meta">${escapeHtml(result.year)} · ${formatNumber(items.length)} baris</p><table><thead><tr>${headings}</tr></thead><tbody>${body}</tbody></table></body></html>`,
+      `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font:10px Arial,sans-serif;color:#172b4d}h1{font-size:18px;margin:0 0 6px}.report-meta{margin:0 0 16px;color:#52627a;font-size:11px}table{width:100%;border-collapse:collapse;table-layout:auto}thead{display:table-header-group}th,td{border:1px solid #d5deea;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eaf2fa;color:#233b5d;font-size:9px;text-transform:uppercase}td:nth-child(n+3){text-align:right;white-space:nowrap}td.comparison-export-funding{text-align:left;white-space:normal}tbody tr:nth-child(even){background:#f8fafc}.comparison-export-parent{background:#f0f6fc;font-weight:700}@media print{@page{size:landscape;margin:10mm}tr{break-inside:avoid}body{margin:0}}</style></head><body><h1>${escapeHtml(title)}</h1><p class="report-meta">${escapeHtml(result.year)} · ${formatNumber(items.length)} baris</p><table><thead><tr>${headings}</tr></thead><tbody>${body}</tbody></table></body></html>`,
     );
     printWindow.document.close();
     printWindow.focus();

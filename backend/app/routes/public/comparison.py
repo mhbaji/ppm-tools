@@ -25,6 +25,7 @@ from ...models import (
     Program,
     Account,
     Department,
+    FundingSource,
     Subactivity,
     OrganizationalUnit,
     SubactivityTagging,
@@ -326,6 +327,7 @@ def get_budget_comparison():
             result_rows = session.execute(
                 select(
                     *dimensions,
+                    FundingSource.name,
                     func.sum(func.coalesce(BudgetDetail.budget, 0)),
                 )
                 .join(BudgetDetail.department)
@@ -335,8 +337,9 @@ def get_budget_comparison():
                 .join(BudgetDetail.subactivity)
                 .outerjoin(BudgetDetail.package_group)
                 .outerjoin(BudgetDetail.account)
+                .outerjoin(BudgetDetail.funding_source)
                 .where(*filters)
-                .group_by(*dimensions)
+                .group_by(*dimensions, FundingSource.name)
                 .order_by(
                     Department.name,
                     OrganizationalUnit.name,
@@ -415,10 +418,13 @@ def get_budget_comparison():
                         "hierarchy_depths": list(hierarchy_depths),
                         "hierarchy_codes": list(hierarchy_codes),
                         "amounts": [0 for _ in selections],
+                        "sumber_dana": set(),
                         "present": set(),
                     }
                     rows_by_key[key] = row
                 row["present"].add(index)
+                if record[-2]:
+                    row["sumber_dana"].add(record[-2])
                 row["amounts"][index] += float(record[-1] or 0)
 
     comparison_rows = sorted(
@@ -475,6 +481,7 @@ def get_budget_comparison():
                         "department_code": item["department_code"],
                         "department_name": item["department_name"],
                         "amounts": [0 for _ in selections],
+                        "sumber_dana": set(),
                         "children": [],
                         "_children_by_key": {},
                     }
@@ -483,6 +490,7 @@ def get_budget_comparison():
                     total + amount
                     for total, amount in zip(node["amounts"], item["amounts"])
                 ]
+                node["sumber_dana"] |= item["sumber_dana"]
                 parent_path.append(key)
                 node_map = node["_children_by_key"]
 
